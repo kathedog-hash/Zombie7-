@@ -3080,8 +3080,7 @@ public class GameView extends View {
 
       track = new AudioTrack.Builder()
 
-          .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioFormat.CONTENT_TYPE_MUSIC).build())
-
+          .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
           .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
 
           .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(bufB).build();
