@@ -2,6 +2,7 @@ package com.survivalcraft.game;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
@@ -16,6 +17,8 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.os.Build;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -75,7 +78,14 @@ public class GameView extends View {
 
   private int movePointerId = -1;
   private float joyX = 0f, joyY = 0f;
-  private boolean moving = false;
+  private boolean touchMoving = false, moving = false;
+
+  // Chromebook keyboard & mouse/trackpad state
+  private final boolean isChromebook;
+  private boolean usedKeyboardOrMouse = false;
+  private boolean kbUp = false, kbDown = false, kbLeft = false, kbRight = false;
+  private boolean mouseAiming = false;
+  private float mouseScreenX = 0f, mouseScreenY = 0f;
 
   private volatile int health = 100;
   private int hunger = 100, thirst = 100, wood = 0, stone = 0, kills = 0, bestKills = 0;
@@ -134,6 +144,10 @@ public class GameView extends View {
   public GameView(Context c) {
     super(c);
     setFocusable(true);
+    setFocusableInTouchMode(true);
+    isChromebook = c.getPackageManager().hasSystemFeature("android.hardware.type.pc")
+        || c.getResources().getConfiguration().keyboard == Configuration.KEYBOARD_QWERTY;
+    usedKeyboardOrMouse = isChromebook;
     prefs = c.getSharedPreferences("survivalcraft_prefs", Context.MODE_PRIVATE);
     bestKills = prefs.getInt("best_kills", 0);
     spritePaint.setFilterBitmap(false); spritePaint.setDither(false); spritePaint.setAntiAlias(false);
@@ -152,7 +166,27 @@ public class GameView extends View {
       WindowInsets wi = getRootWindowInsets();
       if (wi != null) insetR = wi.getSystemWindowInsetRight();
     }
-    return Math.max(62f * dp, insetR + 12f * dp);
+    float base = isChromebook ? 16f * dp : 62f * dp;
+    return Math.max(base, insetR + 12f * dp);
+  }
+
+  private void clearInputState() {
+    kbUp = kbDown = kbLeft = kbRight = false;
+    touchMoving = false;
+    moving = false;
+    movePointerId = -1;
+    joyX = joyY = 0f;
+    draggingSlider = 0;
+  }
+
+  private void updateAimTowardWorld(float wX, float wY) {
+    float dx = wX - px, dy = wY - py;
+    float d = (float) Math.hypot(dx, dy);
+    if (d > 1f) {
+      aimX = dx / d;
+      aimY = dy / d;
+      if (Math.abs(dx) > 1f) facingRight = dx >= 0f;
+    }
   }
 
   private boolean overlapsBuilding(float x, float y, float pad) {
@@ -207,7 +241,8 @@ public class GameView extends View {
     wood = 0; stone = 0; kills = 0; newBestThisRun = false;
     batDamage = 1; batLevel = 1; reachLevel = 1;
     facingRight = true; aimX = 1f; aimY = 0f;
-    moving = false; movePointerId = -1; joyX = joyY = 0f;
+    touchMoving = false; moving = false; movePointerId = -1; joyX = joyY = 0f;
+    mouseAiming = false;
     swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
     shakeTimer = 0f; dayTime = 0.15f;
     hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
@@ -351,9 +386,18 @@ public class GameView extends View {
     return (hash % (biome == BIOME_SNOW ? 7 : 9)) == 0;
   }
 
-  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); viewVisible = (getVisibility() == VISIBLE); startAudio(); }
+  @Override protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    requestFocus();
+    viewVisible = (getVisibility() == VISIBLE);
+    startAudio();
+  }
   @Override protected void onDetachedFromWindow() { stopAudio(); super.onDetachedFromWindow(); }
   @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(v); viewVisible = (v == VISIBLE); }
+  @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+    super.onWindowFocusChanged(hasWindowFocus);
+    if (!hasWindowFocus) clearInputState();
+  }
 
   @Override protected void onDraw(Canvas c) {
     super.onDraw(c);
@@ -646,7 +690,9 @@ public class GameView extends View {
     if (hintFadeTimer > 0.02f) {
       int ha = (int) (hintFadeTimer * 255f);
       uiPaint.setTextSize(9.5f * dp);
-      String txt = "Zombies have sight range! Sneak or fight  •  [✕]";
+      String txt = usedKeyboardOrMouse
+          ? "WASD/Arrows: Move • Click/Space: Attack • B/RightClick: Build • C: Craft • [✕]"
+          : "Zombies have sight range! Sneak or fight  •  [✕]";
       hintRect.set(tX - 4f * dp, pad + 22f * dp, tX + uiPaint.measureText(txt) + 6f * dp, pad + 40f * dp);
       uiPaint.setColor((ha << 24) & 0xbb000000); c.drawText(txt, tX + 1f * dp, pad + 34f * dp, uiPaint);
       uiPaint.setColor((ha << 24) | 0x00eef3fa); c.drawText(txt, tX, pad + 33f * dp, uiPaint);
@@ -722,11 +768,13 @@ public class GameView extends View {
   }
 
   private void drawBottomButtons(Canvas c, int w, int h, float dp, float rSafe) {
-    float padB = 10f * dp, bH = 30f * dp, bW = 72f * dp, cW = 64f * dp, y = h - bH - padB;
+    float padB = 10f * dp, bH = 30f * dp, y = h - bH - padB;
+    float bW = usedKeyboardOrMouse ? 86f * dp : 72f * dp;
+    float cW = usedKeyboardOrMouse ? 76f * dp : 64f * dp;
     buildBtnRect.set(w - rSafe - bW, y, w - rSafe, y + bH);
     craftBtnRect.set(buildBtnRect.left - 8f * dp - cW, y, buildBtnRect.left - 8f * dp, y + bH);
-    drawSmallButton(c, dp, craftBtnRect, "CRAFT", 0xe63b3324, 11f);
-    drawSmallButton(c, dp, buildBtnRect, buildMode ? "BUILD: ON" : "BUILD", buildMode ? 0xe6367538 : 0xe629303d, 11f);
+    drawSmallButton(c, dp, craftBtnRect, usedKeyboardOrMouse ? "CRAFT [C]" : "CRAFT", 0xe63b3324, 11f);
+    drawSmallButton(c, dp, buildBtnRect, buildMode ? "BUILD: ON" : (usedKeyboardOrMouse ? "BUILD [B]" : "BUILD"), buildMode ? 0xe6367538 : 0xe629303d, 11f);
   }
 
   private void drawBuildToolbar(Canvas c, int h, float dp) {
@@ -744,6 +792,10 @@ public class GameView extends View {
       srcRect.set(0, 0, icons[i].getWidth(), icons[i].getHeight());
       dstRect.set(buildSlotRects[i].centerX() - icSz / 2f, topY + 4f * dp, buildSlotRects[i].centerX() + icSz / 2f, topY + 4f * dp + icSz);
       c.drawBitmap(icons[i], srcRect, dstRect, spritePaint);
+      if (usedKeyboardOrMouse) {
+        uiPaint.setTextAlign(Paint.Align.LEFT); uiPaint.setTextSize(7f * dp);
+        drawShadowTextCol(c, String.valueOf(i + 1), sx + 3f * dp, topY + 10f * dp, dp, 0xff9fb0c7);
+      }
       uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(8f * dp);
       drawShadowText(c, labels[i], buildSlotRects[i].centerX(), topY + 30f * dp, dp);
       drawShadowTextCol(c, costs[i], buildSlotRects[i].centerX(), topY + 41f * dp, dp, afford ? 0xffb3f0a8 : 0xffff7a7a);
@@ -771,7 +823,11 @@ public class GameView extends View {
     dstRect.set(midX + 8f * dp, sprY, midX + 8f * dp + zB.getWidth() * sc, sprY + zB.getHeight() * sc);
     c.drawBitmap(zB, srcRect, dstRect, spritePaint);
     uiPaint.setTextSize(10f * dp);
-    drawShadowTextCol(c, "Zombies have sight range  •  Enter buildings for safe shelter!", midX, cT + 148f * dp, dp, 0xffd5dde8);
+    drawShadowTextCol(c,
+        usedKeyboardOrMouse
+            ? "WASD / Arrows: Move  •  Click / Space: Attack  •  B: Build  •  C: Craft"
+            : "Zombies have sight range  •  Enter buildings for safe shelter!",
+        midX, cT + 148f * dp, dp, 0xffd5dde8);
     float bW = 180f * dp, bH = 44f * dp;
     playBtnRect.set(midX - bW / 2f, cT + cH - bH - 20f * dp, midX + bW / 2f, cT + cH - 20f * dp);
     drawGreenButton(c, dp, playBtnRect, "PLAY", 18f);
@@ -864,7 +920,7 @@ public class GameView extends View {
       float y = mT + 54f * dp + i * (itemH + 6f * dp);
       craftItemRects[i].set(mL + 14f * dp, y, mL + mW - 14f * dp, y + itemH);
       drawPanelBox(c, dp, craftItemRects[i], ok[i] ? 0xff2b4730 : 0xff1e242e, ok[i] ? 0xff62ab60 : 0xff3b4454, 6f);
-      uiPaint.setTextSize(12.5f * dp); drawShadowTextCol(c, titles[i], mL + 24f * dp, y + 17f * dp, dp, ok[i] ? 0xffffffff : 0xff98a2b0);
+      uiPaint.setTextSize(12.5f * dp); drawShadowTextCol(c, (usedKeyboardOrMouse ? "[" + (i + 1) + "] " : "") + titles[i], mL + 24f * dp, y + 17f * dp, dp, ok[i] ? 0xffffffff : 0xff98a2b0);
       uiPaint.setTextSize(10f * dp); drawShadowTextCol(c, descs[i], mL + 24f * dp, y + 34f * dp, dp, ok[i] ? 0xffb9ebb4 : 0xff7b8494);
     }
   }
@@ -952,16 +1008,36 @@ public class GameView extends View {
 
     checkProceduralSpawns();
 
+    float kbX = (kbRight ? 1f : 0f) - (kbLeft ? 1f : 0f);
+    float kbY = (kbDown ? 1f : 0f) - (kbUp ? 1f : 0f);
+    boolean kbMoving = (kbX != 0f || kbY != 0f);
+    float moveX = 0f, moveY = 0f;
+    if (kbMoving) {
+      float kLen = (float) Math.hypot(kbX, kbY);
+      moveX = kbX / kLen;
+      moveY = kbY / kLen;
+    } else if (touchMoving) {
+      moveX = joyX;
+      moveY = joyY;
+    }
+    moving = kbMoving || touchMoving;
+
     if (moving) {
       float ox = px, oy = py;
-      px += joyX * 58f * dt; resolvePlayerCollisions();
-      py += joyY * 58f * dt; resolvePlayerCollisions();
+      px += moveX * 58f * dt; resolvePlayerCollisions();
+      py += moveY * 58f * dt; resolvePlayerCollisions();
       if (Math.hypot(px - ox, py - oy) > 0.05f) hasMoved = true;
-      if (Math.abs(joyX) > 0.08f) facingRight = joyX >= 0;
-      float len = (float) Math.hypot(joyX, joyY);
-      if (len > 0.15f) { aimX = joyX / len; aimY = joyY / len; }
       walkCycle += dt * 9f;
     } else walkCycle = 0f;
+
+    if (mouseAiming && getHeight() > 0) {
+      float wS = getHeight() / VIRTUAL_HEIGHT;
+      updateAimTowardWorld(cameraX + mouseScreenX / wS, cameraY + mouseScreenY / wS);
+    } else if (moving) {
+      if (Math.abs(moveX) > 0.08f) facingRight = moveX >= 0;
+      float len = (float) Math.hypot(moveX, moveY);
+      if (len > 0.15f) { aimX = moveX / len; aimY = moveY / len; }
+    }
 
     if (swingTimer > 0f) swingTimer = Math.max(0f, swingTimer - dt);
 
@@ -1165,7 +1241,22 @@ public class GameView extends View {
     }
   }
 
-  private int[] getPreviewGridTarget() { return new int[]{(int) Math.floor((px + aimX * 20f) / GRID_SIZE), (int) Math.floor((py + aimY * 20f) / GRID_SIZE)}; }
+  private int[] getPreviewGridTarget() {
+    if (mouseAiming && getHeight() > 0) {
+      float wS = getHeight() / VIRTUAL_HEIGHT;
+      float mwx = cameraX + mouseScreenX / wS;
+      float mwy = cameraY + mouseScreenY / wS;
+      float dx = mwx - px, dy = mwy - py;
+      float dist = (float) Math.hypot(dx, dy);
+      float maxRange = 36f;
+      if (dist > maxRange && dist > 0.001f) {
+        mwx = px + (dx / dist) * maxRange;
+        mwy = py + (dy / dist) * maxRange;
+      }
+      return new int[]{(int) Math.floor(mwx / GRID_SIZE), (int) Math.floor(mwy / GRID_SIZE)};
+    }
+    return new int[]{(int) Math.floor((px + aimX * 20f) / GRID_SIZE), (int) Math.floor((py + aimY * 20f) / GRID_SIZE)};
+  }
 
   private boolean isPlacementValid(int gx, int gy) {
     if (structures.containsKey(gridKey(gx, gy)) || isSolidImpassable(gx, gy)) return false;
@@ -1236,9 +1327,134 @@ public class GameView extends View {
     }
   }
 
+  @Override public boolean onHoverEvent(MotionEvent e) {
+    int action = e.getActionMasked();
+    if (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE) {
+      mouseScreenX = e.getX();
+      mouseScreenY = e.getY();
+      usedKeyboardOrMouse = true;
+      if (gameState == STATE_PLAYING && !settingsOpen && !craftOpen && health > 0) {
+        mouseAiming = true;
+      }
+      return true;
+    }
+    return super.onHoverEvent(e);
+  }
+
+  @Override public boolean onGenericMotionEvent(MotionEvent e) {
+    if ((e.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0 && e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+      float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+      if (v != 0f && gameState == STATE_PLAYING && !settingsOpen && !craftOpen && health > 0 && buildMode) {
+        selectedStructure = (selectedStructure + (v < 0f ? 1 : 5)) % 6;
+        return true;
+      }
+    }
+    return super.onGenericMotionEvent(e);
+  }
+
+  @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+    usedKeyboardOrMouse = true;
+    if (keyCode == KeyEvent.KEYCODE_W || keyCode == KeyEvent.KEYCODE_DPAD_UP) { kbUp = true; return true; }
+    if (keyCode == KeyEvent.KEYCODE_S || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) { kbDown = true; return true; }
+    if (keyCode == KeyEvent.KEYCODE_A || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { kbLeft = true; return true; }
+    if (keyCode == KeyEvent.KEYCODE_D || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { kbRight = true; return true; }
+
+    if (event.getRepeatCount() > 0) {
+      if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_ESCAPE
+          || keyCode == KeyEvent.KEYCODE_P || keyCode == KeyEvent.KEYCODE_B || keyCode == KeyEvent.KEYCODE_C
+          || keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_F || keyCode == KeyEvent.KEYCODE_J) {
+        return true;
+      }
+      return super.onKeyDown(keyCode, event);
+    }
+
+    if (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_P) {
+      if (settingsOpen) settingsOpen = false;
+      else if (craftOpen) craftOpen = false;
+      else if (gameState == STATE_PLAYING && health > 0) {
+        if (buildMode) buildMode = false;
+        else { settingsOpen = true; clearInputState(); }
+      } else if (gameState == STATE_MENU) {
+        settingsOpen = !settingsOpen;
+      }
+      return true;
+    }
+
+    if (settingsOpen) return super.onKeyDown(keyCode, event);
+
+    if (craftOpen) {
+      if (keyCode == KeyEvent.KEYCODE_C) { craftOpen = false; return true; }
+      if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_4) {
+        tryCraftUpgrade(keyCode - KeyEvent.KEYCODE_1);
+        return true;
+      }
+      return super.onKeyDown(keyCode, event);
+    }
+
+    if (gameState == STATE_MENU) {
+      if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER) {
+        resetWorld();
+        gameState = STATE_PLAYING;
+        return true;
+      }
+      return super.onKeyDown(keyCode, event);
+    }
+
+    if (health <= 0) {
+      if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_R) {
+        resetWorld();
+        return true;
+      }
+      return super.onKeyDown(keyCode, event);
+    }
+
+    if (keyCode == KeyEvent.KEYCODE_B) { buildMode = !buildMode; return true; }
+    if (keyCode == KeyEvent.KEYCODE_C) { craftOpen = true; clearInputState(); return true; }
+    if (keyCode == KeyEvent.KEYCODE_H) { hintDismissed = true; return true; }
+    if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_6) {
+      selectedStructure = keyCode - KeyEvent.KEYCODE_1;
+      buildMode = true;
+      return true;
+    }
+    if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_E) {
+      if (buildMode) {
+        int[] tg = getPreviewGridTarget();
+        handleBuildTap((tg[0] + 0.5f) * GRID_SIZE, (tg[1] + 0.5f) * GRID_SIZE);
+      } else {
+        triggerAttack();
+      }
+      return true;
+    }
+    if (keyCode == KeyEvent.KEYCODE_F || keyCode == KeyEvent.KEYCODE_J) {
+      triggerAttack();
+      return true;
+    }
+    return super.onKeyDown(keyCode, event);
+  }
+
+  @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
+    if (keyCode == KeyEvent.KEYCODE_W || keyCode == KeyEvent.KEYCODE_DPAD_UP) { kbUp = false; return true; }
+    if (keyCode == KeyEvent.KEYCODE_S || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) { kbDown = false; return true; }
+    if (keyCode == KeyEvent.KEYCODE_A || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { kbLeft = false; return true; }
+    if (keyCode == KeyEvent.KEYCODE_D || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { kbRight = false; return true; }
+    return super.onKeyUp(keyCode, event);
+  }
+
   @Override public boolean onTouchEvent(MotionEvent e) {
+    if (!hasFocus()) requestFocus();
     int action = e.getActionMasked(), idx = e.getActionIndex(), pid = e.getPointerId(idx);
     float tx = e.getX(idx), ty = e.getY(idx);
+    boolean isMouse = e.isFromSource(InputDevice.SOURCE_MOUSE)
+        || (idx >= 0 && idx < e.getPointerCount() && e.getToolType(idx) == MotionEvent.TOOL_TYPE_MOUSE);
+
+    if (isMouse) {
+      mouseScreenX = tx;
+      mouseScreenY = ty;
+      usedKeyboardOrMouse = true;
+    } else if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+      mouseAiming = false;
+    }
+
     if (settingsOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (musicSliderRect.contains(tx, ty)) { draggingSlider = 1; musicMuted = false; musicVolume = clamp01((tx - musicSliderRect.left) / musicSliderRect.width()); }
@@ -1273,25 +1489,49 @@ public class GameView extends View {
       return true;
     }
     if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-      if (settingsBtnRect.contains(tx, ty)) { settingsOpen = true; moving = false; movePointerId = -1; return true; }
-      if (craftBtnRect.contains(tx, ty)) { craftOpen = true; moving = false; movePointerId = -1; return true; }
+      if (settingsBtnRect.contains(tx, ty)) { settingsOpen = true; touchMoving = false; movePointerId = -1; return true; }
+      if (craftBtnRect.contains(tx, ty)) { craftOpen = true; touchMoving = false; movePointerId = -1; return true; }
       if (buildBtnRect.contains(tx, ty)) { buildMode = !buildMode; return true; }
       if (hintFadeTimer > 0f && hintRect.contains(tx, ty)) { hintDismissed = true; return true; }
       if (buildMode) for (int i = 0; i < 6; i++) if (buildSlotRects[i].contains(tx, ty)) { selectedStructure = i; return true; }
+
+      if (isMouse) {
+        if ((e.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0) {
+          buildMode = !buildMode;
+          return true;
+        }
+        mouseAiming = true;
+        float wS = getHeight() / VIRTUAL_HEIGHT;
+        float wX = cameraX + tx / wS, wY = cameraY + ty / wS;
+        updateAimTowardWorld(wX, wY);
+        if (buildMode) handleBuildTap(wX, wY);
+        else triggerAttack();
+        return true;
+      }
+
       if (tx < getWidth() * 0.45f) {
-        if (movePointerId == -1) { movePointerId = pid; updateJoystick(tx, ty); moving = true; }
+        if (movePointerId == -1) { movePointerId = pid; updateJoystick(tx, ty); touchMoving = true; }
       } else if (buildMode) {
         float wS = getHeight() / VIRTUAL_HEIGHT; handleBuildTap(cameraX + tx / wS, cameraY + ty / wS);
       } else triggerAttack();
       return true;
     }
-    if (action == MotionEvent.ACTION_MOVE && movePointerId != -1) {
-      int mIdx = e.findPointerIndex(movePointerId);
-      if (mIdx >= 0) updateJoystick(e.getX(mIdx), e.getY(mIdx));
-      return true;
+    if (action == MotionEvent.ACTION_MOVE) {
+      if (isMouse) {
+        mouseAiming = true;
+        return true;
+      }
+      if (movePointerId != -1) {
+        int mIdx = e.findPointerIndex(movePointerId);
+        if (mIdx >= 0) updateJoystick(e.getX(mIdx), e.getY(mIdx));
+        return true;
+      }
     }
-    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL)
-      if (pid == movePointerId || action == MotionEvent.ACTION_CANCEL) { movePointerId = -1; moving = false; joyX = joyY = 0f; }
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
+      if (!isMouse && (pid == movePointerId || action == MotionEvent.ACTION_CANCEL)) {
+        movePointerId = -1; touchMoving = false; joyX = joyY = 0f;
+      }
+    }
     return true;
   }
 
