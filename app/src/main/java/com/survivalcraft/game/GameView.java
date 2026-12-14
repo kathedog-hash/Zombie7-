@@ -1288,18 +1288,10 @@ public class GameView extends View {
 
       }
 
-      boolean chop = choppedTrees.containsKey(gridKey(tx, ty));
-
+      if (choppedTrees.containsKey(gridKey(tx, ty))) continue;
       int biome = getBiome(wX, wY);
-
       Bitmap bmp;
-
-      if (chop) {
-
-        bmp = stumpBmp;
-
-      } else if (biome == BIOME_SNOW) {
-
+      if (biome == BIOME_SNOW) {
         bmp = snowPineBmp;
 
       } else if (biome == BIOME_DESERT) {
@@ -1330,8 +1322,8 @@ public class GameView extends View {
 
       }
 
-      DrawItem it = addSpriteItem(bmp, wY, wX - cameraX, wY - cameraY, chop ? 6f : 13f, chop ? 2.2f : 5f, false, false);
-
+      DrawItem it = addSpriteItem(bmp, wY, wX - cameraX, wY - cameraY, 13f, 5f, false, false);
+      if (biome != BIOME_DESERT) {
       if (!chop && biome != BIOME_DESERT) {
 
         it.shadowX += 2f;
@@ -2481,9 +2473,7 @@ public class GameView extends View {
     }
 
     Iterator<Map.Entry<Long, Float>> it = choppedTrees.entrySet().iterator();
-
     while (it.hasNext()) { Map.Entry<Long, Float> e = it.next(); float l = e.getValue() - dt; if (l <= 0f) it.remove(); else e.setValue(l); }
-
     for (int i = resources.size() - 1; i >= 0; i--) {
 
       Resource r = resources.get(i); float d = (float) Math.hypot(r.x - px, r.y - py);
