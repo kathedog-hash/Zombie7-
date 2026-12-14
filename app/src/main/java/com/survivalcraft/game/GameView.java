@@ -46,6 +46,7 @@ public class GameView extends View {
   private final Bitmap[] playerRight = new Bitmap[2], playerLeft = new Bitmap[2];
   private final Bitmap[][] zombieRight = new Bitmap[3][2], zombieLeft = new Bitmap[3][2];
   private Bitmap sidewalkBmp, ruinWallBmp, rubbleBmp, wreckedCarBmp, streetlampBmp;
+  private Bitmap roofBmp, roofTopBmp, windowWallBmp, doorWallBmp;
   private Bitmap pineTreeBmp, oakTreeBmp, stumpBmp, logBmp, rockBmp;
   private Bitmap pondFullBmp, pondDryBmp, berryBushRipeBmp, berryBushBareBmp, foodDropBmp;
   private Bitmap woodWallBmp, stoneWallBmp, gateClosedBmp, gateOpenBmp, spikeTrapBmp, towerBmp;
@@ -185,7 +186,8 @@ public class GameView extends View {
     for (int t = 0; t < 8; t++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
-      if (!isCityTile((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE))) { ponds.add(new Pond(x, y)); return; }
+      int pgx = (int) Math.floor(x / GRID_SIZE), pgy = (int) Math.floor(y / GRID_SIZE);
+      if (!isCityTile(pgx, pgy) && !isRoadOrWalk(pgx, pgy)) { ponds.add(new Pond(x, y)); return; }
     }
   }
 
@@ -193,7 +195,8 @@ public class GameView extends View {
     for (int t = 0; t < 8; t++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
-      if (!isSolidCityTile((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE))) { berryBushes.add(new BerryBush(x, y)); return; }
+      int bgx = (int) Math.floor(x / GRID_SIZE), bgy = (int) Math.floor(y / GRID_SIZE);
+      if (!isSolidCityTile(bgx, bgy) && !isRoadOrWalk(bgx, bgy)) { berryBushes.add(new BerryBush(x, y)); return; }
     }
   }
 
@@ -219,11 +222,19 @@ public class GameView extends View {
   private static boolean isCityTile(int gx, int gy) { return isCitySector((gx + 8) >> 4, (gy + 8) >> 4); }
   private static boolean isCityRoad(int lx, int ly) { return lx == 6 || lx == 7 || ly == 7 || ly == 8; }
   private static boolean isCitySidewalk(int lx, int ly) { return !isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9); }
+  // Roads and sidewalks now run across the WHOLE map, so every street connects to the next one.
+  private static boolean isRoadAt(int gx, int gy) { return isCityRoad((gx + 8) & 15, (gy + 8) & 15); }
+  private static boolean isRoadOrWalk(int gx, int gy) {
+    int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+    return isCityRoad(lx, ly) || isCitySidewalk(lx, ly);
+  }
+  // Buildings are 4x4 tiles and sit right against the sidewalk (no grass gap).
   private static boolean isCityBuildingTile(int gx, int gy) {
     if (!isCityTile(gx, gy)) return false;
     int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
-    return (lx >= 1 && lx <= 3 && ly >= 2 && ly <= 4) || (lx >= 10 && lx <= 13 && ly >= 2 && ly <= 4)
-        || (lx >= 1 && lx <= 3 && ly >= 11 && ly <= 13) || (lx >= 10 && lx <= 13 && ly >= 11 && ly <= 13);
+    boolean bx = (lx >= 1 && lx <= 4) || (lx >= 9 && lx <= 12);
+    boolean by = (ly >= 2 && ly <= 5) || (ly >= 10 && ly <= 13);
+    return bx && by;
   }
   private static boolean isWreckedCarTile(int gx, int gy) {
     if (!isCityTile(gx, gy)) return false;
@@ -246,7 +257,8 @@ public class GameView extends View {
   private static boolean isSolidToPlayer(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_TOWER; }
   private static boolean hasTreeAtCell(int tx, int ty, int hash) {
     if (Math.abs(tx) <= 1 && Math.abs(ty) <= 1) return false;
-    if (isCityTile((tx * 48 + 12 + (hash % 24)) >> 4, (ty * 48 + 12 + ((hash >> 5) % 24)) >> 4)) return false;
+    int tgx = (tx * 48 + 12 + (hash % 24)) >> 4, tgy = (ty * 48 + 12 + ((hash >> 5) % 24)) >> 4;
+    if (isCityTile(tgx, tgy) || isRoadOrWalk(tgx, tgy)) return false;
     return (hash % 9) == 0;
   }
 
@@ -313,12 +325,11 @@ public class GameView extends View {
     int sY = (int) Math.floor(cameraY / tile) - 1, eY = sY + (int) Math.ceil(viewH / tile) + 3;
     for (int tx = sX; tx < eX; tx++) for (int ty = sY; ty < eY; ty++) {
       Bitmap b;
-      if (isCityTile(tx, ty)) {
-        int lx = (tx + 8) & 15, ly = (ty + 8) & 15;
-        if (isCityRoad(lx, ly)) b = ((lx == 6 && ly % 2 == 0) || (ly == 7 && tx % 2 == 0)) ? roadTiles[1] : roadTiles[0];
-        else if (isCitySidewalk(lx, ly)) b = sidewalkBmp;
-        else b = grassTiles[(cellHash(tx, ty) % 3 == 0) ? 4 : 1];
-      } else {
+      int lx = (tx + 8) & 15, ly = (ty + 8) & 15;
+      if (isCityRoad(lx, ly)) b = ((lx == 6 && ly % 2 == 0) || (ly == 7 && tx % 2 == 0)) ? roadTiles[1] : roadTiles[0];
+      else if (isCitySidewalk(lx, ly)) b = sidewalkBmp;
+      else if (isCityTile(tx, ty)) b = grassTiles[(cellHash(tx, ty) % 3 == 0) ? 4 : 1];
+      else {
         int m = cellHash(tx, ty) % 24;
         b = grassTiles[(m < 10) ? 0 : (m < 16 ? 1 : (m < 20 ? 2 : (m < 22 ? 3 : (m == 22 ? 4 : 5))))];
       }
@@ -348,8 +359,18 @@ public class GameView extends View {
       if (!isCityTile(gx, gy)) continue;
       float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
       if (isCityBuildingTile(gx, gy)) {
+        // Each building is 4 tiles wide and 4 tall: 2 rows of roof, then 2 rows of wall (windows + a door).
+        int blx = (gx + 8) & 15, bly = (gy + 8) & 15;
+        int colInBuilding = (blx <= 4) ? blx - 1 : blx - 9;
+        int rowInBuilding = (bly <= 5) ? bly - 2 : bly - 10;
+        Bitmap wallBmp;
+        if (rowInBuilding == 0) wallBmp = roofTopBmp;
+        else if (rowInBuilding == 1) wallBmp = roofBmp;
+        else if (rowInBuilding == 3 && colInBuilding == 1) wallBmp = doorWallBmp;
+        else if (cellHash(gx, gy) % 5 == 0) wallBmp = ruinWallBmp;
+        else wallBmp = windowWallBmp;
         DrawItem it = new DrawItem();
-        it.bmp = ruinWallBmp; it.sortY = wY; it.drawW = it.bmp.getWidth(); it.drawH = it.bmp.getHeight();
+        it.bmp = wallBmp; it.sortY = wY; it.drawW = wallBmp.getWidth(); it.drawH = wallBmp.getHeight();
         it.drawX = sx; it.drawY = wY - it.drawH - cameraY; it.drawShadow = false; drawList.add(it);
       } else if (isWreckedCarTile(gx, gy)) addSpriteItem(wreckedCarBmp, wY - 1f, sx + 8f, sy + 14f, 8f, 3f, false, false);
       else if (isStreetlampTile(gx, gy)) addSpriteItem(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 3f, 1.5f, false, false);
@@ -546,7 +567,6 @@ public class GameView extends View {
     float sz = 82f * dp, mL = w - sz - rSafe, mT = 10f * dp;
     minimapRect.set(mL, mT, mL + sz, mT + sz);
     drawPanelBox(c, dp, minimapRect, 0xeb20331e, 0xff495366, 5f);
-    // Gear button is safely to the LEFT of the minimap away from Android back button!
     drawSettingsButton(c, dp, mL - 36f * dp, mT, 30f * dp, 28f * dp);
 
     minimapClip.reset(); minimapClip.addRoundRect(minimapRect, 5f * dp, 5f * dp, Path.Direction.CW);
@@ -557,7 +577,6 @@ public class GameView extends View {
     int gsY = (int) Math.floor((py - rng) / GRID_SIZE), geY = (int) Math.floor((py + rng) / GRID_SIZE);
     float gs = Math.max(1.2f * dp, GRID_SIZE * sc);
     for (int gx = gsX; gx <= geX; gx++) for (int gy = gsY; gy <= geY; gy++) {
-      if (!isCityTile(gx, gy)) continue;
       int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
       if (!isCityBuildingTile(gx, gy) && !isCityRoad(lx, ly)) continue;
       uiPaint.setColor(isCityBuildingTile(gx, gy) ? 0xff6b727d : 0xff3b4048);
@@ -893,7 +912,8 @@ public class GameView extends View {
       if (d > 380f) {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 170f + random.nextFloat() * 110f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
-        if (!isCityTile((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE))) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
+        int ngx = (int) Math.floor(nx / GRID_SIZE), ngy = (int) Math.floor(ny / GRID_SIZE);
+        if (!isCityTile(ngx, ngy) && !isRoadOrWalk(ngx, ngy)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
       } else if (d < 15f && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0f) {
         thirst = Math.min(100, thirst + 25); p.sipsLeft--; if (p.sipsLeft == 0) p.refillTimer = 22f;
         drinkCooldown = 0.85f; sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 14f, "+25 Thirst", 0xff5ec2ff));
@@ -906,7 +926,8 @@ public class GameView extends View {
       if (d > 370f) {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 165f + random.nextFloat() * 115f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
-        if (!isSolidCityTile((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE))) { b.x = nx; b.y = ny; b.ripe = true; }
+        int ngx = (int) Math.floor(nx / GRID_SIZE), ngy = (int) Math.floor(ny / GRID_SIZE);
+        if (!isSolidCityTile(ngx, ngy) && !isRoadOrWalk(ngx, ngy)) { b.x = nx; b.y = ny; b.ripe = true; }
       } else if (d < 13f && b.ripe && hunger < 98) {
         hunger = Math.min(100, hunger + 25); b.ripe = false; b.regrowTimer = 22f; sfxFlags |= 8;
         floatingTexts.add(new FloatingText(px, py - 14f, "+25 Hunger", 0xffffbe55));
@@ -1273,6 +1294,10 @@ public class GameView extends View {
 
   private void buildSprites() {
     ruinWallBmp = s("kkkkkGkkkkGkkkkk/kLLLLGgLLGgLLLLk/kLLMMGGMMGGMMLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMk..kMMk..kMMk/kMMk..kMMk..kMMk/kDDk..kDDk..kDDk/kkkkkkkkkkkkkkkk/kMMMMGMkkMGMMMMk/kDDMMGGMMGGMMDDk/kDDDDGGGGGGDDDDk/kDDDDDDGGDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kMDLGg", p(0xff22252b, 0xff6e747d, 0xff4f545c, 0xff9198a3, 0xff3b6932, 0xff579144));
+    roofTopBmp = s("kkkkkkkkkkkkkkkk/LLLLLLLLLLLLLLLL/RRRRRRRRRRRRRRRR/RRLRRRRRRRRRLRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRLRRRRRRRRL/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RGRRRRRRRRRRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRRRLRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRRRRRRRRR", "kLRrG", p(0xff2a1d1a, 0xffb0654d, 0xff8c4b3b, 0xff6b3a30, 0xff4f7a3c));
+    roofBmp = s("RRRRRRRRRRRRRRRR/RRRRLRRRRRRRRLRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RGRRRRRRRRRRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRLRRRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRRRRRRRGR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/rrrrrrrrrrrrrrrr/rrrrrrrrrrrrrrrr/kkkkkkkkkkkkkkkk", "kLRrG", p(0xff2a1d1a, 0xffb0654d, 0xff8c4b3b, 0xff6b3a30, 0xff4f7a3c));
+    windowWallBmp = s("WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWkkkkkWWkkkkkWW/WWkBBDkWWkBBDkWW/WWkBDDkWWkBDDkWW/WWkDDDkWWkDDDkWW/WWkkkkkWWkkkkkWW/WWwwwwwWWwwwwwWW/WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWGW/WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWWWWGWWWWWWWWWW/WWWWWWWWWWWWWWWW/wwwwwwwwwwwwwwww/kkkkkkkkkkkkkkkk", "kWwDBG", p(0xff2b241f, 0xffa79a86, 0xff877b69, 0xff1e2a36, 0xff6f93ad, 0xff4f7a3c));
+    doorWallBmp = s("WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWWWkkkkkkkkWWWW/WWWWkTTTTTTkWWWW/WWWWkTttttTkWWWW/WWWWkTttttTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTYTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/SSSSSSSSSSSSSSSS/kkkkkkkkkkkkkkkk", "kWwTtYS", p(0xff2b241f, 0xffa79a86, 0xff877b69, 0xff6b4423, 0xff4f3119, 0xffd9b45a, 0xff7a7f86));
     rubbleBmp = s("....kkkk....../..kkLLLLkk..../.kLLMMBBMMkk../kLMMMMBBMMMMk./kMMMDDDDDDMMDk/kDDDDDDDDDDDDk/.kkkkkkkkkkkk.", "kDMLB", p(0xff23262b, 0xff5a6068, 0xff818994, 0xffabb3bd, 0xff7a4939));
     wreckedCarBmp = s("...kkkkkkkkkk.../..kGGGGGGGGGGk../.kGGWWWWWWWWGGk./kRRRRRRRRRRRRRRk/kRRRRRRRRRRRRRRk/kDDDDDDDDDDDDDDk/kDDkkDDDDDDkkDDk/kDkDDkDDDDkDDkDk/.kkkk..kk..kkkk.", "kRDrGW", p(0xff1c1917, 0xff7d462b, 0xff59311e, 0xffa66544, 0xff4c6775, 0xff262a2e));
     streetlampBmp = s("..kkkkk../.kYYYYYk./kYYLYYYk./.kkkkkkk./...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../..kMMMk../..kkkkk..", "kMLY", p(0xff1c1f24, 0xff4f565e, 0xff77808a, 0xffffe380));
