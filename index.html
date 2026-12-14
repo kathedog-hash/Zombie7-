@@ -1,0 +1,1983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SurvivalCraft</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141820;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d", { alpha: false });
+
+  const VIRTUAL_HEIGHT = 270;
+  const SWING_DURATION = 0.22;
+  const GRID_SIZE = 16;
+  const STATE_MENU = 0, STATE_PLAYING = 1;
+  const ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4, ST_TOWER = 5;
+  const COST_W = [2, 0, 3, 4, 2, 8];
+  const COST_S = [0, 2, 1, 2, 1, 6];
+  const ST_NAMES = ["Wood Wall", "Stone Wall", "Player Gate", "Campfire", "Spike Trap", "Watchtower"];
+  const TRACK_NAMES = ["1. Forest Dawn", "2. Snowfall", "3. Desert Wind", "4. Ruined Echo"];
+
+  const BIOME_FOREST = 0, BIOME_SNOW = 1, BIOME_DESERT = 2, BIOME_CITY = 3;
+  const B_BIOME_GRASS = 0, B_BIOME_DESERT = 1, B_BIOME_SNOW = 2, B_BIOME_CITY = 3;
+  const TYPE_FAMILY_HOUSE = 0, TYPE_CLINIC = 3, TYPE_PHARMACY = 4, TYPE_HARDWARE = 5, TYPE_DINER = 7;
+
+  // --- Helpers ---
+  function css(argb) {
+    const a = ((argb >>> 24) & 255) / 255;
+    const r = (argb >>> 16) & 255;
+    const g = (argb >>> 8) & 255;
+    const b = argb & 255;
+    return a >= 0.999 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${a.toFixed(3)})`;
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function fillRoundRect(x, y, w, h, r, color) {
+    ctx.fillStyle = css(color);
+    roundRectPath(x, y, w, h, r);
+    ctx.fill();
+  }
+
+  function strokeRoundRect(x, y, w, h, r, color, lw) {
+    ctx.strokeStyle = css(color);
+    ctx.lineWidth = lw;
+    roundRectPath(x, y, w, h, r);
+    ctx.stroke();
+  }
+
+  function inRect(r, x, y) {
+    return r && x >= r.l && x <= r.r && y >= r.t && y <= r.b;
+  }
+
+  function rect(l, t, r, b) {
+    return { l, t, r, b, w: r - l, h: b - t, cx: (l + r) / 2, cy: (t + b) / 2 };
+  }
+
+  function cellHash(tx, ty) {
+    const h = (Math.imul(tx | 0, 73856093) ^ Math.imul(ty | 0, 19349663) ^ 0x5bd1e995) | 0;
+    return h === -2147483648 ? 0 : Math.abs(h);
+  }
+
+  function gridKey(gx, gy) {
+    return (gx | 0) + "," + (gy | 0);
+  }
+
+  // Deterministic PRNG matching java.util.Random style simple use
+  let rngState = 7;
+  function randFloat() {
+    rngState = (Math.imul(rngState, 1664525) + 1013904223) | 0;
+    return ((rngState >>> 0) / 4294967296);
+  }
+  function randInt(n) {
+    return Math.floor(randFloat() * n);
+  }
+
+  // --- Pixel-art Bitmap Builders ---
+  function createBmp(w, h) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    c._ctx = c.getContext("2d");
+    return c;
+  }
+
+  function setPx(bmp, x, y, argb) {
+    bmp._ctx.fillStyle = css(argb);
+    bmp._ctx.fillRect(x, y, 1, 1);
+  }
+
+  function makeSprite(packed, keys, colors) {
+    const rows = packed.split("/");
+    const h = rows.length;
+    let w = 0;
+    for (const r of rows) if (r.length > w) w = r.length;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    const img = g.createImageData(w, h);
+    const d = img.data;
+    for (let y = 0; y < h; y++) {
+      const row = rows[y];
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch !== ".") {
+          const idx = keys.indexOf(ch);
+          if (idx >= 0 && idx < colors.length) {
+            const col = colors[idx];
+            const p = (y * w + x) * 4;
+            d[p] = (col >>> 16) & 255;
+            d[p + 1] = (col >>> 8) & 255;
+            d[p + 2] = col & 255;
+            d[p + 3] = (col >>> 24) & 255;
+          }
+        }
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
+  function flipSprite(src) {
+    const c = document.createElement("canvas");
+    c.width = src.width;
+    c.height = src.height;
+    const g = c.getContext("2d");
+    g.translate(src.width, 0);
+    g.scale(-1, 1);
+    g.drawImage(src, 0, 0);
+    return c;
+  }
+
+  function getTinted(bmp, kind) {
+    const key = kind === "white" ? "_white" : "_red";
+    if (bmp[key]) return bmp[key];
+    const c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const g = c.getContext("2d");
+    g.drawImage(bmp, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = kind === "white" ? "#ffffff" : "#ff3b3b";
+    g.fillRect(0, 0, c.width, c.height);
+    bmp[key] = c;
+    return c;
+  }
+
+  function tuft(b, x, y) {
+    setPx(b, x, y, 0xff496c2e);
+    setPx(b, x + 2, y, 0xff496c2e);
+    setPx(b, x + 1, y + 1, 0xff496c2e);
+    setPx(b, x + 1, y, 0xff7fa756);
+  }
+
+  function flower(b, x, y) {
+    setPx(b, x, y - 1, 0xfff5f5e6);
+    setPx(b, x, y + 1, 0xfff5f5e6);
+    setPx(b, x - 1, y, 0xfff5f5e6);
+    setPx(b, x + 1, y, 0xfff5f5e6);
+    setPx(b, x, y, 0xffe8c547);
+  }
+
+  const grassTiles = [], snowTiles = [], sandTiles = [], roadTiles = [], campfireBmps = [];
+  let sidewalkBmp, rubbleBmp, wreckedCarBmp, streetlampBmp, spikeTrapBmp, towerBmp;
+  let pineTreeBmp, oakTreeBmp, stumpBmp, logBmp, rockBmp, snowRockBmp, cactusBmp;
+  let pondFullBmp, pondDryBmp, berryBushRipeBmp, berryBushBareBmp, foodDropBmp;
+  let woodWallBmp, stoneWallBmp, gateClosedBmp, gateOpenBmp;
+  let iconHeart, iconHunger, iconThirst, iconGear;
+  const playerRight = [], playerLeft = [];
+  const zombieRight = [[], [], []], zombieLeft = [[], [], []];
+
+  function buildTiles() {
+    for (let v = 0; v < 6; v++) {
+      const b = createBmp(16, 16);
+      const base = (v % 2 === 0) ? 0xff678d44 : 0xff6b9147;
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const h = Math.abs((Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(v, 982451653)) | 0);
+        setPx(b, x, y, (h % 11 === 0) ? 0xff60853f : (h % 13 === 0 ? 0xff72994c : base));
+      }
+      if (v === 1 || v === 2) { tuft(b, 3, 5); tuft(b, 10, 11); }
+      else if (v === 3) tuft(b, 6, 8);
+      else if (v === 4) {
+        const dx = [5,6,7,8,4,5,6,7,8,9,5,6,7,8], dy = [6,6,6,6,7,7,7,7,7,7,8,8,8,8];
+        for (let i = 0; i < 14; i++) setPx(b, dx[i], dy[i], (i % 3 === 0) ? 0xff7d7042 : 0xff8a7c4b);
+      } else if (v === 5) { flower(b, 4, 5); flower(b, 11, 10); }
+      grassTiles[v] = b;
+    }
+    for (let v = 0; v < 3; v++) {
+      const b = createBmp(16, 16);
+      const base = (v === 0) ? 0xffe6f0fa : (v === 1 ? 0xffd2e0f0 : 0xffbdd0e6);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const h = Math.abs((Math.imul(x, 19349663) ^ Math.imul(y, 73856093) ^ Math.imul(v, 45293)) | 0);
+        setPx(b, x, y, h % 11 === 0 ? 0xffc4d6ec : (h % 17 === 0 ? 0xffa8c2e2 : base));
+      }
+      snowTiles[v] = b;
+    }
+    for (let v = 0; v < 3; v++) {
+      const b = createBmp(16, 16);
+      const base = (v === 0) ? 0xffd9c382 : (v === 1 ? 0xffccb470 : 0xffbe9f5c);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const h = Math.abs((Math.imul(x, 83492791) ^ Math.imul(y, 374761393) ^ Math.imul(v, 98245)) | 0);
+        setPx(b, x, y, h % 11 === 0 ? 0xffc7ad66 : (h % 17 === 0 ? 0xffb59550 : base));
+      }
+      sandTiles[v] = b;
+    }
+    for (let v = 0; v < 2; v++) {
+      const b = createBmp(16, 16);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const h = Math.abs((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(v, 83492791)) | 0);
+        setPx(b, x, y, h % 9 === 0 ? 0xff30343b : (h % 13 === 0 ? 0xff4a4f59 : (h % 29 === 0 ? 0xff4c6b36 : 0xff3d4149)));
+      }
+      setPx(b, 3, 4, 0xff26292e); setPx(b, 11, 11, 0xff26292e); setPx(b, 12, 10, 0xff4c6b36);
+      if (v === 1) for (let i = 2; i < 14; i++) { setPx(b, i, 7, (i % 3 === 0) ? 0xff857034 : 0xffbfa047); setPx(b, i, 8, 0xff9e833a); }
+      roadTiles[v] = b;
+    }
+    sidewalkBmp = createBmp(16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const h = Math.abs((Math.imul(x, 19349663) ^ Math.imul(y, 83492791)) | 0);
+      setPx(sidewalkBmp, x, y, (x === 0 || y === 0 || x === 8 || y === 8) ? 0xff545961 : (h % 19 === 0 ? 0xff4e6e38 : (h % 7 === 0 ? 0xff6c727a : 0xff7b828c)));
+    }
+  }
+
+  function buildSprites() {
+    rubbleBmp = makeSprite("....kkkk....../..kkLLLLkk..../.kLLMMBBMMkk../kLMMMMBBMMMMk./kMMMDDDDDDMMDk/kDDDDDDDDDDDDk/.kkkkkkkkkkkk.", "kDMLB", [0xff23262b, 0xff5a6068, 0xff818994, 0xffabb3bd, 0xff7a4939]);
+    wreckedCarBmp = makeSprite("...kkkkkkkkkk.../..kGGGGGGGGGGk../.kGGWWWWWWWWGGk./kRRRRRRRRRRRRRRk/kRRRRRRRRRRRRRRk/kDDDDDDDDDDDDDDk/kDDkkDDDDDDkkDDk/kDkDDkDDDDkDDkDk/.kkkk..kk..kkkk.", "kRDrGW", [0xff1c1917, 0xff7d462b, 0xff59311e, 0xffa66544, 0xff4c6775, 0xff262a2e]);
+    streetlampBmp = makeSprite("..kkkkk../.kYYYYYk./kYYLYYYk./.kkkkkkk./...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../..kMMMk../..kkkkk..", "kMLY", [0xff1c1f24, 0xff4f565e, 0xff77808a, 0xffffe380]);
+    spikeTrapBmp = makeSprite("kBkkkkkkkkkkkkBk/kBBSSSSSSSSSSBBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSkSSSSSSSSkSBk/kBSMkSSSSSSkMSBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSSSSSSSSSSSSBk/kbbSSSSSSSSSSbbk/kbbbbbbbbbbbbbbk/kkkkkkkkkkkkkkkk", "kBbMS", [0xff241810, 0xff85542d, 0xff5c381c, 0xff8a949e, 0xffd2dce6]);
+    towerBmp = makeSprite("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLkkLLLLLLLLkkLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/.kBBBBMMMMBBBBk./.kBbbBMMMMBbbBk./.kBBBBDDDDbbbbk./.kkkkkkkkkkkkkk./.kBBkMMMMMMkBBk./.kbbkMLLLLMkbbk./.kBBkMMMMMMkBBk./.kbbkDDDDDDkbbk./..kBBkDDDDkBBk../..kbbkDDDDkbbk../..kbbkddddkbbk../..kkkkkkkkkkkk..", "kBbMD", [0xff1f160f, 0xff9e6838, 0xff6b4423, 0xff87919b, 0xff5a626b]);
+    pineTreeBmp = makeSprite(".........kk........./........kGGk......../.......kGLLGk......./.......kGLLGk......./......kDGGGGDk....../......kGGLLGGk....../.....kDGLLLLGDk...../.....kDGGGGGGDk...../....kDDGGGGGGDDk..../.....kGLLGGLLGk...../....kDGLLGGLLGDk..../...kDDGGGGGGGGDDk.../....kDGGGGGGGGDk..../...kGGLLGGGGLLGGk.../..kDDGLLGGGGLLGDDk../..kDDGGGGGGGGGGDDk..../...kDDGGGGGGGGDDk..../..kGGGLLGGGGLLGGGk../.kDDGGLLGGGGLLGGDDk./.kDDDGGGGGGGGGGDDDk./..kkDDDDDDDDDDDDkk../....kkkkkbbkkkkk..../........kbbk......../........kBbk......../........kBbk......../........kBbk......../........kbbk......../........kkkk........", "kDLGbB", [0xff1c2d19, 0xff275229, 0xff4f8f45, 0xff376e36, 0xff5b3a22, 0xff7c4f2f]);
+    oakTreeBmp = makeSprite("......kkkkkkkk....../....kkGGLLLLGGkk..../...kGGLLLLLLLLGGk.../..kGLLGGGGGGGGLLGk../.kGLLGGGGLLGGGGLLGk./.kGGGGGGLLLLGGGGGGk./kDGGGGGGGGGGGGGGGGDk/kDGGLLGGGGGGGGLLGGDk/kDDGGGGGGGGGGGGGGDDk/kDDDGGGDDDDDDGGGDDDk/.kDDDDDDDDDDDDDDDDk./.kDDGGGGDDDDDDGGDDk./..kkDDDDDDDDDDDDkk../....kkkkkbbkkkkk..../........kBbk......../.......kBBbk......../........kBbk......../........kBbk......../........kbbk......../.......kBbbBk......./.......kkkkkk.......", "kDLGbB", [0xff1e2f18, 0xff2c5b2a, 0xff619c49, 0xff427b38, 0xff593922, 0xff7a4f2f]);
+    stumpBmp = makeSprite("....kkkkkk..../...kCCCCCCk.../..kCCcCCCcCk../..kCCCCCCCCk../...kBBbbBBk.../...kBbbbbBk.../...kBbbbbBk.../.kBBbbbbbbBBk./.kkkkkkkkkkkk.", "kbBCc", [0xff26170d, 0xff5e3820, 0xff875532, 0xffd6a669, 0xffb3834d]);
+    snowRockBmp = makeSprite("....kkkk....../..kkWWWWkk../.kWWLLLLWWk./kWLLMMMMLLWk/kWLMMMMMMMLWk/kLMMMMMMMMMLk/kMMMMDDDDMMDk/.kDDDDDDDDk./..kkkkkkkk..", "kLMWD", [0xff23282e, 0xff737d87, 0xff9aa4b0, 0xffd4e2f0, 0xff5c646b]);
+    cactusBmp = makeSprite("....kGGk..../....kGGk..../....kGGk..../..kGGGGk..../..kGGGGk..../.kGGkGk..../.kGGk.Gk..../kGGk..Gk..../kGG...Gk..../kGG...Gk..../..kGGGGGk...", "kG", [0xff24471f, 0xff488c3f]);
+    woodWallBmp = makeSprite("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/kBBBBkBBBBkBBBBk/kBbbBkBbbBkBbbBk/kBBBBkBBBBkBBBBk/kbbbbkbbbbkbbbbk/kkkkkkkkkkkkkkkk/kBBkBBBBBBkBBBBk/kbbkBbbbbBkBbbBk/kBBkBBBBBBkBBBBk/kbbkbbbbbbkbbbbk/kbbbbbbbbbbbbbbk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kLBbd", [0xff26170d, 0xffba834f, 0xff915c31, 0xff704322, 0xff543118]);
+    stoneWallBmp = makeSprite("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMMMMkMMMkMMMMk/kMLLLMkMLMkMLLMk/kMMMMMkMMMkMMMMk/kDDDDDkDDDkDDDDk/kkkkkkkkkkkkkkkk/kMMMkMMMMMMkMMMk/kMLMkMLLLLMkMLMk/kMMMkMMMMMMkMMMk/kDDDkDDDDDDkDDDk/kDDDDDDDDDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kLMDd", [0xff1e2228, 0xffb4bec7, 0xff869099, 0xff626b73, 0xff495057]);
+    gateClosedBmp = makeSprite("kkkk........kkkk/kBBk........kBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kbbkIIkIIkIIkbbk/kbbkkkkkkkkkkbbk/kbbk........kbbk/kkkk........kkkk", "kBbI", [0xff20160d, 0xff9c6638, 0xff6b4322, 0xff7d8a96]);
+    gateOpenBmp = makeSprite("kkkk........kkkk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kbbk........kbbk/kbbk........kbbk/kbbk........kbbk/kkkk........kkkk", "kBb", [0xff20160d, 0xff9c6638, 0xff6b4322]);
+    const fPal = [0xff201816, 0xffffe666, 0xffff8824, 0xffe03b1f, 0xff85522d, 0xff59341c, 0xff78818a, 0xffa6b0ba];
+    campfireBmps[0] = makeSprite(".......kk......./......kYYk....../.....kOYYOk...../.....kROOYk...../....kRROYYOk..../....kRRROORk..../...kkBBRRBBkk.../..kSSBBBBBBSSk../.kSMMSbbbbSMMSk./.kSMMSkBBkSMMSk./.kSSSSkbbkSSSSk./..kSSkSSSSkSSk../...kSSSSSSSSk.../....kkkkkkkk....", "kYORBbSM", fPal);
+    campfireBmps[1] = makeSprite("........kk....../.......kYYk...../......kOYYOk..../....kkROOYOk..../....kOYOYYOk..../....kRROOORk..../...kkBBRRBBkk.../..kSSBBBBBBSSk../.kSMMSbbbbSMMSk./.kSMMSkBBkSMMSk./.kSSSSkbbkSSSSk./..kSSkSSSSkSSk../...kSSSSSSSSk.../....kkkkkkkk....", "kYORBbSM", fPal);
+    pondFullBmp = makeSprite("......kkkkkkkkkkkk....../....kkBBBBBBBBBBBBkk..../..kkBBWWWWWWWWWWWWBBkk../.kBWWWWWWWWWWWWWWWWWWBk./.kBWWLLLLWWWWWWWWWWWWBk./kBWWLLWWWWWWWWLLWWWWWWBk/kBWWWWWWWWWWWLLLLWWWWWBk/kBWWWWWWDDDDWWWWWWWWWWBk/kBWWWWDDDDDDDDWWWWWWWWBk/kBWWWWWDDDDDDWWWWLLWWWBk/.kBWWWWWWWWWWWWWWLLWWBk./.kBWWWWWWLLWWWWWWWWWWBk./..kkBWWWWWWWWWWWWWWBkk../....kkBBBBBBBBBBBBkk..../......kkkkkkkkkkkk......", "kBWDL", [0xff2a3b1f, 0xff8c7d52, 0xff2c7ec9, 0xff205ea3, 0xff7fd0ff]);
+    pondDryBmp = makeSprite("......kkkkkkkkkkkk....../....kkBBBBBBBBBBBBkk..../..kkBBMMMMMMMMMMMMBBkk../.kBMMMMMMMMMMMMMMMMMMBk./.kBMMMMDDDDDDDDMMMMMMBk./kBMMMDDDDDDDDDDDDMMMMMBk/kBMMMDDDDWWDDDDDDMMMMMBk/kBMMMDDDWWWWDDDDDMMMMMBk/kBMMMMDDDDDDDDDDDMMMMMBk/kBMMMMMDDDDDDDDDMMMMMMBk/.kBMMMMMMMMMMMMMMMMMMBk./.kBMMMMMMMMMMMMMMMMMMBk./..kkBMMMMMMMMMMMMMMBkk../....kkBBBBBBBBBBBBkk..../......kkkkkkkkkkkk......", "kBMDW", [0xff2a3b1f, 0xff8c7d52, 0xff6e603d, 0xff54492e, 0xff3f6c8a]);
+    berryBushRipeBmp = makeSprite("....kkkkkk..../..kkGGLLGGkk../.kGGRRGGLLGGk./kGLLRRGGGGLLGk/kGGGGGGRRGGGGk/kDDRRGRRRGGDDk/kDDDDGGGGDDDDk/kDGRRGDDDRRGDk/.kDDGGGGDDDDk./..kkDDDDDDkk../....kkkkkk....", "kDLGR", [0xff1a2b17, 0xff254d24, 0xff589444, 0xff396e35, 0xffe0343e]);
+    berryBushBareBmp = makeSprite("....kkkkkk..../..kkGGLLGGkk../.kGGGGGGLLGGk./kGLLGGGGGGLLGk/kGGGGGGGGGGGGk/kDDGGGGGGGGDDk/kDDDDGGGGDDDDk/kDGGGGDDDDGGDk/.kDDGGGGDDDDk./..kkDDDDDDkk../....kkkkkk....", "kDLG", [0xff1a2b17, 0xff254d24, 0xff589444, 0xff396e35]);
+    foodDropBmp = makeSprite("....kGk.../..kkkkkk../.kRRRRRRk./kRRHRRRRRk/kRRRRRRRRk/kRRRRddRRk/.kRRddddk./..kkkkkk..", "kGRHd", [0xff241111, 0xff549c3d, 0xffd93232, 0xffff8c8c, 0xff9c1e1e]);
+    logBmp = makeSprite("....kkkk../...kCCCBk./..kCCBBbk./..kBBbbbk./.kBBbbbk../.kBbbbbk./kBBbbbk.../kBbbbk..../kBbbk...../kbbk....../.kk.......", "kbBC", [0xff26170d, 0xff643d22, 0xff8a5733, 0xffd6a669]);
+    rockBmp = makeSprite("....kkkk..../..kkLLLLkk../.kLLMMMMMMk./kLLMMMMMMMMk/kLMMMMMMMMDk/kMMMMMMMMDDk/kMMMMDDDDDDk/.kDDDDDDDDk./..kkkkkkkk..", "kDML", [0xff23282e, 0xff5c646b, 0xff838c94, 0xffb3bcc4]);
+    const pPal = [0xff1c1816, 0xff7c4b2a, 0xff5b351c, 0xffe8b78f, 0xff1f1f24, 0xff326fc4, 0xff224e8f, 0xff2e3440, 0xff543622];
+    playerRight[0] = makeSprite("....kkkkkk..../...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk../...kkSSSSkk.../.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../...kPPkkPPk.../...kPP..PPk.../...kRR..RRk.../...kkk..kkk...", "kHhSKBbPR", pPal);
+    playerRight[1] = makeSprite("............../....kkkkkk..../...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk../...kkSSSSkk.../.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../..kPPk..kPPk../..kRRk..kRRk../..kkk....kkk..", "kHhSKBbPR", pPal);
+    playerLeft[0] = flipSprite(playerRight[0]);
+    playerLeft[1] = flipSprite(playerRight[1]);
+    const z0 = [0xff1a1f18, 0xff88a67e, 0xff6b8763, 0xff1d231b, 0xff8a3638, 0xff612325, 0xff3e393d, 0xff2c2627];
+    const z1 = [0xff1c1f14, 0xffa8bd6e, 0xff849950, 0xffcc2222, 0xffb3682e, 0xff82461b, 0xff3a3c42, 0xff282422];
+    const z2 = [0xff15171c, 0xff5a7858, 0xff40573e, 0xffff3838, 0xff555066, 0xff3b3747, 0xff2c2f38, 0xff1f1d21];
+    const zA = "....kkkkkk..../...kGGGGGGk.../..kGgGGGGGGk../..kGGKGGGGKk../..kGGGGGGGGk../...kkGGGGkk.../.kRRRRRRRRRRk./..kRRrRRRRGGGk/..kRRrRRRGGGGk/..kRRRRRRkkkk./...kPPPPPPk.../...kPPkkPPk.../...kPP..PPk.../...kdd..ddk.../...kkk..kkk...";
+    const zB = "............../....kkkkkk..../...kGGGGGGk.../..kGgGGGGGGk../..kGGKGGGGKk../..kGGGGGGGGk../...kkGGGGkk.../.kRRRRRRRRRRk./..kRRrRRRRGGGk/..kRRrRRRGGGGk/..kRRRRRRkkkk./...kPPPPPPk.../.kPPk..kPPk../..kddk..kddk../..kkk....kkk..";
+    zombieRight[0][0] = makeSprite(zA, "kGgKRrPd", z0); zombieRight[0][1] = makeSprite(zB, "kGgKRrPd", z0);
+    zombieRight[1][0] = makeSprite(zA, "kGgKRrPd", z1); zombieRight[1][1] = makeSprite(zB, "kGgKRrPd", z1);
+    zombieRight[2][0] = makeSprite("....kkkkkkkk..../...kGGGGGGGGk../..kGgGGGGGGGGk./..kGGGKGGGGKGk./..kGGGGGGGGGGk./...kkGGGGGGkk.../.kkRRRRRRRRRRkk./kRRRRrRRRRrRRGGG/kRRRRrRRRRrRRGGG/kRRRRRRRRRRRRkkk/..kRRRRRRRRRRk../..kPPPPkkPPPPk../..kPPPP..PPPPk../..kPPPP..PPPPk../..kdddd..ddddk../..kkkkk..kkkkk..", "kGgKRrPd", z2);
+    zombieRight[2][1] = makeSprite("................/....kkkkkkkk..../...kGGGGGGGGk../..kGgGGGGGGGGk./..kGGGKGGGGKGk./..kGGGGGGGGGGk./...kkGGGGGGkk.../.kkRRRRRRRRRRkk./kRRRRrRRRRrRRGGG/kRRRRrRRRRrRRGGG/kRRRRRRRRRRRRkkk/..kRRRRRRRRRRk../..kPPPPkkPPPPk../.kPPPPk..kPPPPk./.kddddk..kddddk./.kkkkk....kkkkk.", "kGgKRrPd", z2);
+    for (let v = 0; v < 3; v++) { zombieLeft[v][0] = flipSprite(zombieRight[v][0]); zombieLeft[v][1] = flipSprite(zombieRight[v][1]); }
+    iconHeart = makeSprite(".kk...kk./kRRk.kRRk/kHRRkkRRk/kHRRRRRRk/kRRRRRRRk/.kRRRRRk./..kRRRk../...kRk.../....k....", "kRH", [0xff181014, 0xffd83b3b, 0xfff58080]);
+    iconHunger = makeSprite("....kkkk./...kMMMMk/..kMHMMMk/..kMMMMMk/.kkMMMMk./kBBkkk.../kBkk...../kkk......", "kMHB", [0xff20140a, 0xffc66f2b, 0xffe8964e, 0xffe8dec8]);
+    iconThirst = makeSprite("....k..../...kBk.../..kBBBk../.kBHBBBk./.kBHBBBk./kBBBBBBBk/kBBBBBBBk/.kBBBBBk./..kkkkk..", "kBH", [0xff101c2a, 0xff3b94e8, 0xff94d2ff]);
+    iconGear = makeSprite("....kkk..../.kk.kWk.kk./kWWkkWkkWWk/.kWWWWWkk../kkWWkkkWWkk/kWWk...kWWk/kkWWkkkWWkk/..kkWWWWk../kWWkkWkkWWk/.kk.kWk.kk./....kkk....", "kW", [0xff141820, 0xffd8e2f0]);
+  }
+
+  // --- GameBuildings Port ---
+  const buildingManager = {
+    buildings: [],
+    addBuilding(x, y, w, h, type, biome, name) {
+      const style = Math.abs((x * 31 + y * 17 + type * 7) | 0) % 7;
+      this.buildings.push({ x, y, w, h, type, biome, style, name });
+    },
+    contains(b, x, y) {
+      return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    },
+    isBlockedForZombies(zx, zy) {
+      for (const b of this.buildings) {
+        if (zx >= b.x - 3 && zx <= b.x + b.w + 3 && zy >= b.y - 3 && zy <= b.y + b.h + 3) return true;
+      }
+      return false;
+    },
+    updateAndRender(camX, camY, playerX, playerY, viewW, viewH) {
+      for (const b of this.buildings) {
+        const l = b.x - camX, t = b.y - camY, r = l + b.w, btm = t + b.h;
+        if (r < -40 || l > viewW + 40 || btm < -40 || t > viewH + 40) continue;
+        if (this.contains(b, playerX, playerY)) drawBuildingInterior(l, t, r, btm, b);
+        else drawBuildingExterior(l, t, r, btm, b);
+      }
+    }
+  };
+
+  function bFillRect(x, y, w, h, col) {
+    ctx.fillStyle = css(col);
+    ctx.fillRect(x, y, w, h);
+  }
+  function bStrokeRect(x, y, w, h, col, lw) {
+    ctx.strokeStyle = css(col);
+    ctx.lineWidth = lw;
+    ctx.strokeRect(x, y, w, h);
+  }
+  function bLine(x1, y1, x2, y2, col, lw) {
+    ctx.strokeStyle = css(col);
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  function bCircle(cx, cy, rad, col) {
+    ctx.fillStyle = css(col);
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawDesertPueblo(l, t, r, btm, b) {
+    bFillRect(l, t + 4, b.w, btm - (t + 4), 0xffd2a679);
+    bFillRect(l - 3, t, (r + 3) - (l - 3), 10, 0xffb8895b);
+    for (let vx = l + 14; vx < r - 10; vx += 16) bCircle(vx, t + 16, 3.5, 0xff543419);
+    const winY = t + 28;
+    bFillRect(l + 14, winY, 16, 16, 0xff74b9ff);
+    bFillRect(r - 30, winY, 16, 16, 0xff74b9ff);
+    const doorW = 32, doorL = l + (b.w - doorW) / 2;
+    bFillRect(doorL, btm - 22, doorW, 22, 0xff221711);
+    bFillRect(doorL - 2, btm - 25, doorW + 4, 4, 0xff6e4a2d);
+  }
+
+  function drawBuildingExterior(l, t, r, btm, b) {
+    bFillRect(l - 6, btm - 4, (r + 8) - (l - 6), 12, 0x55000000);
+    if (b.biome === B_BIOME_DESERT) {
+      drawDesertPueblo(l, t, r, btm, b);
+      return;
+    }
+    const roofBottom = t + b.h * 0.44;
+    let sidingColor = 0xffd4a773, sidingLine = 0xffa47949, roofColor = 0xffb53a29, roofDark = 0xff832417;
+    const roofTrim = 0xfffaeed9;
+    switch (b.style) {
+      case 0: roofColor = 0xff296ca3; roofDark = 0xff1b4a72; sidingColor = 0xffe6ebf0; sidingLine = 0xffb0bac4; break;
+      case 1: roofColor = 0xff2e7d4a; roofDark = 0xff1c5330; sidingColor = 0xffbfa482; sidingLine = 0xff8c755c; break;
+      case 2: roofColor = 0xffb53a29; roofDark = 0xff832417; sidingColor = 0xfff0eee6; sidingLine = 0xff4a2c16; break;
+      case 3: roofColor = 0xffc98327; roofDark = 0xff935b13; sidingColor = 0xffcca878; sidingLine = 0xff9e7a4b; break;
+      case 4: roofColor = 0xff7d488e; roofDark = 0xff583165; sidingColor = 0xffded6cb; sidingLine = 0xffaa9f91; break;
+      case 5: roofColor = 0xff4a5361; roofDark = 0xff333a45; sidingColor = 0xff9c4e3b; sidingLine = 0xff6b2d1f; break;
+      default: roofColor = 0xffa34127; roofDark = 0xff752c17; sidingColor = 0xffc79663; sidingLine = 0xff916436; break;
+    }
+
+    bFillRect(l, roofBottom - 2, b.w, btm - (roofBottom - 2), sidingColor);
+    if (b.style === 2) {
+      bStrokeRect(l, roofBottom, b.w, btm - roofBottom, 0xff4a2c16, 3);
+      bLine(l + b.w * 0.28, roofBottom, l + b.w * 0.28, btm, 0xff4a2c16, 3);
+      bLine(r - b.w * 0.28, roofBottom, r - b.w * 0.28, btm, 0xff4a2c16, 3);
+      bLine(l, roofBottom, l + b.w * 0.28, btm, 0xff4a2c16, 3);
+      bLine(r - b.w * 0.28, roofBottom, r, btm, 0xff4a2c16, 3);
+    } else {
+      for (let ly = roofBottom + 6; ly < btm; ly += 8) bLine(l, ly, r, ly, sidingLine, 2);
+    }
+
+    if (b.style === 0 || b.style === 4 || b.biome === B_BIOME_SNOW) {
+      bFillRect(l + 12, t - 14, 10, (roofBottom - 6) - (t - 14), 0xff6e7580);
+      bFillRect(l + 10, t - 16, 14, 4, 0xff4d535c);
+    }
+
+    bFillRect(l - 5, t - 6, b.w + 10, roofBottom - (t - 6), roofColor);
+    for (let ry = t + 2; ry < roofBottom - 2; ry += 7) bLine(l - 5, ry, r + 5, ry, roofDark, 2.5);
+
+    if (b.biome === B_BIOME_SNOW) {
+      bFillRect(l - 5, t - 6, b.w + 10, 10, 0xfff5faff);
+      for (let ix = l - 2; ix < r + 2; ix += 8) bFillRect(ix, roofBottom - 1, 3, 5, 0xfff5faff);
+    }
+
+    bFillRect(l - 6, roofBottom - 3, b.w + 12, 6, roofTrim);
+
+    if (b.style === 1 || b.style === 3) {
+      bCircle(l + 4, roofBottom - 2, 6, 0xff2d7a3e);
+      bCircle(l + 10, roofBottom + 4, 5, 0xff2d7a3e);
+      bCircle(l + 6, roofBottom + 14, 7, 0xff2d7a3e);
+      bCircle(l + 8, btm - 10, 6, 0xff2d7a3e);
+      bCircle(r - 8, roofBottom + 2, 5, 0xff2d7a3e);
+    }
+
+    const winY = roofBottom + 10, winW = 16, winH = 18;
+    bFillRect(l + 14, winY, winW, winH, 0xff8ad2f8);
+    bStrokeRect(l + 14, winY, winW, winH, 0xff3d2817, 2);
+    bFillRect(r - 14 - winW, winY, winW, winH, 0xff8ad2f8);
+    bStrokeRect(r - 14 - winW, winY, winW, winH, 0xff3d2817, 2);
+
+    if (b.style === 4 || b.style === 1) {
+      bFillRect(l + 12, winY + winH, winW + 4, 4, 0xff5c3b21);
+      bFillRect(r - 16 - winW, winY + winH, winW + 4, 4, 0xff5c3b21);
+      bCircle(l + 16, winY + winH + 2, 2, 0xffe74c3c);
+      bCircle(l + 23, winY + winH + 2, 2, 0xfff1c40f);
+      bCircle(r - 20, winY + winH + 2, 2, 0xff9b59b6);
+    }
+
+    if (b.style === 5) {
+      const awnY = roofBottom + 2;
+      for (let ax = l + 8; ax < r - 8; ax += 8) {
+        bFillRect(ax, awnY, 8, 9, ((Math.floor(ax / 8) & 1) === 0) ? 0xffc0392b : 0xffffffff);
+      }
+    }
+
+    const doorW = 32, doorL = l + (b.w - doorW) / 2, doorR = doorL + doorW;
+    bFillRect(doorL, btm - 22, doorW, 22, 0xff221711);
+    bFillRect(doorL - 2, btm - 25, doorW + 4, 4, 0xff6e4a2d);
+    if (b.style === 0) bFillRect(doorL - 8, btm - 3, doorW + 16, 8, 0xff8c603b);
+  }
+
+  function drawBuildingInterior(l, t, r, btm, b) {
+    bFillRect(l, t, b.w, b.h, b.biome === B_BIOME_DESERT ? 0xffdeb887 : 0xffc99d6d);
+    for (let fx = l + 12; fx < r - 4; fx += 12) bLine(fx, t + 4, fx, btm - 4, 0xffab8152, 1.5);
+    bFillRect(l, t, b.w, 5, 0xff42362f);
+    bFillRect(l, t, 5, b.h, 0xff42362f);
+    bFillRect(r - 5, t, 5, b.h, 0xff42362f);
+    const doorW = 34, doorL = l + (b.w - doorW) / 2, doorR = doorL + doorW;
+    bFillRect(l, btm - 5, doorL - l, 5, 0xff42362f);
+    bFillRect(doorR, btm - 5, r - doorR, 5, 0xff42362f);
+
+    const rugL = l + 26, rugR = r - 26, rugT = t + 24, rugB = btm - 22;
+    bFillRect(rugL, rugT, rugR - rugL, rugB - rugT, 0xff36506c);
+    bFillRect(rugL + 4, rugT + 4, rugR - rugL - 8, rugB - rugT - 8, 0xffb84435);
+    bFillRect(rugL + 10, rugT + 8, rugR - rugL - 20, rugB - rugT - 16, 0xffdfa85b);
+
+    const bedL = r - 32, bedR = r - 6, bedT = t + 6, bedB = t + 36;
+    bFillRect(bedL, bedT, bedR - bedL, bedB - bedT, 0xff5c3b21);
+    bFillRect(bedL + 2, bedT + 8, bedR - bedL - 4, bedB - bedT - 10, 0xff4a8cd4);
+    bFillRect(bedL + 3, bedT + 3, bedR - bedL - 6, 5, 0xffffffff);
+
+    const shelfL = l + 7, shelfR = l + 34, shelfT = t + 6, shelfB = t + 16;
+    bFillRect(shelfL, shelfT, shelfR - shelfL, shelfB - shelfT, 0xff6e472a);
+    bFillRect(shelfL + 3, shelfT + 2, 5, shelfB - shelfT - 4, 0xffc0392b);
+    bFillRect(shelfL + 10, shelfT + 2, 5, shelfB - shelfT - 4, 0xff27ae60);
+    bFillRect(shelfL + 17, shelfT + 2, 5, shelfB - shelfT - 4, 0xfff39c12);
+  }
+
+  // --- Game State ---
+  let gameState = STATE_MENU;
+  let menuPanTime = 0, px = 0, py = 0, cameraX = 0, cameraY = 0;
+  let facingRight = true, aimX = 1, aimY = 0, walkCycle = 0, swingTimer = 0;
+  let playerHurtFlash = 0, drinkCooldown = 0, campfireHealTimer = 0, shakeTimer = 0, shakeIntensity = 0, dayTime = 0.15;
+  let hasMoved = false, hasAttacked = false, hintDismissed = false, hintFadeTimer = 1.0;
+  let settingsOpen = false, craftOpen = false, buildMode = false;
+  let selectedStructure = ST_WOOD, draggingSlider = 0;
+
+  let playBtnRect = rect(0,0,0,0), restartBtnRect = rect(0,0,0,0), settingsBtnRect = rect(0,0,0,0);
+  let buildBtnRect = rect(0,0,0,0), craftBtnRect = rect(0,0,0,0), minimapRect = rect(0,0,0,0), hintRect = rect(0,0,0,0);
+  const buildSlotRects = [0,1,2,3,4,5].map(() => rect(0,0,0,0));
+  let modalRect = rect(0,0,0,0), modalCloseRect = rect(0,0,0,0);
+  let musicSliderRect = rect(0,0,0,0), sfxSliderRect = rect(0,0,0,0), muteToggleRect = rect(0,0,0,0);
+  let trackPrevRect = rect(0,0,0,0), trackNextRect = rect(0,0,0,0), autoCycleRect = rect(0,0,0,0);
+  const craftItemRects = [0,1,2,3].map(() => rect(0,0,0,0));
+
+  let movePointerId = null, joyX = 0, joyY = 0, touchMoving = false, moving = false;
+  let usedKeyboardOrMouse = !("ontouchstart" in window) || window.innerWidth >= 800;
+  let kbUp = false, kbDown = false, kbLeft = false, kbRight = false;
+  let mouseAiming = false, mouseScreenX = 0, mouseScreenY = 0;
+
+  let health = 100, hunger = 100, thirst = 100, wood = 0, stone = 0, kills = 0, bestKills = 0;
+  try { bestKills = parseInt(localStorage.getItem("survivalcraft_best_kills") || "0", 10) || 0; } catch (e) {}
+  let newBestThisRun = false, batDamage = 1, batLevel = 1, reachLevel = 1;
+  let hungerDrainTimer = 0, thirstDrainTimer = 0, starveDrainTimer = 0;
+  let survivalSeconds = 0, spawnTimer = 0, resourceRespawnTimer = 0;
+
+  let musicMuted = false, autoCycle = true, musicVolume = 0.70, sfxVolume = 0.80, currentTrack = 0, sfxFlags = 0;
+
+  const generatedSectors = new Set();
+  let zombies = [], resources = [], ponds = [], berryBushes = [], foodDrops = [], bolts = [], floatingTexts = [];
+  const choppedTrees = new Map();
+  const structures = new Map();
+
+  // --- World Logic ---
+  function getBiome(wx, wy) {
+    const d = Math.hypot(wx, wy);
+    if (d < 350) return BIOME_FOREST;
+    if (wy < -320) return BIOME_SNOW;
+    if (wy > 360) return BIOME_DESERT;
+    if (Math.abs(wx) > 380) return BIOME_CITY;
+    return BIOME_FOREST;
+  }
+
+  function isCitySector(sx, sy) {
+    if (sx === 0 && sy === 0) return false;
+    return (sx === 2 && sy === 0) || (sx === -2 && sy === 0) || (sx === 0 && sy === 2) || (cellHash(sx, sy) % 4 === 0);
+  }
+
+  function isCityTile(gx, gy) {
+    const wx = (gx + 0.5) * GRID_SIZE, wy = (gy + 0.5) * GRID_SIZE;
+    if (getBiome(wx, wy) === BIOME_CITY) return true;
+    return isCitySector((gx + 8) >> 4, (gy + 8) >> 4);
+  }
+
+  function isCityRoad(lx, ly) { return lx === 6 || lx === 7 || ly === 7 || ly === 8; }
+  function isCitySidewalk(lx, ly) { return !isCityRoad(lx, ly) && (lx === 5 || lx === 8 || ly === 6 || ly === 9); }
+
+  function overlapsBuilding(x, y, pad) {
+    for (const b of buildingManager.buildings) {
+      if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) return true;
+    }
+    return false;
+  }
+
+  function isWreckedCarTile(gx, gy) {
+    if (!isCityTile(gx, gy)) return false;
+    const wx = (gx + 0.5) * GRID_SIZE, wy = (gy + 0.5) * GRID_SIZE;
+    if (overlapsBuilding(wx, wy, 16)) return false;
+    const sx = (gx + 8) >> 4, sy = (gy + 8) >> 4, lx = (gx + 8) & 15, ly = (gy + 8) & 15, h = cellHash(sx, sy);
+    return (lx === 6 && ly === (2 + (h % 3))) || (ly === 7 && lx === (11 + ((h >> 3) % 3)));
+  }
+
+  function isStreetlampTile(gx, gy) {
+    if (!isCityTile(gx, gy)) return false;
+    const wx = (gx + 0.5) * GRID_SIZE, wy = (gy + 0.5) * GRID_SIZE;
+    if (overlapsBuilding(wx, wy, 16)) return false;
+    const lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+    return (lx === 5 && ly === 6) || (lx === 8 && ly === 9) || (lx === 5 && ly === 13) || (lx === 8 && ly === 2);
+  }
+
+  function isRubbleTile(gx, gy) {
+    if (!isCityTile(gx, gy)) return false;
+    const wx = (gx + 0.5) * GRID_SIZE, wy = (gy + 0.5) * GRID_SIZE;
+    if (overlapsBuilding(wx, wy, 18)) return false;
+    const lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+    if (isWreckedCarTile(gx, gy) || isStreetlampTile(gx, gy) || isCityRoad(lx, ly)) return false;
+    return (cellHash(gx, gy) % 13) === 0;
+  }
+
+  function isSolidImpassable(gx, gy) {
+    const wx = (gx + 0.5) * GRID_SIZE, wy = (gy + 0.5) * GRID_SIZE;
+    const biome = getBiome(wx, wy);
+    if (biome === BIOME_CITY || isCityTile(gx, gy)) {
+      if (isWreckedCarTile(gx, gy) || isRubbleTile(gx, gy)) return true;
+    }
+    for (const b of buildingManager.buildings) {
+      if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
+        const wallT = 6, doorW = 34, doorL = b.x + (b.w - doorW) / 2, doorR = doorL + doorW;
+        if (wy <= b.y + wallT || wx <= b.x + wallT || wx >= b.x + b.w - wallT) return true;
+        if (wy >= b.y + b.h - wallT) return !(wx >= doorL && wx <= doorR);
+        return false;
+      }
+    }
+    return false;
+  }
+
+  function isSolidToZombies(t) { return t === ST_WOOD || t === ST_STONE || t === ST_GATE || t === ST_TOWER; }
+  function isSolidToPlayer(t) { return t === ST_WOOD || t === ST_STONE || t === ST_TOWER; }
+
+  function hasTreeAtCell(tx, ty, hash) {
+    if (Math.abs(tx) <= 1 && Math.abs(ty) <= 1) return false;
+    const wx = tx * 48 + 12 + (hash % 24), wy = ty * 48 + 12 + ((hash >> 5) % 24);
+    const biome = getBiome(wx, wy);
+    if (biome === BIOME_CITY || isCityTile(Math.floor(wx / GRID_SIZE), Math.floor(wy / GRID_SIZE))) return false;
+    return (hash % (biome === BIOME_SNOW ? 7 : 9)) === 0;
+  }
+
+  function checkProceduralSpawns() {
+    const csx = (Math.floor(px / GRID_SIZE) + 8) >> 4;
+    const csy = (Math.floor(py / GRID_SIZE) + 8) >> 4;
+    for (let sx = csx - 3; sx <= csx + 3; sx++) {
+      for (let sy = csy - 3; sy <= csy + 3; sy++) {
+        const key = sx + "," + sy;
+        if (!generatedSectors.has(key)) {
+          generatedSectors.add(key);
+          spawnSectorBuildings(sx, sy);
+        }
+      }
+    }
+  }
+
+  function spawnSectorBuildings(sx, sy) {
+    const cx = sx * 256, cy = sy * 256;
+    const bType = getBiome(cx, cy);
+    let bBiome = B_BIOME_GRASS;
+    if (bType === BIOME_DESERT) bBiome = B_BIOME_DESERT;
+    else if (bType === BIOME_SNOW) bBiome = B_BIOME_SNOW;
+    else if (bType === BIOME_CITY) bBiome = B_BIOME_CITY;
+
+    const bw = 96, bh = 74, h = cellHash(sx, sy);
+    if (isCitySector(sx, sy) || (sx === 0 && sy === 0)) {
+      buildingManager.addBuilding(cx - 125, cy - 105, bw, bh, TYPE_FAMILY_HOUSE, bBiome, "Cottage");
+      buildingManager.addBuilding(cx + 25,  cy - 105, bw, bh, TYPE_PHARMACY,     bBiome, "Market");
+      buildingManager.addBuilding(cx - 125, cy + 25,  bw, bh, TYPE_CLINIC,       bBiome, "Clinic");
+      buildingManager.addBuilding(cx + 25,  cy + 25,  bw, bh, TYPE_HARDWARE,     bBiome, "Workshop");
+      if ((h % 5) === 0 && (sx !== 0 || sy !== 0)) {
+        buildingManager.addBuilding(cx - 40, cy - 30, bw, bh, TYPE_DINER, bBiome, "Roadside Haven");
+      }
+    } else if ((h % 3) === 0) {
+      const offX = ((h % 7) - 3) * 20, offY = (((h >> 4) % 7) - 3) * 20;
+      buildingManager.addBuilding(cx + offX - 48, cy + offY - 37, bw, bh, TYPE_FAMILY_HOUSE, bBiome, "Cabin");
+    }
+  }
+
+  function spawnPondAtAngle(minD, maxD) {
+    for (let t = 0; t < 12; t++) {
+      const a = randFloat() * Math.PI * 2, d = minD + randFloat() * (maxD - minD);
+      const x = px + Math.cos(a) * d, y = py + Math.sin(a) * d;
+      if (getBiome(x, y) !== BIOME_CITY && !overlapsBuilding(x, y, 30)) {
+        ponds.push({ x, y, refillTimer: 0, sipsLeft: 3 });
+        return;
+      }
+    }
+  }
+
+  function spawnBushAtAngle(minD, maxD) {
+    for (let t = 0; t < 12; t++) {
+      const a = randFloat() * Math.PI * 2, d = minD + randFloat() * (maxD - minD);
+      const x = px + Math.cos(a) * d, y = py + Math.sin(a) * d;
+      if (!isSolidImpassable(Math.floor(x / GRID_SIZE), Math.floor(y / GRID_SIZE)) && !overlapsBuilding(x, y, 16)) {
+        berryBushes.push({ x, y, regrowTimer: 0, ripe: true });
+        return;
+      }
+    }
+  }
+
+  function spawnZombieNearPlayer(minD, maxD) {
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const a = randFloat() * Math.PI * 2, d = minD + randFloat() * (maxD - minD);
+      const zx = px + Math.cos(a) * d, zy = py + Math.sin(a) * d;
+      const gx = Math.floor(zx / GRID_SIZE), gy = Math.floor(zy / GRID_SIZE);
+      if (isSolidImpassable(gx, gy) || structures.has(gridKey(gx, gy)) || overlapsBuilding(zx, zy, 8)) continue;
+      const roll = randFloat();
+      const v = (kills >= 5 && roll < 0.22) ? 1 : (kills >= 10 && roll > 0.84 ? 2 : 0);
+      zombies.push({
+        x: zx, y: zy, vx: 0, vy: 0,
+        variant: v,
+        hp: v === 1 ? 1 : (v === 2 ? 4 : 2),
+        speed: v === 1 ? 38 : (v === 2 ? 17 : 24),
+        damage: v === 1 ? 6 : (v === 2 ? 13 : 8),
+        attackCooldown: 0, spikeCooldown: 0, hitFlash: 0,
+        animOffset: randFloat() * 10, wanderTimer: 0, wx: zx, wy: zy,
+        alive: true, facingRight: true, alert: false
+      });
+      return;
+    }
+  }
+
+  function resetWorld() {
+    px = 0; py = 0;
+    health = 100; hunger = 100; thirst = 100;
+    wood = 0; stone = 0; kills = 0; newBestThisRun = false;
+    batDamage = 1; batLevel = 1; reachLevel = 1;
+    facingRight = true; aimX = 1; aimY = 0;
+    touchMoving = false; moving = false; movePointerId = null; joyX = 0; joyY = 0;
+    mouseAiming = false;
+    swingTimer = 0; playerHurtFlash = 0; drinkCooldown = 0; campfireHealTimer = 0;
+    shakeTimer = 0; dayTime = 0.15;
+    hungerDrainTimer = 0; thirstDrainTimer = 0; starveDrainTimer = 0;
+    survivalSeconds = 0; spawnTimer = 0; resourceRespawnTimer = 0;
+    buildMode = false; settingsOpen = false; craftOpen = false;
+    hasMoved = false; hasAttacked = false; hintFadeTimer = 1.0; hintDismissed = false;
+    zombies = []; resources = []; ponds = []; berryBushes = [];
+    foodDrops = []; bolts = []; floatingTexts = [];
+    choppedTrees.clear(); structures.clear();
+    buildingManager.buildings = [];
+    generatedSectors.clear();
+
+    checkProceduralSpawns();
+
+    for (let i = 0; i < 28; i++) {
+      let rx = randInt(440) - 220, ry = randInt(280) - 140;
+      if (Math.hypot(rx, ry) < 28) rx += 40;
+      if (!isSolidImpassable(Math.floor(rx / GRID_SIZE), Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18)) {
+        resources.push({ x: rx, y: ry, type: i % 2 });
+      }
+    }
+    spawnPondAtAngle(85, 115);
+    for (let i = 0; i < 5; i++) spawnPondAtAngle(135, 290);
+    spawnBushAtAngle(65, 115);
+    spawnBushAtAngle(90, 145);
+    for (let i = 0; i < 6; i++) spawnBushAtAngle(140, 290);
+    for (let i = 0; i < 6; i++) spawnZombieNearPlayer(95, 185);
+  }
+
+  function clearInputState() {
+    kbUp = kbDown = kbLeft = kbRight = false;
+    touchMoving = false; moving = false; movePointerId = null;
+    joyX = 0; joyY = 0; draggingSlider = 0;
+  }
+
+  function updateAimTowardWorld(wX, wY) {
+    const dx = wX - px, dy = wY - py, d = Math.hypot(dx, dy);
+    if (d > 1) {
+      aimX = dx / d; aimY = dy / d;
+      if (Math.abs(dx) > 1) facingRight = dx >= 0;
+    }
+  }
+
+  function pushPoint(isP, z, gx, gy, rad) {
+    let x = isP ? px : z.x, y = isP ? py : z.y;
+    const minX = gx * GRID_SIZE, maxX = (gx + 1) * GRID_SIZE, minY = gy * GRID_SIZE, maxY = (gy + 1) * GRID_SIZE;
+    const cx = Math.max(minX, Math.min(x, maxX)), cy = Math.max(minY, Math.min(y, maxY));
+    const dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+    if (d2 < rad * rad) {
+      if (d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        x = cx + (dx / d) * rad; y = cy + (dy / d) * rad;
+      } else {
+        const l = x - minX, r = maxX - x, t = y - minY, b = maxY - y;
+        const m = Math.min(l, r, t, b);
+        if (m === l) x = minX - rad;
+        else if (m === r) x = maxX + rad;
+        else if (m === t) y = minY - rad;
+        else y = maxY + rad;
+      }
+      if (isP) { px = x; py = y; } else { z.x = x; z.y = y; }
+    }
+  }
+
+  function resolvePlayerCollisions() {
+    const cell = 48, ptx = Math.floor(px / cell), pty = Math.floor(py / cell);
+    for (let tx = ptx - 1; tx <= ptx + 1; tx++) for (let ty = pty - 1; ty <= pty + 1; ty++) {
+      const hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.has(gridKey(tx, ty))) continue;
+      const trX = tx * cell + 12 + (hash % 24), trY = ty * cell + 12 + ((hash >> 5) % 24);
+      const dx = px - trX, dy = py - trY, d = Math.hypot(dx, dy);
+      if (d < 6.5 && d > 0.001) { px = trX + (dx / d) * 6.5; py = trY + (dy / d) * 6.5; }
+    }
+    const pgx = Math.floor(px / GRID_SIZE), pgy = Math.floor(py / GRID_SIZE);
+    for (let gx = pgx - 1; gx <= pgx + 1; gx++) for (let gy = pgy - 1; gy <= pgy + 1; gy++) {
+      const st = structures.get(gridKey(gx, gy));
+      if ((st && isSolidToPlayer(st.type)) || isSolidImpassable(gx, gy)) pushPoint(true, null, gx, gy, 5.5);
+    }
+  }
+
+  function resolveZombieCollision(z) {
+    const rad = z.variant === 2 ? 8.2 : 7.2;
+    const zgx = Math.floor(z.x / GRID_SIZE), zgy = Math.floor(z.y / GRID_SIZE);
+    for (let gx = zgx - 1; gx <= zgx + 1; gx++) for (let gy = zgy - 1; gy <= zgy + 1; gy++) {
+      const st = structures.get(gridKey(gx, gy));
+      if ((st && isSolidToZombies(st.type)) || isSolidImpassable(gx, gy) || buildingManager.isBlockedForZombies(z.x, z.y)) {
+        pushPoint(false, z, gx, gy, rad);
+      }
+    }
+  }
+
+  function damageZombie(z, dmg, kx, ky) {
+    z.alert = true; z.hp -= dmg; z.hitFlash = 0.15; z.vx = kx; z.vy = ky;
+    if (z.hp <= 0) {
+      z.alive = false; kills++;
+      if (kills > bestKills) {
+        bestKills = kills; newBestThisRun = true;
+        try { localStorage.setItem("survivalcraft_best_kills", String(bestKills)); } catch (e) {}
+      }
+      floatingTexts.push({ x: z.x, y: z.y - 14, timer: 0.95, text: "KILL!", color: 0xffe8e878 });
+      if (z.variant === 2) { stone++; foodDrops.push({ x: z.x, y: z.y, life: 45 }); }
+      else if (randFloat() < 0.40) foodDrops.push({ x: z.x, y: z.y, life: 45 });
+    } else {
+      floatingTexts.push({ x: z.x, y: z.y - 14, timer: 0.95, text: "-" + dmg, color: 0xffffffff });
+    }
+  }
+
+  function getPreviewGridTarget(viewH) {
+    if (mouseAiming && viewH > 0) {
+      const wS = viewH / VIRTUAL_HEIGHT;
+      let mwx = cameraX + mouseScreenX / wS, mwy = cameraY + mouseScreenY / wS;
+      const dx = mwx - px, dy = mwy - py, dist = Math.hypot(dx, dy), maxRange = 36;
+      if (dist > maxRange && dist > 0.001) { mwx = px + (dx / dist) * maxRange; mwy = py + (dy / dist) * maxRange; }
+      return [Math.floor(mwx / GRID_SIZE), Math.floor(mwy / GRID_SIZE)];
+    }
+    return [Math.floor((px + aimX * 20) / GRID_SIZE), Math.floor((py + aimY * 20) / GRID_SIZE)];
+  }
+
+  function isPlacementValid(gx, gy) {
+    if (structures.has(gridKey(gx, gy)) || isSolidImpassable(gx, gy)) return false;
+    const cx = (gx + 0.5) * GRID_SIZE, cy = (gy + 0.5) * GRID_SIZE;
+    if (Math.abs(px - cx) < 10 && Math.abs(py - cy) < 10) return false;
+    const cell = 48, ctxG = Math.floor(cx / cell), ctyG = Math.floor(cy / cell);
+    for (let tx = ctxG - 1; tx <= ctxG + 1; tx++) for (let ty = ctyG - 1; ty <= ctyG + 1; ty++) {
+      const hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.has(gridKey(tx, ty))) continue;
+      const trX = tx * cell + 12 + (hash % 24), trY = ty * cell + 12 + ((hash >> 5) % 24);
+      if (Math.hypot(cx - trX, cy - trY) < 12) return false;
+    }
+    for (const p of ponds) if (Math.hypot(cx - p.x, cy - p.y) < 15) return false;
+    return true;
+  }
+
+  function handleBuildTap(wX, wY) {
+    const tGx = Math.floor(wX / GRID_SIZE), tGy = Math.floor(wY / GRID_SIZE);
+    const tKey = gridKey(tGx, tGy), ex = structures.get(tKey);
+    if (ex) {
+      const rw = COST_W[ex.type], rs = COST_S[ex.type];
+      wood += rw; stone += rs; structures.delete(tKey); sfxFlags |= 8;
+      floatingTexts.push({ x: wX, y: wY - 8, timer: 0.95, text: `Refund +${rw}W +${rs}S`, color: 0xffb3f0a8 });
+      return;
+    }
+    const tg = getPreviewGridTarget(window.innerHeight);
+    const cw = COST_W[selectedStructure], cs = COST_S[selectedStructure];
+    if (!isPlacementValid(tg[0], tg[1])) { floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: "Blocked!", color: 0xffff6666 }); return; }
+    if (wood < cw || stone < cs) { floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: `Need ${cw}W ${cs}S`, color: 0xffff6666 }); return; }
+    wood -= cw; stone -= cs;
+    structures.set(gridKey(tg[0], tg[1]), { gx: tg[0], gy: tg[1], type: selectedStructure, fireTimer: 0.5 });
+    sfxFlags |= 8; shakeTimer = 0.08; shakeIntensity = 1.0;
+    floatingTexts.push({ x: (tg[0] + 0.5) * GRID_SIZE, y: tg[1] * GRID_SIZE - 4, timer: 0.95, text: ST_NAMES[selectedStructure], color: 0xff9ef58e });
+  }
+
+  function tryCraftUpgrade(i) {
+    if (i === 0 && batLevel < 4 && wood >= 4 && stone >= 2) { wood -= 4; stone -= 2; batLevel++; batDamage++; sfxFlags |= 8; floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: `Bat Lv.${batLevel}!`, color: 0xffffd859 }); }
+    else if (i === 1 && reachLevel < 3 && wood >= 3 && stone >= 3) { wood -= 3; stone -= 3; reachLevel++; sfxFlags |= 8; floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: `Reach Lv.${reachLevel}!`, color: 0xffffd859 }); }
+    else if (i === 2 && health < 100 && wood >= 2 && stone >= 1) { wood -= 2; stone -= 1; health = Math.min(100, health + 35); sfxFlags |= 8; floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: "+35 Health", color: 0xff7ae070 }); }
+    else if (i === 3 && (hunger < 100 || thirst < 100) && wood >= 2 && stone >= 2) { wood -= 2; stone -= 2; hunger = Math.min(100, hunger + 35); thirst = Math.min(100, thirst + 35); sfxFlags |= 8; floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: "+35 Food & Water", color: 0xff70d8ff }); }
+  }
+
+  function triggerAttack() {
+    hasAttacked = true; swingTimer = SWING_DURATION; sfxFlags |= 1;
+    const rng = 32 + (reachLevel - 1) * 7, kf = 135 + (reachLevel - 1) * 40;
+    let hits = 0;
+    for (const z of zombies) {
+      if (!z.alive) continue;
+      const dx = z.x - px, dy = z.y - py, d = Math.hypot(dx, dy);
+      if (d < rng) {
+        hits++;
+        const nx = d > 0.01 ? dx / d : (facingRight ? 1 : -1), ny = d > 0.01 ? dy / d : 0;
+        damageZombie(z, batDamage, nx * kf, ny * kf);
+        if (hits >= 2) break;
+      }
+    }
+    if (hits > 0) { sfxFlags |= 2; shakeTimer = 0.10; shakeIntensity = 1.5; return; }
+    const cell = 48, ptx = Math.floor(px / cell), pty = Math.floor(py / cell);
+    for (let tx = ptx - 1; tx <= ptx + 1; tx++) for (let ty = pty - 1; ty <= pty + 1; ty++) {
+      const hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash)) continue;
+      const key = gridKey(tx, ty);
+      if (choppedTrees.has(key)) continue;
+      const trX = tx * cell + 12 + (hash % 24), trY = ty * cell + 12 + ((hash >> 5) % 24);
+      if (Math.hypot(trX - px, trY - py) < 25) {
+        choppedTrees.set(key, 25); wood++; sfxFlags |= 2; shakeTimer = 0.08; shakeIntensity = 1.1;
+        floatingTexts.push({ x: trX, y: trY - 12, timer: 0.95, text: "+1 Wood", color: 0xffe6ba7a });
+        return;
+      }
+    }
+  }
+
+  function updateGame(dt, viewH) {
+    if (playerHurtFlash > 0) playerHurtFlash = Math.max(0, playerHurtFlash - dt);
+    if (drinkCooldown > 0) drinkCooldown = Math.max(0, drinkCooldown - dt);
+    if (campfireHealTimer > 0) campfireHealTimer = Math.max(0, campfireHealTimer - dt);
+    if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+    if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0) hintFadeTimer = Math.max(0, hintFadeTimer - dt * 0.7);
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i]; ft.y -= 14 * dt; ft.timer -= dt;
+      if (ft.timer <= 0) floatingTexts.splice(i, 1);
+    }
+    if (health <= 0) return;
+
+    survivalSeconds += dt;
+    dayTime = (dayTime + dt / 95) % 1.0;
+    checkProceduralSpawns();
+
+    const kbX = (kbRight ? 1 : 0) - (kbLeft ? 1 : 0);
+    const kbY = (kbDown ? 1 : 0) - (kbUp ? 1 : 0);
+    const kbMoving = (kbX !== 0 || kbY !== 0);
+    let moveX = 0, moveY = 0;
+    if (kbMoving) {
+      const kLen = Math.hypot(kbX, kbY);
+      moveX = kbX / kLen; moveY = kbY / kLen;
+    } else if (touchMoving) {
+      moveX = joyX; moveY = joyY;
+    }
+    moving = kbMoving || touchMoving;
+
+    if (moving) {
+      const ox = px, oy = py;
+      px += moveX * 58 * dt; resolvePlayerCollisions();
+      py += moveY * 58 * dt; resolvePlayerCollisions();
+      if (Math.hypot(px - ox, py - oy) > 0.05) hasMoved = true;
+      walkCycle += dt * 9;
+    } else walkCycle = 0;
+
+    if (mouseAiming && viewH > 0) {
+      const wS = viewH / VIRTUAL_HEIGHT;
+      updateAimTowardWorld(cameraX + mouseScreenX / wS, cameraY + mouseScreenY / wS);
+    } else if (moving) {
+      if (Math.abs(moveX) > 0.08) facingRight = moveX >= 0;
+      const len = Math.hypot(moveX, moveY);
+      if (len > 0.15) { aimX = moveX / len; aimY = moveY / len; }
+    }
+
+    if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
+
+    for (const st of structures.values()) {
+      const cx = (st.gx + 0.5) * GRID_SIZE, cy = (st.gy + 0.5) * GRID_SIZE;
+      if (st.type === ST_FIRE && campfireHealTimer <= 0 && Math.hypot(px - cx, py - cy) < 30) {
+        let h = false;
+        if (health < 100) { health = Math.min(100, health + 3); h = true; }
+        if (hunger < 100) { hunger = Math.min(100, hunger + 4); h = true; }
+        if (thirst < 100) { thirst = Math.min(100, thirst + 4); h = true; }
+        campfireHealTimer = 1.6;
+        if (h) floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: "+Campfire", color: 0xffffc266 });
+      } else if (st.type === ST_TOWER) {
+        st.fireTimer -= dt;
+        if (st.fireTimer <= 0) {
+          let best = null, bestD = 122;
+          for (const z of zombies) if (z.alive) { const d = Math.hypot(z.x - cx, z.y - cy); if (d < bestD) { bestD = d; best = z; } }
+          if (best) {
+            st.fireTimer = 1.05; const d = Math.max(1, bestD);
+            bolts.push({ x: cx, y: cy - 10, vx: ((best.x - cx) / d) * 215, vy: ((best.y - cy) / d) * 215, life: 0.8 });
+            sfxFlags |= 1;
+          } else st.fireTimer = 0.25;
+        }
+      }
+    }
+
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i]; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      if (b.life <= 0) { bolts.splice(i, 1); continue; }
+      for (const z of zombies) if (z.alive && Math.hypot(z.x - b.x, (z.y - 6) - b.y) < 9) {
+        damageZombie(z, 1, b.vx * 0.28, b.vy * 0.28); sfxFlags |= 2; bolts.splice(i, 1); break;
+      }
+    }
+
+    for (const [k, v] of choppedTrees.entries()) {
+      const nv = v - dt;
+      if (nv <= 0) choppedTrees.delete(k); else choppedTrees.set(k, nv);
+    }
+
+    for (let i = resources.length - 1; i >= 0; i--) {
+      const r = resources[i], d = Math.hypot(r.x - px, r.y - py);
+      if (d < 13) {
+        if (r.type === 0) { wood++; floatingTexts.push({ x: r.x, y: r.y - 8, timer: 0.95, text: "+1 Wood", color: 0xffe6ba7a }); }
+        else { stone++; floatingTexts.push({ x: r.x, y: r.y - 8, timer: 0.95, text: "+1 Stone", color: 0xffcfd8e0 }); }
+        sfxFlags |= 8; resources.splice(i, 1);
+      } else if (d > 360) resources.splice(i, 1);
+    }
+    if (resources.length < 28 && (resourceRespawnTimer += dt) >= 3) {
+      resourceRespawnTimer = 0;
+      const a = randFloat() * Math.PI * 2, d = 120 + randFloat() * 145;
+      const rx = px + Math.cos(a) * d, ry = py + Math.sin(a) * d;
+      if (!isSolidImpassable(Math.floor(rx / GRID_SIZE), Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18)) {
+        resources.push({ x: rx, y: ry, type: randInt(2) });
+      }
+    }
+
+    for (const p of ponds) {
+      if (p.sipsLeft <= 0 && (p.refillTimer -= dt) <= 0) p.sipsLeft = 3;
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d > 380) {
+        const a = randFloat() * Math.PI * 2, nd = 170 + randFloat() * 110;
+        const nx = px + Math.cos(a) * nd, ny = py + Math.sin(a) * nd;
+        if (getBiome(nx, ny) !== BIOME_CITY && !overlapsBuilding(nx, ny, 30)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
+      } else if (d < 15 && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0) {
+        thirst = Math.min(100, thirst + 25); p.sipsLeft--; if (p.sipsLeft === 0) p.refillTimer = 22;
+        drinkCooldown = 0.85; sfxFlags |= 8;
+        floatingTexts.push({ x: px, y: py - 14, timer: 0.95, text: "+25 Thirst", color: 0xff5ec2ff });
+      }
+    }
+
+    for (const b of berryBushes) {
+      if (!b.ripe && (b.regrowTimer -= dt) <= 0) b.ripe = true;
+      const d = Math.hypot(b.x - px, b.y - py);
+      if (d > 370) {
+        const a = randFloat() * Math.PI * 2, nd = 165 + randFloat() * 115;
+        const nx = px + Math.cos(a) * nd, ny = py + Math.sin(a) * nd;
+        if (!isSolidImpassable(Math.floor(nx / GRID_SIZE), Math.floor(ny / GRID_SIZE)) && !overlapsBuilding(nx, ny, 16)) { b.x = nx; b.y = ny; b.ripe = true; }
+      } else if (d < 13 && b.ripe && hunger < 98) {
+        hunger = Math.min(100, hunger + 25); b.ripe = false; b.regrowTimer = 22; sfxFlags |= 8;
+        floatingTexts.push({ x: px, y: py - 14, timer: 0.95, text: "+25 Hunger", color: 0xffffbe55 });
+      }
+    }
+
+    for (let i = foodDrops.length - 1; i >= 0; i--) {
+      const fd = foodDrops[i];
+      if ((fd.life -= dt) <= 0) { foodDrops.splice(i, 1); continue; }
+      if (Math.hypot(fd.x - px, fd.y - py) < 13 && hunger < 100) {
+        hunger = Math.min(100, hunger + 20); sfxFlags |= 8;
+        floatingTexts.push({ x: fd.x, y: fd.y - 10, timer: 0.95, text: "+20 Food", color: 0xffffbe55 });
+        foodDrops.splice(i, 1);
+      }
+    }
+
+    if ((hungerDrainTimer += dt) >= 4.5) { hungerDrainTimer -= 4.5; hunger = Math.max(0, hunger - 1); }
+    if ((thirstDrainTimer += dt) >= 3.0) { thirstDrainTimer -= 3.0; thirst = Math.max(0, thirst - 1); }
+    if (hunger === 0 || thirst === 0) {
+      if ((starveDrainTimer += dt) >= 2.5) { starveDrainTimer -= 2.5; health = Math.max(0, health - 1); }
+    } else starveDrainTimer = 0;
+
+    let aliveCount = 0;
+    for (let i = zombies.length - 1; i >= 0; i--) {
+      const z = zombies[i];
+      if (!z.alive) { zombies.splice(i, 1); continue; }
+      aliveCount++;
+      if (z.attackCooldown > 0) z.attackCooldown -= dt;
+      if (z.spikeCooldown > 0) z.spikeCooldown -= dt;
+      if (z.hitFlash > 0) z.hitFlash -= dt;
+
+      const distToPlayer = Math.hypot(px - z.x, py - z.y);
+      if (!z.alert) {
+        if (distToPlayer < 110 || (swingTimer > 0 && distToPlayer < 160)) z.alert = true;
+      } else if (distToPlayer > 240) {
+        z.alert = false;
+      }
+
+      if (Math.abs(z.vx) > 0.5 || Math.abs(z.vy) > 0.5) {
+        z.x += z.vx * dt; resolveZombieCollision(z); z.y += z.vy * dt; resolveZombieCollision(z);
+        const dec = Math.pow(0.0015, dt); z.vx *= dec; z.vy *= dec;
+      }
+
+      const under = structures.get(gridKey(Math.floor(z.x / GRID_SIZE), Math.floor(z.y / GRID_SIZE)));
+      const onSpikes = !!(under && under.type === ST_SPIKE);
+      if (onSpikes && z.spikeCooldown <= 0) {
+        z.spikeCooldown = 0.65; damageZombie(z, 1, 0, 0);
+        if (!z.alive) continue;
+      }
+
+      if (z.alert) {
+        const dx = px - z.x, dy = py - z.y, d = Math.max(1, distToPlayer);
+        if (Math.abs(dx) > 1) z.facingRight = dx >= 0;
+        if (z.hitFlash <= 0) {
+          if (d > 11.5) {
+            const spd = ((d < 175) ? z.speed : 10) * (onSpikes ? 0.5 : 1);
+            z.x += (dx / d) * spd * dt; resolveZombieCollision(z);
+            z.y += (dy / d) * spd * dt; resolveZombieCollision(z);
+          } else if (z.attackCooldown <= 0) {
+            health = Math.max(0, health - z.damage); z.attackCooldown = 1.05;
+            playerHurtFlash = 0.25; shakeTimer = 0.16; shakeIntensity = 2.4; sfxFlags |= 4;
+            floatingTexts.push({ x: px, y: py - 15, timer: 0.95, text: `-${z.damage} HP`, color: 0xffff4f4f });
+          }
+        }
+      } else {
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0) {
+          z.wanderTimer = 3 + randFloat() * 4;
+          const ang = randFloat() * Math.PI * 2;
+          z.wx = z.x + Math.cos(ang) * 35; z.wy = z.y + Math.sin(ang) * 35;
+        }
+        const wdx = z.wx - z.x, wdy = z.wy - z.y, wd = Math.hypot(wdx, wdy);
+        if (wd > 4) {
+          if (Math.abs(wdx) > 1) z.facingRight = wdx >= 0;
+          z.x += (wdx / wd) * (z.speed * 0.35) * dt; resolveZombieCollision(z);
+          z.y += (wdy / wd) * (z.speed * 0.35) * dt; resolveZombieCollision(z);
+        }
+      }
+      if (distToPlayer > 360) z.alive = false;
+    }
+    if (aliveCount < 9 && (spawnTimer += dt) >= 2.3) { spawnTimer = 0; spawnZombieNearPlayer(135, 210); }
+  }
+
+  // --- Rendering ---
+  function drawGround(viewW, viewH) {
+    const tile = 16;
+    const sX = Math.floor(cameraX / tile) - 1, eX = sX + Math.ceil(viewW / tile) + 3;
+    const sY = Math.floor(cameraY / tile) - 1, eY = sY + Math.ceil(viewH / tile) + 3;
+    for (let tx = sX; tx < eX; tx++) for (let ty = sY; ty < eY; ty++) {
+      const wx = tx * tile + 8, wy = ty * tile + 8, biome = getBiome(wx, wy);
+      let b;
+      if (biome === BIOME_CITY || isCityTile(tx, ty)) {
+        const lx = (tx + 8) & 15, ly = (ty + 8) & 15;
+        if (isCityRoad(lx, ly)) b = ((lx === 6 && ly % 2 === 0) || (ly === 7 && tx % 2 === 0)) ? roadTiles[1] : roadTiles[0];
+        else if (isCitySidewalk(lx, ly)) b = sidewalkBmp;
+        else b = grassTiles[(cellHash(tx, ty) % 3 === 0) ? 4 : 1];
+      } else if (biome === BIOME_SNOW) {
+        const m = cellHash(tx, ty) % 24;
+        b = snowTiles[(m < 12) ? 0 : (m < 18 ? 1 : 2)];
+      } else if (biome === BIOME_DESERT) {
+        const m = cellHash(tx, ty) % 24;
+        b = sandTiles[(m < 12) ? 0 : (m < 18 ? 1 : 2)];
+      } else {
+        const m = cellHash(tx, ty) % 24;
+        b = grassTiles[(m < 10) ? 0 : (m < 16 ? 1 : (m < 20 ? 2 : (m < 22 ? 3 : (m === 22 ? 4 : 5))))];
+      }
+      ctx.drawImage(b, Math.round(tx * tile - cameraX), Math.round(ty * tile - cameraY));
+    }
+  }
+
+  function addSpriteItem(drawList, bmp, sortY, sx, sy, rX, rY, wF, rF, isPlayer = false) {
+    drawList.push({
+      bmp, sortY, drawW: bmp.width, drawH: bmp.height,
+      drawX: sx - bmp.width / 2, drawY: sy - bmp.height + 2,
+      shadowX: sx, shadowY: sy + 1, shadowRx: rX, shadowRy: rY,
+      drawShadow: true, flashWhite: wF, flashRed: rF, isPlayer
+    });
+  }
+
+  function collectVisibleTrees(drawList, viewW, viewH) {
+    const cell = 48;
+    const sX = Math.floor((cameraX - 32) / cell), eX = Math.floor((cameraX + viewW + 32) / cell);
+    const sY = Math.floor((cameraY - 32) / cell), eY = Math.floor((cameraY + viewH + 40) / cell);
+    for (let tx = sX; tx <= eX; tx++) for (let ty = sY; ty <= eY; ty++) {
+      const hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash)) continue;
+      const wX = tx * cell + 12 + (hash % 24), wY = ty * cell + 12 + ((hash >> 5) % 24);
+      if (overlapsBuilding(wX, wY, 20)) continue;
+      const chop = choppedTrees.has(gridKey(tx, ty)), biome = getBiome(wX, wY);
+      const bmp = chop ? stumpBmp : (biome === BIOME_SNOW ? pineTreeBmp : (biome === BIOME_DESERT ? cactusBmp : (((hash >> 9) % 3) === 0 ? oakTreeBmp : pineTreeBmp)));
+      addSpriteItem(drawList, bmp, wY, wX - cameraX, wY - cameraY, chop ? 4.5 : 6.5, chop ? 1.8 : 2.5, false, false);
+    }
+  }
+
+  function collectVisibleCityProps(drawList, viewW, viewH) {
+    const sX = Math.floor((cameraX - 24) / GRID_SIZE), eX = Math.floor((cameraX + viewW + 24) / GRID_SIZE);
+    const sY = Math.floor((cameraY - 24) / GRID_SIZE), eY = Math.floor((cameraY + viewH + 32) / GRID_SIZE);
+    for (let gx = sX; gx <= eX; gx++) for (let gy = sY; gy <= eY; gy++) {
+      const wx = (gx + 0.5) * GRID_SIZE, wy = (gy + 0.5) * GRID_SIZE;
+      if (getBiome(wx, wy) !== BIOME_CITY && !isCityTile(gx, gy)) continue;
+      if (overlapsBuilding(wx, wy, 16)) continue;
+      const sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1) * GRID_SIZE;
+      if (isWreckedCarTile(gx, gy)) addSpriteItem(drawList, wreckedCarBmp, wY - 1, sx + 8, sy + 14, 8, 3, false, false);
+      else if (isStreetlampTile(gx, gy)) addSpriteItem(drawList, streetlampBmp, wY - 2, sx + 8, sy + 13, 3, 1.5, false, false);
+      else if (isRubbleTile(gx, gy)) addSpriteItem(drawList, rubbleBmp, wY - 2, sx + 8, sy + 13, 6, 2.2, false, false);
+    }
+  }
+
+  function drawPlayerBat(hX, hY) {
+    if (swingTimer > 0) {
+      const prog = 1 - (swingTimer / SWING_DURATION), r = 13 + (reachLevel - 1) * 3;
+      ctx.strokeStyle = `rgba(255,245,212,${(1 - prog) * 0.7})`;
+      ctx.lineWidth = 2.6;
+      const deg = Math.PI / 180;
+      const startDeg = facingRight ? -80 : 100;
+      const sweepDeg = (facingRight ? 155 : -155) * Math.min(1, prog * 1.4);
+      ctx.beginPath();
+      ctx.arc(hX, hY, r, startDeg * deg, (startDeg + sweepDeg) * deg, !facingRight);
+      ctx.stroke();
+    }
+    ctx.save();
+    const offX = facingRight ? 4.5 : -4.5;
+    const ang = (swingTimer > 0)
+      ? (facingRight ? (-95 + (1 - swingTimer / SWING_DURATION) * 170) : (275 - (1 - swingTimer / SWING_DURATION) * 170))
+      : (facingRight ? -35 : 215);
+    ctx.translate(hX + offX, hY);
+    ctx.rotate((ang * Math.PI) / 180);
+    fillRoundRect(-1.5, -10.5, 4, 12, 1.5, 0xff23160c);
+    fillRoundRect(-0.8, -9.8, 2.6, 10.6, 1, batLevel >= 2 ? 0xff7e8a99 : 0xff9c6334);
+    ctx.fillStyle = css(batLevel >= 3 ? 0xffffd859 : 0xffc2844b);
+    ctx.fillRect(-0.5, -9, 1.3, 6);
+    ctx.restore();
+  }
+
+  function drawSortedEntities(drawList) {
+    drawList.sort((a, b) => a.sortY - b.sortY);
+    ctx.fillStyle = "rgba(0,0,0,0.27)";
+    for (const it of drawList) {
+      if (!it.drawShadow) continue;
+      ctx.beginPath();
+      ctx.ellipse(it.shadowX, it.shadowY, it.shadowRx, it.shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const it of drawList) {
+      const img = it.flashWhite ? getTinted(it.bmp, "white") : (it.flashRed ? getTinted(it.bmp, "red") : it.bmp);
+      ctx.drawImage(img, it.drawX, it.drawY);
+      if (it.isPlayer) drawPlayerBat(px - cameraX, py - cameraY - 6);
+    }
+  }
+
+  function prepareAndDrawEntities(viewW, viewH) {
+    for (const p of ponds) {
+      const sx = p.x - cameraX, sy = p.y - cameraY;
+      if (sx < -30 || sx > viewW + 30 || sy < -30 || sy > viewH + 30) continue;
+      const b = p.sipsLeft > 0 ? pondFullBmp : pondDryBmp;
+      ctx.drawImage(b, sx - b.width / 2, sy - b.height / 2);
+    }
+    for (const st of structures.values()) {
+      if (st.type !== ST_SPIKE) continue;
+      const sx = st.gx * GRID_SIZE - cameraX, sy = st.gy * GRID_SIZE - cameraY;
+      if (sx < -20 || sx > viewW + 20 || sy < -20 || sy > viewH + 20) continue;
+      ctx.drawImage(spikeTrapBmp, sx, sy, GRID_SIZE, GRID_SIZE);
+    }
+
+    const drawList = [];
+    collectVisibleTrees(drawList, viewW, viewH);
+    collectVisibleCityProps(drawList, viewW, viewH);
+
+    const fireFr = Math.floor(survivalSeconds * 7) % 2;
+    for (const st of structures.values()) {
+      if (st.type === ST_SPIKE) continue;
+      const wX = (st.gx + 0.5) * GRID_SIZE, wY = (st.gy + 1) * GRID_SIZE, sx = st.gx * GRID_SIZE - cameraX;
+      if (sx < -24 || sx > viewW + 24 || wY - cameraY < -24 || wY - cameraY > viewH + 40) continue;
+      const b = st.type === ST_WOOD ? woodWallBmp : (st.type === ST_STONE ? stoneWallBmp :
+        (st.type === ST_TOWER ? towerBmp : (st.type === ST_GATE ? (Math.hypot(px - wX, py - (st.gy + 0.5) * GRID_SIZE) < 22 ? gateOpenBmp : gateClosedBmp) : campfireBmps[fireFr])));
+      drawList.push({
+        bmp: b, sortY: wY, drawW: b.width, drawH: b.height,
+        drawX: sx, drawY: wY - b.height - cameraY,
+        drawShadow: (st.type === ST_FIRE || st.type === ST_TOWER),
+        shadowX: wX - cameraX, shadowY: wY - 2 - cameraY, shadowRx: 6, shadowRy: 2.5,
+        flashWhite: false, flashRed: false, isPlayer: false
+      });
+    }
+
+    for (const b of berryBushes) {
+      const sx = b.x - cameraX, sy = b.y - cameraY;
+      if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24)
+        addSpriteItem(drawList, b.ripe ? berryBushRipeBmp : berryBushBareBmp, b.y, sx, sy, 6, 2.2, false, false);
+    }
+    for (const r of resources) {
+      const sx = r.x - cameraX, sy = r.y - cameraY;
+      if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24) {
+        const biome = getBiome(r.x, r.y);
+        const resBmp = r.type === 0 ? logBmp : (biome === BIOME_SNOW ? snowRockBmp : rockBmp);
+        addSpriteItem(drawList, resBmp, r.y, sx, sy, r.type === 0 ? 4.5 : 5.5, 2, false, false);
+      }
+    }
+    for (const fd of foodDrops) {
+      const sx = fd.x - cameraX, sy = fd.y - cameraY;
+      if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24)
+        addSpriteItem(drawList, foodDropBmp, fd.y, sx, sy, 3.5, 1.5, false, false);
+    }
+    for (const z of zombies) {
+      if (!z.alive) continue;
+      const sx = z.x - cameraX, sy = z.y - cameraY;
+      if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+      const spdM = z.alert ? (z.variant === 1 ? 2.1 : 1.5) : 0.65;
+      const fr = Math.floor(survivalSeconds * 6 * spdM + z.animOffset) % 2;
+      addSpriteItem(drawList, z.facingRight ? zombieRight[z.variant][fr] : zombieLeft[z.variant][fr],
+        z.y, sx, sy, z.variant === 2 ? 6 : 5, 2, z.hitFlash > 0, false);
+    }
+    const pFr = moving ? (Math.floor(walkCycle) % 2) : 0;
+    addSpriteItem(drawList, facingRight ? playerRight[pFr] : playerLeft[pFr],
+      py, px - cameraX, py - cameraY, 5, 2, false, playerHurtFlash > 0, true);
+    drawSortedEntities(drawList);
+  }
+
+  function drawBolts() {
+    for (const b of bolts) {
+      const sx = b.x - cameraX, sy = b.y - cameraY;
+      bCircle(sx, sy, 2.2, 0xff20160c);
+      bCircle(sx, sy, 1.4, 0xffffe27a);
+    }
+  }
+
+  function drawBuildPreview(viewH) {
+    const t = getPreviewGridTarget(viewH);
+    const sx = t[0] * GRID_SIZE - cameraX, sy = t[1] * GRID_SIZE - cameraY;
+    const ok = isPlacementValid(t[0], t[1]) && wood >= COST_W[selectedStructure] && stone >= COST_S[selectedStructure];
+    bFillRect(sx, sy, GRID_SIZE, GRID_SIZE, ok ? 0x5544ff55 : 0x55ff4444);
+    bStrokeRect(sx, sy, GRID_SIZE, GRID_SIZE, ok ? 0xff77ff77 : 0xffff6666, 1.2);
+  }
+
+  function drawFloatingTexts() {
+    ctx.textAlign = "center";
+    ctx.font = "bold 6.5px sans-serif";
+    for (const ft of floatingTexts) {
+      const sx = ft.x - cameraX, sy = ft.y - cameraY;
+      const a = Math.min(1, ft.timer / 0.45);
+      ctx.fillStyle = `rgba(0,0,0,${a.toFixed(2)})`;
+      ctx.fillText(ft.text, sx + 0.5, sy + 0.5);
+      const r = (ft.color >>> 16) & 255, g = (ft.color >>> 8) & 255, b = ft.color & 255;
+      ctx.fillStyle = `rgba(${r},${g},${b},${a.toFixed(2)})`;
+      ctx.fillText(ft.text, sx, sy);
+    }
+    ctx.textAlign = "left";
+  }
+
+  function drawDayNightOverlay(w, h, worldScale, viewW, viewH) {
+    let tint = null;
+    if (dayTime >= 0.55 && dayTime < 0.68) tint = `rgba(200,100,40,${(((dayTime - 0.55) / 0.13) * 42) / 255})`;
+    else if (dayTime >= 0.68 && dayTime < 0.88) tint = `rgba(11,23,56,${(35 + Math.sin(((dayTime - 0.68) / 0.20) * Math.PI) * 48) / 255})`;
+    else if (dayTime >= 0.88) tint = `rgba(26,40,74,${((1 - (dayTime - 0.88) / 0.12) * 35) / 255})`;
+    if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, w, h); }
+    if (dayTime >= 0.55) {
+      ctx.fillStyle = "rgba(255,184,77,0.16)";
+      for (const st of structures.values()) if (st.type === ST_FIRE) {
+        ctx.beginPath();
+        ctx.arc(((st.gx + 0.5) * GRID_SIZE - cameraX) * worldScale, ((st.gy + 0.5) * GRID_SIZE - cameraY) * worldScale, 42 * worldScale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(255,217,128,0.13)";
+      const sX = Math.floor(cameraX / GRID_SIZE) - 1, eX = sX + Math.ceil(viewW / GRID_SIZE) + 3;
+      const sY = Math.floor(cameraY / GRID_SIZE) - 1, eY = sY + Math.ceil(viewH / GRID_SIZE) + 3;
+      for (let gx = sX; gx <= eX; gx++) for (let gy = sY; gy <= eY; gy++) {
+        if (isStreetlampTile(gx, gy) && cellHash(gx, gy) % 4 !== 0) {
+          ctx.beginPath();
+          ctx.arc(((gx + 0.5) * GRID_SIZE - cameraX) * worldScale, (gy * GRID_SIZE - cameraY) * worldScale, 26 * worldScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // --- UI Helpers ---
+  function drawPanelBox(dp, r, fill, stroke, rad) {
+    fillRoundRect(r.l - 2 * dp, r.t - 2 * dp, r.w + 4 * dp, r.h + 4 * dp, (rad + 1) * dp, 0xff12161d);
+    fillRoundRect(r.l, r.t, r.w, r.h, rad * dp, fill);
+    strokeRoundRect(r.l, r.t, r.w, r.h, rad * dp, stroke, 1.5 * dp);
+  }
+
+  function drawShadowText(t, x, y, dp, col = 0xffffffff) {
+    ctx.fillStyle = "rgba(0,0,0,0.73)";
+    ctx.fillText(t, x + 1.2 * dp, y + 1.2 * dp);
+    ctx.fillStyle = css(col);
+    ctx.fillText(t, x, y);
+  }
+
+  function drawGreenButton(dp, r, label, textDp) {
+    fillRoundRect(r.l - 2 * dp, r.t - 2 * dp, r.w + 4 * dp, r.h + 4 * dp, 8 * dp, 0xff142611);
+    fillRoundRect(r.l, r.t, r.w, r.h, 7 * dp, 0xff42943b);
+    fillRoundRect(r.l + 3 * dp, r.t + 3 * dp, r.w - 6 * dp, 8 * dp, 4 * dp, 0xff67c45a);
+    ctx.textAlign = "center";
+    ctx.font = `bold ${textDp * dp}px sans-serif`;
+    drawShadowText(label, r.cx, r.cy + textDp * 0.36 * dp, dp);
+    ctx.textAlign = "left";
+  }
+
+  function drawSmallButton(dp, r, label, bg, textDp) {
+    drawPanelBox(dp, r, bg, 0xff525f75, 5);
+    ctx.textAlign = "center";
+    ctx.font = `bold ${textDp * dp}px sans-serif`;
+    drawShadowText(label, r.cx, r.cy + textDp * 0.36 * dp, dp);
+    ctx.textAlign = "left";
+  }
+
+  function drawSettingsButton(dp, x, y, w, h) {
+    settingsBtnRect = rect(x, y, x + w, y + h);
+    drawPanelBox(dp, settingsBtnRect, 0xe629303d, 0xff4e596e, 5);
+    const sz = 16 * dp;
+    ctx.drawImage(iconGear, settingsBtnRect.cx - sz / 2, settingsBtnRect.cy - sz / 2, sz, sz);
+  }
+
+  function drawStatusBar(dp, lbl, ic, val, col, hi, x, y) {
+    ctx.font = `bold ${10 * dp}px sans-serif`;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(lbl, x, y);
+    const icSz = 12.5 * dp, icX = x + 50 * dp, icY = y - 10 * dp;
+    ctx.drawImage(ic, icX, icY, icSz, icSz);
+    const bX = icX + icSz + 5 * dp, bW = 108 * dp, bT = y - 9.5 * dp, bH = 11 * dp;
+    fillRoundRect(bX - dp, bT - dp, bW + 2 * dp, bH + 2 * dp, 3 * dp, 0xff141820);
+    fillRoundRect(bX, bT, bW, bH, 2.5 * dp, 0xff2c3340);
+    const fW = bW * Math.max(0, Math.min(100, val)) / 100;
+    if (fW > 1) {
+      fillRoundRect(bX, bT, fW, bH, 2.5 * dp, col);
+      if (fW > 2 * dp) fillRoundRect(bX + dp, bT + dp, fW - 2 * dp, 2.2 * dp, 1.5 * dp, hi);
+    }
+  }
+
+  function drawSlider(dp, r, val, col) {
+    const cy = r.cy;
+    fillRoundRect(r.l, cy - 4 * dp, r.w, 8 * dp, 4 * dp, 0xff141820);
+    const fR = r.l + r.w * Math.max(0, Math.min(1, val));
+    if (fR > r.l + 2 * dp) fillRoundRect(r.l, cy - 3.5 * dp, fR - r.l, 7 * dp, 3.5 * dp, col);
+    bCircle(fR, cy, 7.5 * dp, 0xffffffff);
+    bCircle(fR, cy, 4.5 * dp, col);
+  }
+
+  function drawHud(dp) {
+    const pad = 10 * dp, pW = 198 * dp, pH = 80 * dp;
+    drawPanelBox(dp, rect(pad, pad, pad + pW, pad + pH), 0xe629303d, 0xff495366, 5);
+    drawStatusBar(dp, "HEALTH", iconHeart, health, 0xffd84343, 0xffed6f6f, pad + 10 * dp, pad + 20 * dp);
+    drawStatusBar(dp, "HUNGER", iconHunger, hunger, 0xffe0a332, 0xfff5c458, pad + 10 * dp, pad + 44 * dp);
+    drawStatusBar(dp, "THIRST", iconThirst, thirst, 0xff3b8de5, 0xff6cb1f5, pad + 10 * dp, pad + 68 * dp);
+
+    const tX = pad + pW + 14 * dp;
+    ctx.font = `bold ${13 * dp}px sans-serif`;
+    drawShadowText(`Wood: ${wood}   Stone: ${stone}   Kills: ${kills}${bestKills > 0 ? "   (Best: " + bestKills + ")" : ""}`, tX, pad + 16 * dp, dp);
+
+    if (hintFadeTimer > 0.02) {
+      ctx.font = `bold ${9.5 * dp}px sans-serif`;
+      const txt = usedKeyboardOrMouse
+        ? "WASD/Arrows: Move • Click/Space: Attack • B/RightClick: Build • C: Craft • [✕]"
+        : "Zombies have sight range! Sneak or fight  •  [✕]";
+      const tw = ctx.measureText(txt).width;
+      hintRect = rect(tX - 4 * dp, pad + 22 * dp, tX + tw + 6 * dp, pad + 40 * dp);
+      ctx.fillStyle = `rgba(0,0,0,${(hintFadeTimer * 0.73).toFixed(2)})`;
+      ctx.fillText(txt, tX + dp, pad + 34 * dp);
+      ctx.fillStyle = `rgba(238,243,250,${hintFadeTimer.toFixed(2)})`;
+      ctx.fillText(txt, tX, pad + 33 * dp);
+    } else hintRect = rect(0,0,0,0);
+  }
+
+  function drawMinimap(w, dp, rSafe) {
+    const sz = 82 * dp, mL = w - sz - rSafe, mT = 10 * dp;
+    minimapRect = rect(mL, mT, mL + sz, mT + sz);
+    drawPanelBox(dp, minimapRect, 0xeb20331e, 0xff495366, 5);
+    drawSettingsButton(dp, mL - 36 * dp, mT, 30 * dp, 28 * dp);
+
+    ctx.save();
+    roundRectPath(minimapRect.l, minimapRect.t, sz, sz, 5 * dp);
+    ctx.clip();
+
+    const rng = 260, cx = minimapRect.cx, cy = minimapRect.cy, sc = (sz / 2) / rng;
+    const gsX = Math.floor((px - rng) / GRID_SIZE), geX = Math.floor((px + rng) / GRID_SIZE);
+    const gsY = Math.floor((py - rng) / GRID_SIZE), geY = Math.floor((py + rng) / GRID_SIZE);
+    const gs = Math.max(1.2 * dp, GRID_SIZE * sc);
+    ctx.fillStyle = css(0xff3b4048);
+    for (let gx = gsX; gx <= geX; gx++) for (let gy = gsY; gy <= geY; gy++) {
+      const wx = (gx + 0.5) * GRID_SIZE, wy = (gy + 0.5) * GRID_SIZE, biome = getBiome(wx, wy);
+      if (biome === BIOME_CITY || isCityTile(gx, gy)) {
+        const lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+        if (isCityRoad(lx, ly)) {
+          ctx.fillRect(cx + (wx - px) * sc - gs * 0.5, cy + (wy - py) * sc - gs * 0.5, gs, gs);
+        }
+      }
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, minimapRect.t); ctx.lineTo(cx, minimapRect.b);
+    ctx.moveTo(minimapRect.l, cy); ctx.lineTo(minimapRect.r, cy);
+    ctx.stroke();
+
+    for (const b of buildingManager.buildings) {
+      const dx = (b.x + b.w / 2) - px, dy = (b.y + b.h / 2) - py;
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
+        ctx.fillStyle = css(b.biome === B_BIOME_DESERT ? 0xffc86a3d : (b.biome === B_BIOME_SNOW ? 0xff4d6d8f : 0xffa83232));
+        const bwSc = Math.max(2.5 * dp, (b.w / 2) * sc), bhSc = Math.max(2 * dp, (b.h / 2) * sc);
+        ctx.fillRect(cx + dx * sc - bwSc, cy + dy * sc - bhSc, bwSc * 2, bhSc * 2);
+      }
+    }
+
+    const cell = 48, sX = Math.floor((px - rng) / cell), eX = Math.floor((px + rng) / cell);
+    const sY = Math.floor((py - rng) / cell), eY = Math.floor((py + rng) / cell);
+    ctx.fillStyle = css(0xff4a8f43);
+    for (let tx = sX; tx <= eX; tx++) for (let ty = sY; ty <= eY; ty++) {
+      const hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.has(gridKey(tx, ty))) continue;
+      ctx.beginPath();
+      ctx.arc(cx + (tx * cell + 12 + (hash % 24) - px) * sc, cy + (ty * cell + 12 + ((hash >> 5) % 24) - py) * sc, 1.6 * dp, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const st of structures.values()) {
+      const dx = (st.gx + 0.5) * GRID_SIZE - px, dy = (st.gy + 0.5) * GRID_SIZE - py;
+      if (Math.abs(dx) > rng || Math.abs(dy) > rng) continue;
+      ctx.fillStyle = css(st.type === ST_FIRE ? 0xffffd24d : (st.type === ST_GATE ? 0xff80ffea : (st.type === ST_TOWER ? 0xffff77ff : 0xffc78a4e)));
+      const hs = 1.7 * dp;
+      ctx.fillRect(cx + dx * sc - hs, cy + dy * sc - hs, hs * 2, hs * 2);
+    }
+    for (const p of ponds) {
+      const dx = p.x - px, dy = p.y - py;
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) bCircle(cx + dx * sc, cy + dy * sc, 2.5 * dp, p.sipsLeft > 0 ? 0xff38b6ff : 0xff6e624d);
+    }
+    for (const b of berryBushes) if (b.ripe) {
+      const dx = b.x - px, dy = b.y - py;
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) bCircle(cx + dx * sc, cy + dy * sc, 1.9 * dp, 0xffff9f43);
+    }
+    for (const res of resources) {
+      const dx = res.x - px, dy = res.y - py;
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
+        ctx.fillStyle = css(res.type === 0 ? 0xffd6a669 : 0xffb8c2cc);
+        ctx.fillRect(cx + dx * sc - 1.2 * dp, cy + dy * sc - 1.2 * dp, 2.4 * dp, 2.4 * dp);
+      }
+    }
+    for (const z of zombies) if (z.alive) {
+      const dx = z.x - px, dy = z.y - py;
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) bCircle(cx + dx * sc, cy + dy * sc, 2 * dp, z.alert ? 0xffff4242 : 0xff997788);
+    }
+    bCircle(cx, cy, 3 * dp, 0xffffffff);
+    bCircle(cx, cy, 2 * dp, 0xff389bff);
+    ctx.restore();
+
+    strokeRoundRect(minimapRect.l, minimapRect.t, sz, sz, 5 * dp, 0xff495366, 1.5 * dp);
+    ctx.font = `bold ${8 * dp}px sans-serif`;
+    drawShadowText("MAP", minimapRect.l + 4 * dp, minimapRect.t + 9.5 * dp, dp);
+  }
+
+  function drawBottomButtons(w, h, dp, rSafe) {
+    const padB = 10 * dp, bH = 30 * dp, y = h - bH - padB;
+    const bW = usedKeyboardOrMouse ? 86 * dp : 72 * dp;
+    const cW = usedKeyboardOrMouse ? 76 * dp : 64 * dp;
+    buildBtnRect = rect(w - rSafe - bW, y, w - rSafe, y + bH);
+    craftBtnRect = rect(buildBtnRect.l - 8 * dp - cW, y, buildBtnRect.l - 8 * dp, y + bH);
+    drawSmallButton(dp, craftBtnRect, usedKeyboardOrMouse ? "CRAFT [C]" : "CRAFT", 0xe63b3324, 11);
+    drawSmallButton(dp, buildBtnRect, buildMode ? "BUILD: ON" : (usedKeyboardOrMouse ? "BUILD [B]" : "BUILD"), buildMode ? 0xe6367538 : 0xe629303d, 11);
+  }
+
+  function drawBuildToolbar(h, dp) {
+    const pad = 10 * dp, availR = craftBtnRect.l - 8 * dp;
+    const sW = Math.min(50 * dp, (availR - pad - 20 * dp) / 6), sH = 46 * dp;
+    const startX = Math.max(pad, (availR - (sW * 6 + 20 * dp)) / 2), topY = h - sH - pad;
+    const icons = [woodWallBmp, stoneWallBmp, gateClosedBmp, campfireBmps[0], spikeTrapBmp, towerBmp];
+    const costs = ["2W", "2S", "3W1S", "4W2S", "2W1S", "8W6S"], labels = ["Wall", "Stone", "Gate", "Fire", "Spike", "Tower"];
+    for (let i = 0; i < 6; i++) {
+      const sx = startX + i * (sW + 4 * dp);
+      buildSlotRects[i] = rect(sx, topY, sx + sW, topY + sH);
+      const sel = (selectedStructure === i), afford = wood >= COST_W[i] && stone >= COST_S[i];
+      drawPanelBox(dp, buildSlotRects[i], sel ? 0xf0315233 : 0xe6222833, sel ? 0xff7ae070 : (afford ? 0xff4e596e : 0xff6e3838), 5);
+      const icSz = 16 * dp;
+      ctx.drawImage(icons[i], buildSlotRects[i].cx - icSz / 2, topY + 4 * dp, icSz, icSz);
+      if (usedKeyboardOrMouse) {
+        ctx.textAlign = "left"; ctx.font = `bold ${7 * dp}px sans-serif`;
+        drawShadowText(String(i + 1), sx + 3 * dp, topY + 10 * dp, dp, 0xff9fb0c7);
+      }
+      ctx.textAlign = "center"; ctx.font = `bold ${8 * dp}px sans-serif`;
+      drawShadowText(labels[i], buildSlotRects[i].cx, topY + 30 * dp, dp);
+      drawShadowText(costs[i], buildSlotRects[i].cx, topY + 41 * dp, dp, afford ? 0xffb3f0a8 : 0xffff7a7a);
+    }
+    ctx.textAlign = "left";
+  }
+
+  function drawStartScreen(w, h, dp, rSafe) {
+    bFillRect(0, 0, w, h, 0x7a0c120d);
+    drawSettingsButton(dp, w - rSafe - 36 * dp, 12 * dp, 36 * dp, 32 * dp);
+    const cW = Math.min(w - rSafe - 40 * dp, 430 * dp), cH = Math.min(h - 32 * dp, 265 * dp);
+    const cL = (w - rSafe * 0.4 - cW) / 2, cT = (h - cH) / 2;
+    drawPanelBox(dp, rect(cL, cT, cL + cW, cT + cH), 0xe8242b36, 0xff4c586e, 9);
+    ctx.textAlign = "center";
+    const midX = cL + cW / 2;
+    ctx.font = `bold ${26 * dp}px sans-serif`;
+    drawShadowText("SURVIVALCRAFT", midX, cT + 42 * dp, dp, 0xff8ce06c);
+    ctx.font = `bold ${11.5 * dp}px sans-serif`;
+    drawShadowText(bestKills > 0 ? "STEALTH & SHELTER UPDATE   •   BEST KILLS: " + bestKills : "STEALTH & SHELTER UPDATE", midX, cT + 62 * dp, dp, 0xffe8c266);
+    const sc = 2.9 * dp, sprY = cT + 74 * dp;
+    const pB = playerRight[0], zB = zombieLeft[0][0];
+    ctx.drawImage(pB, midX - 48 * dp, sprY, pB.width * sc, pB.height * sc);
+    ctx.drawImage(zB, midX + 8 * dp, sprY, zB.width * sc, zB.height * sc);
+    ctx.font = `bold ${10 * dp}px sans-serif`;
+    drawShadowText(
+      usedKeyboardOrMouse
+        ? "WASD / Arrows: Move  •  Click / Space: Attack  •  B: Build  •  C: Craft"
+        : "Zombies have sight range  •  Enter buildings for safe shelter!",
+      midX, cT + 148 * dp, dp, 0xffd5dde8
+    );
+    const bW = 180 * dp, bH = 44 * dp;
+    playBtnRect = rect(midX - bW / 2, cT + cH - bH - 20 * dp, midX + bW / 2, cT + cH - 20 * dp);
+    drawGreenButton(dp, playBtnRect, "PLAY", 18);
+    ctx.textAlign = "left";
+  }
+
+  function drawGameOverOverlay(w, h, dp) {
+    bFillRect(0, 0, w, h, 0x9a0b0d12);
+    const cW = Math.min(w - 64 * dp, 350 * dp), cH = Math.min(h - 32 * dp, 226 * dp);
+    const cL = (w - cW) / 2, cT = (h - cH) / 2;
+    drawPanelBox(dp, rect(cL, cT, cL + cW, cT + cH), 0xf0242a35, 0xff5e4348, 9);
+    ctx.textAlign = "center";
+    ctx.font = `bold ${26 * dp}px sans-serif`;
+    drawShadowText("GAME OVER", w / 2, cT + 38 * dp, dp, 0xfff05b5b);
+    const s = Math.floor(survivalSeconds);
+    ctx.font = `bold ${14 * dp}px sans-serif`;
+    drawShadowText(`Kills: ${kills}    •    Survived: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, w / 2, cT + 72 * dp, dp, 0xffffffff);
+    ctx.font = `bold ${12.5 * dp}px sans-serif`;
+    drawShadowText(newBestThisRun ? "NEW BEST KILLS: " + bestKills + "!" : `Best Kills: ${bestKills}   •   Wood: ${wood}  Stone: ${stone}`,
+      w / 2, cT + 96 * dp, dp, newBestThisRun ? 0xffffd859 : 0xffd2dae6);
+    const bW = 185 * dp, bH = 44 * dp;
+    restartBtnRect = rect(w / 2 - bW / 2, cT + cH - bH - 22 * dp, w / 2 + bW / 2, cT + cH - 22 * dp);
+    drawGreenButton(dp, restartBtnRect, "RESTART", 16.5);
+    ctx.textAlign = "left";
+  }
+
+  function drawSettingsModal(w, h, dp) {
+    bFillRect(0, 0, w, h, 0x99080b10);
+    const mW = Math.min(w - 64 * dp, 370 * dp), mH = Math.min(h - 24 * dp, 268 * dp);
+    const mL = (w - mW) / 2, mT = (h - mH) / 2;
+    modalRect = rect(mL, mT, mL + mW, mT + mH);
+    drawPanelBox(dp, modalRect, 0xf5232934, 0xff526078, 9);
+    ctx.font = `bold ${17 * dp}px sans-serif`;
+    drawShadowText("AUDIO & SETTINGS", mL + 16 * dp, mT + 28 * dp, dp, 0xffffffff);
+    modalCloseRect = rect(mL + mW - 36 * dp, mT + 10 * dp, mL + mW - 10 * dp, mT + 34 * dp);
+    drawSmallButton(dp, modalCloseRect, "✕", 0xff4b3236, 13);
+    const rowX = mL + 16 * dp, sX = mL + 116 * dp, sW = mW - 196 * dp;
+    ctx.font = `bold ${12 * dp}px sans-serif`;
+    drawShadowText("Music Vol", rowX, mT + 66 * dp, dp);
+    musicSliderRect = rect(sX, mT + 54 * dp, sX + sW, mT + 70 * dp);
+    drawSlider(dp, musicSliderRect, musicMuted ? 0 : musicVolume, 0xff4ea3f5);
+    muteToggleRect = rect(sX + sW + 10 * dp, mT + 50 * dp, mL + mW - 14 * dp, mT + 74 * dp);
+    drawSmallButton(dp, muteToggleRect, musicMuted ? "MUTED" : "ON", musicMuted ? 0xff6e3236 : 0xff366e3d, 10.5);
+    ctx.font = `bold ${12 * dp}px sans-serif`;
+    drawShadowText("SFX Vol", rowX, mT + 104 * dp, dp);
+    sfxSliderRect = rect(sX, mT + 92 * dp, mL + mW - 16 * dp, mT + 108 * dp);
+    drawSlider(dp, sfxSliderRect, sfxVolume, 0xffe6a945);
+    ctx.font = `bold ${12 * dp}px sans-serif`;
+    drawShadowText("Soft Lo-Fi Track", rowX, mT + 142 * dp, dp, 0xffb8c7db);
+    trackPrevRect = rect(rowX, mT + 150 * dp, rowX + 38 * dp, mT + 180 * dp);
+    trackNextRect = rect(mL + mW - 54 * dp, mT + 150 * dp, mL + mW - 16 * dp, mT + 180 * dp);
+    drawSmallButton(dp, trackPrevRect, "◀", 0xff323b4a, 13);
+    drawSmallButton(dp, trackNextRect, "▶", 0xff323b4a, 13);
+    const tBox = rect(trackPrevRect.r + 8 * dp, mT + 150 * dp, trackNextRect.l - 8 * dp, mT + 180 * dp);
+    drawPanelBox(dp, tBox, 0xff181d26, 0xff3e485c, 5);
+    ctx.textAlign = "center"; ctx.font = `bold ${12.5 * dp}px sans-serif`;
+    drawShadowText(TRACK_NAMES[currentTrack], tBox.cx, tBox.cy + 4.5 * dp, dp, 0xff9be687);
+    ctx.textAlign = "left";
+    autoCycleRect = rect(rowX, mT + 194 * dp, mL + mW - 16 * dp, mT + 224 * dp);
+    drawSmallButton(dp, autoCycleRect, "Auto-Cycle Tracks: " + (autoCycle ? "ON" : "OFF"), autoCycle ? 0xff2f593b : 0xff323a48, 12);
+    ctx.textAlign = "center"; ctx.font = `bold ${10.5 * dp}px sans-serif`;
+    drawShadowText("Active gameplay is paused while this menu is open", modalRect.cx, mT + mH - 14 * dp, dp, 0xff9aa7ba);
+    ctx.textAlign = "left";
+  }
+
+  function drawCraftModal(w, h, dp) {
+    bFillRect(0, 0, w, h, 0x99080b10);
+    const mW = Math.min(w - 64 * dp, 385 * dp), mH = Math.min(h - 24 * dp, 268 * dp);
+    const mL = (w - mW) / 2, mT = (h - mH) / 2;
+    modalRect = rect(mL, mT, mL + mW, mT + mH);
+    drawPanelBox(dp, modalRect, 0xf5232934, 0xff526078, 9);
+    ctx.font = `bold ${16.5 * dp}px sans-serif`;
+    drawShadowText("CRAFT & UPGRADES", mL + 16 * dp, mT + 27 * dp, dp, 0xffe8c266);
+    ctx.font = `bold ${11.5 * dp}px sans-serif`;
+    drawShadowText(`Wood: ${wood}   Stone: ${stone}`, mL + 16 * dp, mT + 44 * dp, dp, 0xffd5dde8);
+    modalCloseRect = rect(mL + mW - 36 * dp, mT + 10 * dp, mL + mW - 10 * dp, mT + 34 * dp);
+    drawSmallButton(dp, modalCloseRect, "✕", 0xff4b3236, 13);
+
+    const titles = [
+      "Reinforced Bat (Lv." + batLevel + (batLevel >= 4 ? " MAX)" : ")"),
+      "Heavy Swing Reach (Lv." + reachLevel + (reachLevel >= 3 ? " MAX)" : ")"),
+      "Herbal Medkit (+35 Health)",
+      "Survival Ration (+35 Food & Water)"
+    ];
+    const descs = [
+      "+1 Attack Damage   |   Cost: 4 Wood, 2 Stone",
+      "Wider Swing + Knockback   |   Cost: 3 Wood, 3 Stone",
+      "Instant Heal   |   Cost: 2 Wood, 1 Stone",
+      "Refill Hunger & Thirst   |   Cost: 2 Wood, 2 Stone"
+    ];
+    const ok = [
+      batLevel < 4 && wood >= 4 && stone >= 2,
+      reachLevel < 3 && wood >= 3 && stone >= 3,
+      health < 100 && wood >= 2 && stone >= 1,
+      (hunger < 100 || thirst < 100) && wood >= 2 && stone >= 2
+    ];
+    const itemH = 44 * dp;
+    for (let i = 0; i < 4; i++) {
+      const y = mT + 54 * dp + i * (itemH + 6 * dp);
+      craftItemRects[i] = rect(mL + 14 * dp, y, mL + mW - 14 * dp, y + itemH);
+      drawPanelBox(dp, craftItemRects[i], ok[i] ? 0xff2b4730 : 0xff1e242e, ok[i] ? 0xff62ab60 : 0xff3b4454, 6);
+      ctx.font = `bold ${12.5 * dp}px sans-serif`;
+      drawShadowText((usedKeyboardOrMouse ? `[${i + 1}] ` : "") + titles[i], mL + 24 * dp, y + 17 * dp, dp, ok[i] ? 0xffffffff : 0xff98a2b0);
+      ctx.font = `bold ${10 * dp}px sans-serif`;
+      drawShadowText(descs[i], mL + 24 * dp, y + 34 * dp, dp, ok[i] ? 0xffb9ebb4 : 0xff7b8494);
+    }
+  }
+
+  // --- Web Audio Synth (4 Lo-Fi Tracks + SFX) ---
+  let audioCtx = null, audioStarted = false;
+  const bassNotes = [[50,46,43,45],[53,50,46,48],[48,44,43,46],[45,41,43,40]];
+  const arpNotes = [
+    [[62,65,69,65],[58,62,65,62],[55,58,62,58],[57,60,64,60]],
+    [[65,69,72,69],[62,65,69,65],[58,62,65,62],[60,64,67,64]],
+    [[60,63,67,63],[56,60,63,60],[55,58,62,58],[58,62,65,62]],
+    [[57,60,64,60],[53,57,60,57],[55,59,62,59],[52,55,59,55]]
+  ];
+  const melNotes = [
+    [74,0,77,0,76,0,74,0,70,0,74,0,72,0,0,0,67,0,70,0,69,0,65,0,69,0,0,0,0,0,0,0],
+    [77,0,76,0,72,0,0,0,74,0,72,0,69,0,0,0,70,0,74,0,72,0,67,0,69,0,0,0,0,0,0,0],
+    [72,0,0,75,74,0,72,0,68,0,72,0,67,0,0,0,70,0,67,0,65,0,67,0,63,0,0,0,0,0,0,0],
+    [76,0,72,0,69,0,0,0,72,0,69,0,65,0,0,0,71,0,67,0,64,0,0,0,69,0,0,0,0,0,0,0]
+  ];
+  const trackLens = [3800, 3600, 4000, 3700];
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    if (audioStarted) return;
+    audioStarted = true;
+
+    const sr = audioCtx.sampleRate || 44100;
+    const rateScale = sr / 22050;
+    const node = audioCtx.createScriptProcessor(2048, 1, 1);
+    let sTot = 0, lastG = -1, lastT = currentTrack, sw = 0, sfxR = 0, sfxT = 0, rSeed = 9187;
+    let pB = 0, pA = 0, pL = 0, sfxP = 0, rLp = 0;
+
+    node.onaudioprocess = (ev) => {
+      const out = ev.outputBuffer.getChannelData(0);
+      if (document.hidden) { sfxFlags = 0; out.fill(0); return; }
+      let trk = currentTrack % 4;
+      if (trk !== lastT) { lastT = trk; sw = 0; }
+      const trig = sfxFlags;
+      if (trig !== 0) {
+        sfxFlags = 0;
+        if ((trig & 4) !== 0) { sfxT = 4; sfxR = Math.round(2400 * rateScale); }
+        else if ((trig & 2) !== 0) { sfxT = 2; sfxR = Math.round(1700 * rateScale); }
+        else if ((trig & 8) !== 0) { sfxT = 8; sfxR = Math.round(2100 * rateScale); }
+        else if ((trig & 1) !== 0) { sfxT = 1; sfxR = Math.round(1100 * rateScale); }
+        sfxP = 0;
+      }
+      const menu = (gameState === STATE_MENU), alive = (health > 0) || menu;
+      const mV = musicMuted ? 0 : musicVolume, sV = sfxVolume;
+      const sLen = Math.round(trackLens[trk] * rateScale);
+      for (let i = 0; i < out.length; i++) {
+        const sIdx = sTot++, gSt = Math.floor(sIdx / sLen);
+        if (gSt !== lastG) {
+          lastG = gSt;
+          if (autoCycle && ++sw >= 192) { sw = 0; currentTrack = (currentTrack + 1) % 4; trk = currentTrack; lastT = trk; }
+        }
+        const step = gSt % 32, inS = sIdx % sLen, bar = Math.floor(step / 8);
+        const tSt = inS / sLen;
+        let mMix = 0;
+        if (mV > 0.005) {
+          const env = Math.min(1, inS / (160 * rateScale)) * Math.exp(-tSt * 2.6);
+          pB += 440 * Math.pow(2, (bassNotes[trk][bar] - 69) / 12) / sr; if (pB >= 1) pB -= 1;
+          pA += 440 * Math.pow(2, (arpNotes[trk][bar][step % 4] - 69) / 12) / sr; if (pA >= 1) pA -= 1;
+          let leadS = 0;
+          if (melNotes[trk][step] > 0 && alive) {
+            pL += 440 * Math.pow(2, (melNotes[trk][step] - 69) / 12) / sr; if (pL >= 1) pL -= 1;
+            leadS = (Math.sin(pL * 6.28318) * 0.8 + Math.sin(pL * 12.56637) * 0.2) * Math.min(1, inS / (180 * rateScale)) * Math.exp(-tSt * 2.0) * 0.14;
+          }
+          rSeed = (Math.imul(rSeed, 1664525) + 1013904223) | 0;
+          rLp = rLp * 0.92 + (((rSeed >>> 16) & 0xff) / 128 - 1) * 0.08;
+          mMix = (Math.sin(pB * 6.28318) * env * (menu ? 0.18 : 0.22) + Math.sin(pA * 6.28318) * env * 0.13 + leadS + rLp * (trk === 1 ? 0.045 : 0.015)) * mV;
+        }
+        let sMix = 0;
+        if (sfxR > 0 && sV > 0.005) {
+          sfxR--;
+          const normR = sfxR / rateScale;
+          const f = (sfxT === 1) ? 320 - (1100 - normR) * 0.15 : (sfxT === 2 ? 160 + (normR / 1700) * 140 : (sfxT === 4 ? 130 : (normR > 1050 ? 587 : 880)));
+          const amp = (sfxT === 1) ? 0.12 * (normR / 1100) : (sfxT === 2 ? 0.26 * (normR / 1700) : (sfxT === 4 ? 0.28 * (normR / 2400) : 0.18 * (normR / 2100)));
+          sfxP += f / sr; if (sfxP >= 1) sfxP -= 1;
+          sMix = Math.sin(sfxP * 6.28318) * amp * sV;
+        }
+        out[i] = Math.max(-0.95, Math.min(0.95, mMix + sMix));
+      }
+    };
+    node.connect(audioCtx.destination);
+  }
+
+  // --- Input Handling (Keyboard + Mouse/Trackpad + Touch) ---
+  function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+  function updateJoystick(x, y) {
+    joyX = (x - window.innerWidth * 0.22) / (window.innerWidth * 0.18);
+    joyY = (y - window.innerHeight * 0.55) / (window.innerHeight * 0.35);
+    const len = Math.hypot(joyX, joyY);
+    if (len > 1) { joyX /= len; joyY /= len; }
+  }
+
+  window.addEventListener("blur", clearInputState);
+  window.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  window.addEventListener("keydown", (e) => {
+    ensureAudio();
+    usedKeyboardOrMouse = true;
+    const code = e.code;
+    if (code === "KeyW" || code === "ArrowUp") { kbUp = true; e.preventDefault(); return; }
+    if (code === "KeyS" || code === "ArrowDown") { kbDown = true; e.preventDefault(); return; }
+    if (code === "KeyA" || code === "ArrowLeft") { kbLeft = true; e.preventDefault(); return; }
+    if (code === "KeyD" || code === "ArrowRight") { kbRight = true; e.preventDefault(); return; }
+    if (e.repeat) {
+      if (["Space","Enter","Escape","KeyP","KeyB","KeyC","KeyE","KeyF","KeyJ"].includes(code)) e.preventDefault();
+      return;
+    }
+
+    if (code === "Escape" || code === "KeyP") {
+      e.preventDefault();
+      if (settingsOpen) settingsOpen = false;
+      else if (craftOpen) craftOpen = false;
+      else if (gameState === STATE_PLAYING && health > 0) {
+        if (buildMode) buildMode = false;
+        else { settingsOpen = true; clearInputState(); }
+      } else if (gameState === STATE_MENU) settingsOpen = !settingsOpen;
+      return;
+    }
+    if (settingsOpen) return;
+
+    if (craftOpen) {
+      if (code === "KeyC") { craftOpen = false; return; }
+      if (code >= "Digit1" && code <= "Digit4") { tryCraftUpgrade(parseInt(code.slice(5), 10) - 1); return; }
+      return;
+    }
+    if (gameState === STATE_MENU) {
+      if (code === "Space" || code === "Enter") { e.preventDefault(); resetWorld(); gameState = STATE_PLAYING; }
+      return;
+    }
+    if (health <= 0) {
+      if (code === "Space" || code === "Enter" || code === "KeyR") { e.preventDefault(); resetWorld(); }
+      return;
+    }
+    if (code === "KeyB") { buildMode = !buildMode; return; }
+    if (code === "KeyC") { craftOpen = true; clearInputState(); return; }
+    if (code === "KeyH") { hintDismissed = true; return; }
+    if (code >= "Digit1" && code <= "Digit6") { selectedStructure = parseInt(code.slice(5), 10) - 1; buildMode = true; return; }
+    if (code === "Space" || code === "Enter" || code === "KeyE") {
+      e.preventDefault();
+      if (buildMode) {
+        const tg = getPreviewGridTarget(window.innerHeight);
+        handleBuildTap((tg[0] + 0.5) * GRID_SIZE, (tg[1] + 0.5) * GRID_SIZE);
+      } else triggerAttack();
+      return;
+    }
+    if (code === "KeyF" || code === "KeyJ") triggerAttack();
+  });
+
+  window.addEventListener("keyup", (e) => {
+    const code = e.code;
+    if (code === "KeyW" || code === "ArrowUp") kbUp = false;
+    if (code === "KeyS" || code === "ArrowDown") kbDown = false;
+    if (code === "KeyA" || code === "ArrowLeft") kbLeft = false;
+    if (code === "KeyD" || code === "ArrowRight") kbRight = false;
+  });
+
+  canvas.addEventListener("wheel", (e) => {
+    if (gameState === STATE_PLAYING && !settingsOpen && !craftOpen && health > 0 && buildMode && e.deltaY !== 0) {
+      e.preventDefault();
+      selectedStructure = (selectedStructure + (e.deltaY > 0 ? 1 : 5)) % 6;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" || e.pointerType === "pen") {
+      mouseScreenX = e.clientX;
+      mouseScreenY = e.clientY;
+      usedKeyboardOrMouse = true;
+      if (settingsOpen && draggingSlider !== 0) {
+        if (draggingSlider === 1) musicVolume = clamp01((e.clientX - musicSliderRect.l) / musicSliderRect.w);
+        else if (draggingSlider === 2) sfxVolume = clamp01((e.clientX - sfxSliderRect.l) / sfxSliderRect.w);
+      } else if (gameState === STATE_PLAYING && !settingsOpen && !craftOpen && health > 0) {
+        mouseAiming = true;
+      }
+      return;
+    }
+    if (settingsOpen && draggingSlider !== 0) {
+      if (draggingSlider === 1) musicVolume = clamp01((e.clientX - musicSliderRect.l) / musicSliderRect.w);
+      else if (draggingSlider === 2) sfxVolume = clamp01((e.clientX - sfxSliderRect.l) / sfxSliderRect.w);
+      return;
+    }
+    if (e.pointerId === movePointerId) updateJoystick(e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    ensureAudio();
+    const tx = e.clientX, ty = e.clientY;
+    const isMouse = (e.pointerType === "mouse" || e.pointerType === "pen");
+    if (isMouse) {
+      mouseScreenX = tx; mouseScreenY = ty; usedKeyboardOrMouse = true;
+    } else {
+      mouseAiming = false;
+    }
+
+    if (settingsOpen) {
+      if (inRect(musicSliderRect, tx, ty)) { draggingSlider = 1; musicMuted = false; musicVolume = clamp01((tx - musicSliderRect.l) / musicSliderRect.w); }
+      else if (inRect(sfxSliderRect, tx, ty)) { draggingSlider = 2; sfxVolume = clamp01((tx - sfxSliderRect.l) / sfxSliderRect.w); }
+      else if (inRect(muteToggleRect, tx, ty)) musicMuted = !musicMuted;
+      else if (inRect(trackPrevRect, tx, ty)) currentTrack = (currentTrack + TRACK_NAMES.length - 1) % TRACK_NAMES.length;
+      else if (inRect(trackNextRect, tx, ty)) currentTrack = (currentTrack + 1) % TRACK_NAMES.length;
+      else if (inRect(autoCycleRect, tx, ty)) autoCycle = !autoCycle;
+      else if (inRect(modalCloseRect, tx, ty) || !inRect(modalRect, tx, ty)) settingsOpen = false;
+      return;
+    }
+    if (craftOpen) {
+      if (inRect(modalCloseRect, tx, ty) || !inRect(modalRect, tx, ty)) { craftOpen = false; return; }
+      for (let i = 0; i < 4; i++) if (inRect(craftItemRects[i], tx, ty)) { tryCraftUpgrade(i); return; }
+      return;
+    }
+    if (gameState === STATE_MENU) {
+      if (inRect(settingsBtnRect, tx, ty)) settingsOpen = true;
+      else if (inRect(playBtnRect, tx, ty)) { resetWorld(); gameState = STATE_PLAYING; }
+      return;
+    }
+    if (health <= 0) {
+      if (inRect(restartBtnRect, tx, ty)) resetWorld();
+      else if (inRect(settingsBtnRect, tx, ty)) settingsOpen = true;
+      return;
+    }
+
+    if (inRect(settingsBtnRect, tx, ty)) { settingsOpen = true; touchMoving = false; movePointerId = null; return; }
+    if (inRect(craftBtnRect, tx, ty)) { craftOpen = true; touchMoving = false; movePointerId = null; return; }
+    if (inRect(buildBtnRect, tx, ty)) { buildMode = !buildMode; return; }
+    if (hintFadeTimer > 0 && inRect(hintRect, tx, ty)) { hintDismissed = true; return; }
+    if (buildMode) for (let i = 0; i < 6; i++) if (inRect(buildSlotRects[i], tx, ty)) { selectedStructure = i; return; }
+
+    if (isMouse) {
+      if (e.button === 2) { buildMode = !buildMode; return; }
+      mouseAiming = true;
+      const wS = window.innerHeight / VIRTUAL_HEIGHT;
+      const wX = cameraX + tx / wS, wY = cameraY + ty / wS;
+      updateAimTowardWorld(wX, wY);
+      if (buildMode) handleBuildTap(wX, wY);
+      else triggerAttack();
+      return;
+    }
+
+    if (tx < window.innerWidth * 0.45) {
+      if (movePointerId === null) { movePointerId = e.pointerId; updateJoystick(tx, ty); touchMoving = true; }
+    } else if (buildMode) {
+      const wS = window.innerHeight / VIRTUAL_HEIGHT;
+      handleBuildTap(cameraX + tx / wS, cameraY + ty / wS);
+    } else triggerAttack();
+  });
+
+  function endPointer(e) {
+    draggingSlider = 0;
+    if (e.pointerType !== "mouse" && e.pointerId === movePointerId) {
+      movePointerId = null; touchMoving = false; joyX = 0; joyY = 0;
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+
+  // --- Main Loop ---
+  buildTiles();
+  buildSprites();
+  resetWorld();
+
+  let lastTimeMs = 0;
+  function frame(nowMs) {
+    const dt = lastTimeMs === 0 ? 0.016 : Math.min(0.05, (nowMs - lastTimeMs) / 1000);
+    lastTimeMs = nowMs;
+
+    const w = window.innerWidth, h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+
+    const dp = h > 620 ? 1.25 : 1.0;
+    const rSafe = 16 * dp;
+    const worldScale = h / VIRTUAL_HEIGHT, viewW = w / worldScale, viewH = VIRTUAL_HEIGHT;
+
+    if (gameState === STATE_MENU) {
+      menuPanTime += dt;
+      cameraX = 140 + Math.sin(menuPanTime * 0.25) * 90 - viewW / 2;
+      cameraY = Math.cos(menuPanTime * 0.18) * 55 - viewH / 2;
+      bFillRect(0, 0, w, h, 0xff678d44);
+      ctx.save();
+      ctx.scale(worldScale, worldScale);
+      drawGround(viewW, viewH);
+      buildingManager.updateAndRender(cameraX, cameraY, px, py, viewW, viewH);
+      const drawList = [];
+      collectVisibleTrees(drawList, viewW, viewH);
+      collectVisibleCityProps(drawList, viewW, viewH);
+      drawSortedEntities(drawList);
+      ctx.restore();
+      drawStartScreen(w, h, dp, rSafe);
+      if (settingsOpen) drawSettingsModal(w, h, dp);
+    } else {
+      if (!settingsOpen && !craftOpen) updateGame(dt, h);
+      const sx = shakeTimer > 0 ? (Math.random() * 2 - 1) * shakeIntensity : 0;
+      const sy = shakeTimer > 0 ? (Math.random() * 2 - 1) * shakeIntensity : 0;
+      cameraX = px - viewW / 2 + sx;
+      cameraY = py - viewH / 2 + sy;
+
+      bFillRect(0, 0, w, h, 0xff678d44);
+      ctx.save();
+      ctx.scale(worldScale, worldScale);
+      drawGround(viewW, viewH);
+      buildingManager.updateAndRender(cameraX, cameraY, px, py, viewW, viewH);
+      prepareAndDrawEntities(viewW, viewH);
+      drawBolts();
+      if (buildMode && health > 0) drawBuildPreview(h);
+      drawFloatingTexts();
+      ctx.restore();
+
+      drawDayNightOverlay(w, h, worldScale, viewW, viewH);
+      if (playerHurtFlash > 0) {
+        ctx.fillStyle = `rgba(255,34,34,${(Math.min(1, playerHurtFlash / 0.25) * 85) / 255})`;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      drawHud(dp);
+      drawMinimap(w, dp, rSafe);
+      drawBottomButtons(w, h, dp, rSafe);
+      if (buildMode && health > 0) drawBuildToolbar(h, dp);
+
+      if (health <= 0) drawGameOverOverlay(w, h, dp);
+      else if (settingsOpen) drawSettingsModal(w, h, dp);
+      else if (craftOpen) drawCraftModal(w, h, dp);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
