@@ -1324,7 +1324,7 @@ public class GameView extends View {
 
       DrawItem it = addSpriteItem(bmp, wY, wX - cameraX, wY - cameraY, 13f, 5f, false, false);
       if (biome != BIOME_DESERT) {
-      if (!chop && biome != BIOME_DESERT) {
+    
 
         it.shadowX += 2f;
 
