@@ -35,19 +35,18 @@ public class GameView extends View {
   private static final int ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4, ST_TOWER = 5;
   private static final int[] COST_W = {2, 0, 3, 4, 2, 8}, COST_S = {0, 2, 1, 2, 1, 6};
   private static final String[] ST_NAMES = {"Wood Wall", "Stone Wall", "Player Gate", "Campfire", "Spike Trap", "Watchtower"};
-  private static final String[] TRACK_NAMES = {"1. Ruined Dusk", "2. Soft Rain", "3. Hollow Pines", "4. Warm Ember"};
+  private static final String[] TRACK_NAMES = {"1. Forest Dawn", "2. Snowfall", "3. Desert Wind", "4. Ruined Echo"};
 
   private final SharedPreferences prefs;
   private final Paint spritePaint = new Paint(), flashPaint = new Paint(), hurtPaint = new Paint();
   private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG), shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Random random = new Random(7);
 
-  private final Bitmap[] grassTiles = new Bitmap[6], roadTiles = new Bitmap[2], campfireBmps = new Bitmap[2];
+  private final Bitmap[] grassTiles = new Bitmap[6], snowTiles = new Bitmap[6], sandTiles = new Bitmap[6], roadTiles = new Bitmap[2], campfireBmps = new Bitmap[2];
   private final Bitmap[] playerRight = new Bitmap[2], playerLeft = new Bitmap[2];
   private final Bitmap[][] zombieRight = new Bitmap[3][2], zombieLeft = new Bitmap[3][2];
   private Bitmap sidewalkBmp, ruinWallBmp, rubbleBmp, wreckedCarBmp, streetlampBmp;
-  private Bitmap roofBmp, roofTopBmp, windowWallBmp, doorWallBmp;
-  private Bitmap pineTreeBmp, oakTreeBmp, stumpBmp, logBmp, rockBmp;
+  private Bitmap pineTreeBmp, oakTreeBmp, stumpBmp, logBmp, rockBmp, snowRockBmp, cactusBmp;
   private Bitmap pondFullBmp, pondDryBmp, berryBushRipeBmp, berryBushBareBmp, foodDropBmp;
   private Bitmap woodWallBmp, stoneWallBmp, gateClosedBmp, gateOpenBmp, spikeTrapBmp, towerBmp;
   private Bitmap iconHeart, iconHunger, iconThirst, iconGear;
@@ -102,14 +101,15 @@ public class GameView extends View {
   private final RectF dstRect = new RectF();
 
   private static class Zombie {
-    float x, y, vx, vy, speed, attackCooldown, spikeCooldown, hitFlash, animOffset;
+    float x, y, vx, vy, speed, attackCooldown, spikeCooldown, hitFlash, animOffset, wanderTimer;
+    float wx, wy; // wander target offset
     int variant, hp, damage;
-    boolean alive = true, facingRight = true;
+    boolean alive = true, facingRight = true, alert = false;
     Zombie(float x, float y, int v, float anim) {
       this.x = x; this.y = y; this.variant = v; this.animOffset = anim;
-      if (v == 1) { hp = 1; speed = 41f; damage = 6; }
-      else if (v == 2) { hp = 4; speed = 19f; damage = 13; }
-      else { hp = 2; speed = 27f; damage = 8; }
+      if (v == 1) { hp = 1; speed = 38f; damage = 6; }
+      else if (v == 2) { hp = 4; speed = 17f; damage = 13; }
+      else { hp = 2; speed = 24f; damage = 8; }
     }
   }
   private static class Resource { float x, y; int type; Resource(float x, float y, int t) { this.x = x; this.y = y; this.type = t; } }
@@ -171,7 +171,7 @@ public class GameView extends View {
     for (int i = 0; i < 24; i++) {
       float rx = random.nextInt(440) - 220, ry = random.nextInt(280) - 140;
       if (Math.hypot(rx, ry) < 28) rx += 40;
-      if (!isSolidCityTile((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)))
+      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)))
         resources.add(new Resource(rx, ry, i % 2));
     }
     spawnPondAtAngle(85f, 115f);
@@ -179,15 +179,14 @@ public class GameView extends View {
     spawnBushAtAngle(65f, 115f);
     spawnBushAtAngle(90f, 145f);
     for (int i = 0; i < 6; i++) spawnBushAtAngle(140f, 290f);
-    for (int i = 0; i < 6; i++) spawnZombieNearPlayer(78f, 175f);
+    for (int i = 0; i < 6; i++) spawnZombieNearPlayer(95f, 185f);
   }
 
   private void spawnPondAtAngle(float minD, float maxD) {
     for (int t = 0; t < 8; t++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
-      int pgx = (int) Math.floor(x / GRID_SIZE), pgy = (int) Math.floor(y / GRID_SIZE);
-      if (!isCityTile(pgx, pgy) && !isRoadOrWalk(pgx, pgy)) { ponds.add(new Pond(x, y)); return; }
+      if (getBiome(x, y) != BIOME_CITY) { ponds.add(new Pond(x, y)); return; }
     }
   }
 
@@ -195,8 +194,7 @@ public class GameView extends View {
     for (int t = 0; t < 8; t++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
-      int bgx = (int) Math.floor(x / GRID_SIZE), bgy = (int) Math.floor(y / GRID_SIZE);
-      if (!isSolidCityTile(bgx, bgy) && !isRoadOrWalk(bgx, bgy)) { berryBushes.add(new BerryBush(x, y)); return; }
+      if (!isSolidImpassable((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE))) { berryBushes.add(new BerryBush(x, y)); return; }
     }
   }
 
@@ -205,7 +203,7 @@ public class GameView extends View {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float zx = px + (float) Math.cos(a) * d, zy = py + (float) Math.sin(a) * d;
       int gx = (int) Math.floor(zx / GRID_SIZE), gy = (int) Math.floor(zy / GRID_SIZE);
-      if (isSolidCityTile(gx, gy) || structures.containsKey(gridKey(gx, gy))) continue;
+      if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy))) continue;
       float roll = random.nextFloat();
       int v = (kills >= 5 && roll < 0.22f) ? 1 : (kills >= 10 && roll > 0.84f ? 2 : 0);
       zombies.add(new Zombie(zx, zy, v, random.nextFloat() * 10f));
@@ -213,28 +211,37 @@ public class GameView extends View {
     }
   }
 
+  // Multi-Biome & City World Generator
+  private static final int BIOME_FOREST = 0, BIOME_SNOW = 1, BIOME_DESERT = 2, BIOME_CITY = 3;
+  private static int getBiome(float wx, float wy) {
+    double distFromCenter = Math.hypot(wx, wy);
+    if (distFromCenter < 300f) return BIOME_FOREST;
+    // Map quadrants into distinct biomes
+    if (wy < -280f) return BIOME_SNOW;
+    if (wy > 320f) return BIOME_DESERT;
+    if (Math.abs(wx) > 340f) return BIOME_CITY;
+    return BIOME_FOREST;
+  }
+
   private static long gridKey(int gx, int gy) { return (((long) gx) << 32) | (gy & 0xffffffffL); }
   private static int cellHash(int tx, int ty) { return Math.abs((tx * 73856093) ^ (ty * 19349663) ^ 0x5bd1e995); }
+
   private static boolean isCitySector(int sx, int sy) {
     if (sx == 0 && sy == 0) return false;
-    return (sx == 1 && sy == 0) || (sx == -1 && sy == 0) || (sx == 0 && sy == -1) || (cellHash(sx, sy) % 3 == 0);
+    return (sx == 2 && sy == 0) || (sx == -2 && sy == 0) || (sx == 0 && sy == 2) || (cellHash(sx, sy) % 4 == 0);
   }
-  private static boolean isCityTile(int gx, int gy) { return isCitySector((gx + 8) >> 4, (gy + 8) >> 4); }
+  private static boolean isCityTile(int gx, int gy) {
+    float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
+    if (getBiome(wx, wy) == BIOME_CITY) return true;
+    return isCitySector((gx + 8) >> 4, (gy + 8) >> 4);
+  }
   private static boolean isCityRoad(int lx, int ly) { return lx == 6 || lx == 7 || ly == 7 || ly == 8; }
   private static boolean isCitySidewalk(int lx, int ly) { return !isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9); }
-  // Roads and sidewalks now run across the WHOLE map, so every street connects to the next one.
-  private static boolean isRoadAt(int gx, int gy) { return isCityRoad((gx + 8) & 15, (gy + 8) & 15); }
-  private static boolean isRoadOrWalk(int gx, int gy) {
-    int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
-    return isCityRoad(lx, ly) || isCitySidewalk(lx, ly);
-  }
-  // Buildings are 4x4 tiles and sit right against the sidewalk (no grass gap).
   private static boolean isCityBuildingTile(int gx, int gy) {
     if (!isCityTile(gx, gy)) return false;
     int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
-    boolean bx = (lx >= 1 && lx <= 4) || (lx >= 9 && lx <= 12);
-    boolean by = (ly >= 2 && ly <= 5) || (ly >= 10 && ly <= 13);
-    return bx && by;
+    return (lx >= 1 && lx <= 3 && ly >= 2 && ly <= 4) || (lx >= 10 && lx <= 13 && ly >= 2 && ly <= 4)
+        || (lx >= 1 && lx <= 3 && ly >= 11 && ly <= 13) || (lx >= 10 && lx <= 13 && ly >= 11 && ly <= 13);
   }
   private static boolean isWreckedCarTile(int gx, int gy) {
     if (!isCityTile(gx, gy)) return false;
@@ -252,14 +259,22 @@ public class GameView extends View {
     if (isCityBuildingTile(gx, gy) || isWreckedCarTile(gx, gy) || isStreetlampTile(gx, gy) || isCityRoad(lx, ly)) return false;
     return (cellHash(gx, gy) % 13) == 0;
   }
-  private static boolean isSolidCityTile(int gx, int gy) { return isCityBuildingTile(gx, gy) || isWreckedCarTile(gx, gy) || isRubbleTile(gx, gy); }
+  private static boolean isSolidImpassable(int gx, int gy) {
+    float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
+    int biome = getBiome(wx, wy);
+    if (biome == BIOME_CITY || isCityTile(gx, gy)) {
+      return isCityBuildingTile(gx, gy) || isWreckedCarTile(gx, gy) || isRubbleTile(gx, gy);
+    }
+    return false;
+  }
   private static boolean isSolidToZombies(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_GATE || t == ST_TOWER; }
   private static boolean isSolidToPlayer(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_TOWER; }
   private static boolean hasTreeAtCell(int tx, int ty, int hash) {
     if (Math.abs(tx) <= 1 && Math.abs(ty) <= 1) return false;
-    int tgx = (tx * 48 + 12 + (hash % 24)) >> 4, tgy = (ty * 48 + 12 + ((hash >> 5) % 24)) >> 4;
-    if (isCityTile(tgx, tgy) || isRoadOrWalk(tgx, tgy)) return false;
-    return (hash % 9) == 0;
+    float wx = tx * 48 + 12 + (hash % 24), wy = ty * 48 + 12 + ((hash >> 5) % 24);
+    int biome = getBiome(wx, wy);
+    if (biome == BIOME_CITY || isCityTile(wx > 0 ? (int)(wx/GRID_SIZE) : (int)(wx/GRID_SIZE)-1, wy > 0 ? (int)(wy/GRID_SIZE) : (int)(wy/GRID_SIZE)-1)) return false;
+    return (hash % (biome == BIOME_SNOW ? 7 : 9)) == 0;
   }
 
   @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); viewVisible = (getVisibility() == VISIBLE); startAudio(); }
@@ -324,12 +339,21 @@ public class GameView extends View {
     int tile = 16, sX = (int) Math.floor(cameraX / tile) - 1, eX = sX + (int) Math.ceil(viewW / tile) + 3;
     int sY = (int) Math.floor(cameraY / tile) - 1, eY = sY + (int) Math.ceil(viewH / tile) + 3;
     for (int tx = sX; tx < eX; tx++) for (int ty = sY; ty < eY; ty++) {
+      float wx = tx * tile + 8f, wy = ty * tile + 8f;
+      int biome = getBiome(wx, wy);
       Bitmap b;
-      int lx = (tx + 8) & 15, ly = (ty + 8) & 15;
-      if (isCityRoad(lx, ly)) b = ((lx == 6 && ly % 2 == 0) || (ly == 7 && tx % 2 == 0)) ? roadTiles[1] : roadTiles[0];
-      else if (isCitySidewalk(lx, ly)) b = sidewalkBmp;
-      else if (isCityTile(tx, ty)) b = grassTiles[(cellHash(tx, ty) % 3 == 0) ? 4 : 1];
-      else {
+      if (biome == BIOME_CITY || isCityTile(tx, ty)) {
+        int lx = (tx + 8) & 15, ly = (ty + 8) & 15;
+        if (isCityRoad(lx, ly)) b = ((lx == 6 && ly % 2 == 0) || (ly == 7 && tx % 2 == 0)) ? roadTiles[1] : roadTiles[0];
+        else if (isCitySidewalk(lx, ly)) b = sidewalkBmp;
+        else b = grassTiles[(cellHash(tx, ty) % 3 == 0) ? 4 : 1];
+      } else if (biome == BIOME_SNOW) {
+        int m = cellHash(tx, ty) % 24;
+        b = snowTiles[(m < 12) ? 0 : (m < 18 ? 1 : 2)];
+      } else if (biome == BIOME_DESERT) {
+        int m = cellHash(tx, ty) % 24;
+        b = sandTiles[(m < 12) ? 0 : (m < 18 ? 1 : 2)];
+      } else {
         int m = cellHash(tx, ty) % 24;
         b = grassTiles[(m < 10) ? 0 : (m < 16 ? 1 : (m < 20 ? 2 : (m < 22 ? 3 : (m == 22 ? 4 : 5))))];
       }
@@ -347,7 +371,12 @@ public class GameView extends View {
       if (!hasTreeAtCell(tx, ty, hash)) continue;
       float wX = tx * cell + 12 + (hash % 24), wY = ty * cell + 12 + ((hash >> 5) % 24);
       boolean chop = choppedTrees.containsKey(gridKey(tx, ty));
-      Bitmap bmp = chop ? stumpBmp : (((hash >> 9) % 3) == 0 ? oakTreeBmp : pineTreeBmp);
+      int biome = getBiome(wX, wY);
+      Bitmap bmp;
+      if (chop) bmp = stumpBmp;
+      else if (biome == BIOME_SNOW) bmp = pineTreeBmp;
+      else if (biome == BIOME_DESERT) bmp = cactusBmp;
+      else bmp = (((hash >> 9) % 3) == 0 ? oakTreeBmp : pineTreeBmp);
       addSpriteItem(bmp, wY, wX - cameraX, wY - cameraY, chop ? 4.5f : 6.5f, chop ? 1.8f : 2.5f, false, false);
     }
   }
@@ -356,21 +385,12 @@ public class GameView extends View {
     int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
     int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
     for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
-      if (!isCityTile(gx, gy)) continue;
+      float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
+      if (getBiome(wx, wy) != BIOME_CITY && !isCityTile(gx, gy)) continue;
       float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
       if (isCityBuildingTile(gx, gy)) {
-        // Each building is 4 tiles wide and 4 tall: 2 rows of roof, then 2 rows of wall (windows + a door).
-        int blx = (gx + 8) & 15, bly = (gy + 8) & 15;
-        int colInBuilding = (blx <= 4) ? blx - 1 : blx - 9;
-        int rowInBuilding = (bly <= 5) ? bly - 2 : bly - 10;
-        Bitmap wallBmp;
-        if (rowInBuilding == 0) wallBmp = roofTopBmp;
-        else if (rowInBuilding == 1) wallBmp = roofBmp;
-        else if (rowInBuilding == 3 && colInBuilding == 1) wallBmp = doorWallBmp;
-        else if (cellHash(gx, gy) % 5 == 0) wallBmp = ruinWallBmp;
-        else wallBmp = windowWallBmp;
         DrawItem it = new DrawItem();
-        it.bmp = wallBmp; it.sortY = wY; it.drawW = wallBmp.getWidth(); it.drawH = wallBmp.getHeight();
+        it.bmp = ruinWallBmp; it.sortY = wY; it.drawW = it.bmp.getWidth(); it.drawH = it.bmp.getHeight();
         it.drawX = sx; it.drawY = wY - it.drawH - cameraY; it.drawShadow = false; drawList.add(it);
       } else if (isWreckedCarTile(gx, gy)) addSpriteItem(wreckedCarBmp, wY - 1f, sx + 8f, sy + 14f, 8f, 3f, false, false);
       else if (isStreetlampTile(gx, gy)) addSpriteItem(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 3f, 1.5f, false, false);
@@ -422,8 +442,11 @@ public class GameView extends View {
     }
     for (Resource r : resources) {
       float sx = r.x - cameraX, sy = r.y - cameraY;
-      if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24)
-        addSpriteItem(r.type == 0 ? logBmp : rockBmp, r.y, sx, sy, r.type == 0 ? 4.5f : 5.5f, 2f, false, false);
+      if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24) {
+        int biome = getBiome(r.x, r.y);
+        Bitmap resBmp = (r.type == 0) ? logBmp : (biome == BIOME_SNOW ? snowRockBmp : rockBmp);
+        addSpriteItem(resBmp, r.y, sx, sy, r.type == 0 ? 4.5f : 5.5f, 2f, false, false);
+      }
     }
     for (FoodDrop fd : foodDrops) {
       float sx = fd.x - cameraX, sy = fd.y - cameraY;
@@ -434,7 +457,7 @@ public class GameView extends View {
       if (!z.alive) continue;
       float sx = z.x - cameraX, sy = z.y - cameraY;
       if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
-      float spdM = (Math.hypot(px - z.x, py - z.y) < 175f) ? (z.variant == 1 ? 2.1f : 1.5f) : 0.7f;
+      float spdM = z.alert ? (z.variant == 1 ? 2.1f : 1.5f) : 0.65f;
       int fr = ((int) (survivalSeconds * 6f * spdM + z.animOffset)) % 2;
       addSpriteItem(z.facingRight ? zombieRight[z.variant][fr] : zombieLeft[z.variant][fr],
           z.y, sx, sy, z.variant == 2 ? 6f : 5f, 2f, z.hitFlash > 0f, false);
@@ -556,7 +579,7 @@ public class GameView extends View {
     if (hintFadeTimer > 0.02f) {
       int ha = (int) (hintFadeTimer * 255f);
       uiPaint.setTextSize(9.5f * dp);
-      String txt = "Hold left: Move  •  Tap right: Attack  •  Walk near logs/ponds  [✕]";
+      String txt = "Zombies have sight range! Sneak or fight  •  [✕]";
       hintRect.set(tX - 4f * dp, pad + 22f * dp, tX + uiPaint.measureText(txt) + 6f * dp, pad + 40f * dp);
       uiPaint.setColor((ha << 24) & 0xbb000000); c.drawText(txt, tX + 1f * dp, pad + 34f * dp, uiPaint);
       uiPaint.setColor((ha << 24) | 0x00eef3fa); c.drawText(txt, tX, pad + 33f * dp, uiPaint);
@@ -577,11 +600,16 @@ public class GameView extends View {
     int gsY = (int) Math.floor((py - rng) / GRID_SIZE), geY = (int) Math.floor((py + rng) / GRID_SIZE);
     float gs = Math.max(1.2f * dp, GRID_SIZE * sc);
     for (int gx = gsX; gx <= geX; gx++) for (int gy = gsY; gy <= geY; gy++) {
-      int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
-      if (!isCityBuildingTile(gx, gy) && !isCityRoad(lx, ly)) continue;
-      uiPaint.setColor(isCityBuildingTile(gx, gy) ? 0xff6b727d : 0xff3b4048);
-      float mx = cx + ((gx + 0.5f) * GRID_SIZE - px) * sc, my = cy + ((gy + 0.5f) * GRID_SIZE - py) * sc;
-      c.drawRect(mx - gs * 0.5f, my - gs * 0.5f, mx + gs * 0.5f, my + gs * 0.5f, uiPaint);
+      float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
+      int biome = getBiome(wx, wy);
+      if (biome == BIOME_CITY || isCityTile(gx, gy)) {
+        int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+        if (isCityBuildingTile(gx, gy) || isCityRoad(lx, ly)) {
+          uiPaint.setColor(isCityBuildingTile(gx, gy) ? 0xff6b727d : 0xff3b4048);
+          float mx = cx + (wx - px) * sc, my = cy + (wy - py) * sc;
+          c.drawRect(mx - gs * 0.5f, my - gs * 0.5f, mx + gs * 0.5f, my + gs * 0.5f, uiPaint);
+        }
+      }
     }
     uiPaint.setColor(0x20ffffff); c.drawLine(cx, minimapRect.top, cx, minimapRect.bottom, uiPaint); c.drawLine(minimapRect.left, cy, minimapRect.right, cy, uiPaint);
 
@@ -606,7 +634,7 @@ public class GameView extends View {
     uiPaint.setColor(0xffff9f43);
     for (BerryBush b : berryBushes) if (b.ripe) { float dx = b.x - px, dy = b.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) c.drawCircle(cx + dx * sc, cy + dy * sc, 1.9f * dp, uiPaint); }
     for (Resource res : resources) { float dx = res.x - px, dy = res.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(res.type == 0 ? 0xffd6a669 : 0xffb8c2cc); c.drawRect(cx + dx * sc - 1.2f * dp, cy + dy * sc - 1.2f * dp, cx + dx * sc + 1.2f * dp, cy + dy * sc + 1.2f * dp, uiPaint); } }
-    for (Zombie z : zombies) if (z.alive) { float dx = z.x - px, dy = z.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(z.variant == 2 ? 0xffc832ff : (z.variant == 1 ? 0xffff8833 : 0xffff4242)); c.drawCircle(cx + dx * sc, cy + dy * sc, (z.variant == 2 ? 2.6f : 2.0f) * dp, uiPaint); } }
+    for (Zombie z : zombies) if (z.alive) { float dx = z.x - px, dy = z.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(z.alert ? 0xffff4242 : 0xff997788); c.drawCircle(cx + dx * sc, cy + dy * sc, 2.0f * dp, uiPaint); } }
     uiPaint.setColor(0xffffffff); c.drawCircle(cx, cy, 3f * dp, uiPaint);
     uiPaint.setColor(0xff389bff); c.drawCircle(cx, cy, 2f * dp, uiPaint);
     c.restore();
@@ -656,7 +684,7 @@ public class GameView extends View {
     float midX = cL + cW / 2f;
     uiPaint.setTextSize(26f * dp); drawShadowTextCol(c, "SURVIVALCRAFT", midX, cT + 42f * dp, dp, 0xff8ce06c);
     uiPaint.setTextSize(11.5f * dp);
-    drawShadowTextCol(c, bestKills > 0 ? "RUINED CITY UPDATE   •   BEST KILLS: " + bestKills : "RUINED CITY & BASE DEFENSE", midX, cT + 62f * dp, dp, 0xffe8c266);
+    drawShadowTextCol(c, bestKills > 0 ? "STEALTH & BIOMES UPDATE   •   BEST KILLS: " + bestKills : "STEALTH & BIOMES UPDATE", midX, cT + 62f * dp, dp, 0xffe8c266);
     float sc = 2.9f * dp, sprY = cT + 74f * dp;
     Bitmap pB = playerRight[0], zB = zombieLeft[0][0];
     srcRect.set(0, 0, pB.getWidth(), pB.getHeight());
@@ -666,7 +694,7 @@ public class GameView extends View {
     dstRect.set(midX + 8f * dp, sprY, midX + 8f * dp + zB.getWidth() * sc, sprY + zB.getHeight() * sc);
     c.drawBitmap(zB, srcRect, dstRect, spritePaint);
     uiPaint.setTextSize(10f * dp);
-    drawShadowTextCol(c, "Explore overgrown ruins  •  Build spikes & watchtowers  •  Survive!", midX, cT + 148f * dp, dp, 0xffd5dde8);
+    drawShadowTextCol(c, "Zombies use sight range  •  Explore Forest, Snow, Desert & City!", midX, cT + 148f * dp, dp, 0xffd5dde8);
     float bW = 180f * dp, bH = 44f * dp;
     playBtnRect.set(midX - bW / 2f, cT + cH - bH - 20f * dp, midX + bW / 2f, cT + cH - 20f * dp);
     drawGreenButton(c, dp, playBtnRect, "PLAY", 18f);
@@ -903,7 +931,7 @@ public class GameView extends View {
     if (resources.size() < 26 && (resourceRespawnTimer += dt) >= 3f) {
       resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
-      if (!isSolidCityTile((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))) resources.add(new Resource(rx, ry, random.nextInt(2)));
+      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))) resources.add(new Resource(rx, ry, random.nextInt(2)));
     }
 
     for (Pond p : ponds) {
@@ -912,8 +940,7 @@ public class GameView extends View {
       if (d > 380f) {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 170f + random.nextFloat() * 110f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
-        int ngx = (int) Math.floor(nx / GRID_SIZE), ngy = (int) Math.floor(ny / GRID_SIZE);
-        if (!isCityTile(ngx, ngy) && !isRoadOrWalk(ngx, ngy)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
+        if (getBiome(nx, ny) != BIOME_CITY) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
       } else if (d < 15f && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0f) {
         thirst = Math.min(100, thirst + 25); p.sipsLeft--; if (p.sipsLeft == 0) p.refillTimer = 22f;
         drinkCooldown = 0.85f; sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 14f, "+25 Thirst", 0xff5ec2ff));
@@ -926,8 +953,7 @@ public class GameView extends View {
       if (d > 370f) {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 165f + random.nextFloat() * 115f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
-        int ngx = (int) Math.floor(nx / GRID_SIZE), ngy = (int) Math.floor(ny / GRID_SIZE);
-        if (!isSolidCityTile(ngx, ngy) && !isRoadOrWalk(ngx, ngy)) { b.x = nx; b.y = ny; b.ripe = true; }
+        if (!isSolidImpassable((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE))) { b.x = nx; b.y = ny; b.ripe = true; }
       } else if (d < 13f && b.ripe && hunger < 98) {
         hunger = Math.min(100, hunger + 25); b.ripe = false; b.regrowTimer = 22f; sfxFlags |= 8;
         floatingTexts.add(new FloatingText(px, py - 14f, "+25 Hunger", 0xffffbe55));
@@ -956,31 +982,65 @@ public class GameView extends View {
       if (z.attackCooldown > 0f) z.attackCooldown -= dt;
       if (z.spikeCooldown > 0f) z.spikeCooldown -= dt;
       if (z.hitFlash > 0f) z.hitFlash -= dt;
+
+      // Sight Range & Alert AI (Zombies don't chase across the whole world unless spotted!)
+      float distToPlayer = (float) Math.hypot(px - z.x, py - z.y);
+      if (!z.alert) {
+        if (distToPlayer < 110f || swingTimer > 0f && distToPlayer < 160f) {
+          z.alert = true;
+        }
+      } else {
+        if (distToPlayer > 240f) {
+          z.alert = false;
+        }
+      }
+
       if (Math.abs(z.vx) > 0.5f || Math.abs(z.vy) > 0.5f) {
         z.x += z.vx * dt; resolveZombieCollision(z); z.y += z.vy * dt; resolveZombieCollision(z);
         float dec = (float) Math.pow(0.0015, dt); z.vx *= dec; z.vy *= dec;
       }
+
       Structure under = structures.get(gridKey((int) Math.floor(z.x / GRID_SIZE), (int) Math.floor(z.y / GRID_SIZE)));
       boolean onSpikes = (under != null && under.type == ST_SPIKE);
       if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
-      float dx = px - z.x, dy = py - z.y, d = (float) Math.hypot(dx, dy);
-      if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
-      if (z.hitFlash <= 0f) {
-        if (d > 11.5f) {
-          float spd = ((d < 175f) ? z.speed : 10f) * (onSpikes ? 0.5f : 1f);
-          z.x += (dx / d) * spd * dt; resolveZombieCollision(z); z.y += (dy / d) * spd * dt; resolveZombieCollision(z);
-        } else if (z.attackCooldown <= 0f) {
-          health = Math.max(0, health - z.damage); z.attackCooldown = 1.05f;
-          playerHurtFlash = 0.25f; shakeTimer = 0.16f; shakeIntensity = 2.4f; sfxFlags |= 4;
-          floatingTexts.add(new FloatingText(px, py - 15f, "-" + z.damage + " HP", 0xffff4f4f));
+
+      if (z.alert) {
+        float dx = px - z.x, dy = py - z.y, d = Math.max(1f, distToPlayer);
+        if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
+        if (z.hitFlash <= 0f) {
+          if (d > 11.5f) {
+            float spd = ((d < 175f) ? z.speed : 10f) * (onSpikes ? 0.5f : 1f);
+            z.x += (dx / d) * spd * dt; resolveZombieCollision(z); z.y += (dy / d) * spd * dt; resolveZombieCollision(z);
+          } else if (z.attackCooldown <= 0f) {
+            health = Math.max(0, health - z.damage); z.attackCooldown = 1.05f;
+            playerHurtFlash = 0.25f; shakeTimer = 0.16f; shakeIntensity = 2.4f; sfxFlags |= 4;
+            floatingTexts.add(new FloatingText(px, py - 15f, "-" + z.damage + " HP", 0xffff4f4f));
+          }
+        }
+      } else {
+        // Ambient idle wandering when player is hidden / out of range
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0f) {
+          z.wanderTimer = 3f + random.nextFloat() * 4f;
+          double ang = random.nextDouble() * Math.PI * 2.0;
+          z.wx = z.x + (float) Math.cos(ang) * 35f;
+          z.wy = z.y + (float) Math.sin(ang) * 35f;
+        }
+        float wdx = z.wx - z.x, wdy = z.wy - z.y, wd = (float) Math.hypot(wdx, wdy);
+        if (wd > 4f) {
+          if (Math.abs(wdx) > 1f) z.facingRight = wdx >= 0;
+          z.x += (wdx / wd) * (z.speed * 0.35f) * dt; resolveZombieCollision(z);
+          z.y += (wdy / wd) * (z.speed * 0.35f) * dt; resolveZombieCollision(z);
         }
       }
-      if (d > 345f) z.alive = false;
+
+      if (distToPlayer > 360f) z.alive = false;
     }
     if (aliveCount < 9 && (spawnTimer += dt) >= 2.3f) { spawnTimer = 0f; spawnZombieNearPlayer(135f, 210f); }
   }
 
   private void damageZombie(Zombie z, int dmg, float kx, float ky) {
+    z.alert = true; // Attacking alerts the zombie instantly!
     z.hp -= dmg; z.hitFlash = 0.15f; z.vx = kx; z.vy = ky;
     if (z.hp <= 0) {
       z.alive = false; kills++;
@@ -1003,7 +1063,7 @@ public class GameView extends View {
     int pgx = (int) Math.floor(px / GRID_SIZE), pgy = (int) Math.floor(py / GRID_SIZE);
     for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
       Structure st = structures.get(gridKey(gx, gy));
-      if ((st != null && isSolidToPlayer(st.type)) || isSolidCityTile(gx, gy)) pushPoint(true, null, gx, gy, 5.5f);
+      if ((st != null && isSolidToPlayer(st.type)) || isSolidImpassable(gx, gy)) pushPoint(true, null, gx, gy, 5.5f);
     }
   }
 
@@ -1012,7 +1072,7 @@ public class GameView extends View {
     int zgx = (int) Math.floor(z.x / GRID_SIZE), zgy = (int) Math.floor(z.y / GRID_SIZE);
     for (int gx = zgx - 1; gx <= zgx + 1; gx++) for (int gy = zgy - 1; gy <= zgy + 1; gy++) {
       Structure st = structures.get(gridKey(gx, gy));
-      if ((st != null && isSolidToZombies(st.type)) || isSolidCityTile(gx, gy)) pushPoint(false, z, gx, gy, rad);
+      if ((st != null && isSolidToZombies(st.type)) || isSolidImpassable(gx, gy)) pushPoint(false, z, gx, gy, rad);
     }
   }
 
@@ -1034,7 +1094,7 @@ public class GameView extends View {
   private int[] getPreviewGridTarget() { return new int[]{(int) Math.floor((px + aimX * 20f) / GRID_SIZE), (int) Math.floor((py + aimY * 20f) / GRID_SIZE)}; }
 
   private boolean isPlacementValid(int gx, int gy) {
-    if (structures.containsKey(gridKey(gx, gy)) || isSolidCityTile(gx, gy)) return false;
+    if (structures.containsKey(gridKey(gx, gy)) || isSolidImpassable(gx, gy)) return false;
     float cx = (gx + 0.5f) * GRID_SIZE, cy = (gy + 0.5f) * GRID_SIZE;
     if (Math.abs(px - cx) < 10f && Math.abs(py - cy) < 10f) return false;
     int cell = 48, ctx = (int) Math.floor(cx / cell), cty = (int) Math.floor(cy / cell);
@@ -1275,6 +1335,24 @@ public class GameView extends View {
       else if (v == 5) { flower(b, 4, 5); flower(b, 11, 10); }
       grassTiles[v] = b;
     }
+    for (int v = 0; v < 3; v++) {
+      Bitmap b = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+      int base = (v == 0) ? 0xffe6f0fa : (v == 1 ? 0xffd2e0f0 : 0xffbdd0e6);
+      for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+        int h = Math.abs((x * 19349663) ^ (y * 73856093) ^ (v * 45293));
+        b.setPixel(x, y, h % 11 == 0 ? 0xffc4d6ec : (h % 17 == 0 ? 0xffa8c2e2 : base));
+      }
+      snowTiles[v] = b;
+    }
+    for (int v = 0; v < 3; v++) {
+      Bitmap b = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+      int base = (v == 0) ? 0xffd9c382 : (v == 1 ? 0xffccb470 : 0xffbe9f5c);
+      for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+        int h = Math.abs((x * 83492791) ^ (y * 374761393) ^ (v * 98245));
+        b.setPixel(x, y, h % 11 == 0 ? 0xffc7ad66 : (h % 17 == 0 ? 0xffb59550 : base));
+      }
+      sandTiles[v] = b;
+    }
     for (int v = 0; v < 2; v++) {
       Bitmap b = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
       for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
@@ -1294,18 +1372,16 @@ public class GameView extends View {
 
   private void buildSprites() {
     ruinWallBmp = s("kkkkkGkkkkGkkkkk/kLLLLGgLLGgLLLLk/kLLMMGGMMGGMMLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMk..kMMk..kMMk/kMMk..kMMk..kMMk/kDDk..kDDk..kDDk/kkkkkkkkkkkkkkkk/kMMMMGMkkMGMMMMk/kDDMMGGMMGGMMDDk/kDDDDGGGGGGDDDDk/kDDDDDDGGDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kMDLGg", p(0xff22252b, 0xff6e747d, 0xff4f545c, 0xff9198a3, 0xff3b6932, 0xff579144));
-    roofTopBmp = s("kkkkkkkkkkkkkkkk/LLLLLLLLLLLLLLLL/RRRRRRRRRRRRRRRR/RRLRRRRRRRRRLRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRLRRRRRRRRL/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RGRRRRRRRRRRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRRRLRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRRRRRRRRR", "kLRrG", p(0xff2a1d1a, 0xffb0654d, 0xff8c4b3b, 0xff6b3a30, 0xff4f7a3c));
-    roofBmp = s("RRRRRRRRRRRRRRRR/RRRRLRRRRRRRRLRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RGRRRRRRRRRRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRLRRRRRRR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/RRRRRRRRRRRRRRGR/rrrrrrrrrrrrrrrr/RRRRRRRRRRRRRRRR/rrrrrrrrrrrrrrrr/rrrrrrrrrrrrrrrr/kkkkkkkkkkkkkkkk", "kLRrG", p(0xff2a1d1a, 0xffb0654d, 0xff8c4b3b, 0xff6b3a30, 0xff4f7a3c));
-    windowWallBmp = s("WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWkkkkkWWkkkkkWW/WWkBBDkWWkBBDkWW/WWkBDDkWWkBDDkWW/WWkDDDkWWkDDDkWW/WWkkkkkWWkkkkkWW/WWwwwwwWWwwwwwWW/WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWGW/WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWWWWGWWWWWWWWWW/WWWWWWWWWWWWWWWW/wwwwwwwwwwwwwwww/kkkkkkkkkkkkkkkk", "kWwDBG", p(0xff2b241f, 0xffa79a86, 0xff877b69, 0xff1e2a36, 0xff6f93ad, 0xff4f7a3c));
-    doorWallBmp = s("WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWWWWWWWWWWWWWWW/WWWWkkkkkkkkWWWW/WWWWkTTTTTTkWWWW/WWWWkTttttTkWWWW/WWWWkTttttTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTYTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/WWWWkTTTTTTkWWWW/SSSSSSSSSSSSSSSS/kkkkkkkkkkkkkkkk", "kWwTtYS", p(0xff2b241f, 0xffa79a86, 0xff877b69, 0xff6b4423, 0xff4f3119, 0xffd9b45a, 0xff7a7f86));
     rubbleBmp = s("....kkkk....../..kkLLLLkk..../.kLLMMBBMMkk../kLMMMMBBMMMMk./kMMMDDDDDDMMDk/kDDDDDDDDDDDDk/.kkkkkkkkkkkk.", "kDMLB", p(0xff23262b, 0xff5a6068, 0xff818994, 0xffabb3bd, 0xff7a4939));
     wreckedCarBmp = s("...kkkkkkkkkk.../..kGGGGGGGGGGk../.kGGWWWWWWWWGGk./kRRRRRRRRRRRRRRk/kRRRRRRRRRRRRRRk/kDDDDDDDDDDDDDDk/kDDkkDDDDDDkkDDk/kDkDDkDDDDkDDkDk/.kkkk..kk..kkkk.", "kRDrGW", p(0xff1c1917, 0xff7d462b, 0xff59311e, 0xffa66544, 0xff4c6775, 0xff262a2e));
     streetlampBmp = s("..kkkkk../.kYYYYYk./kYYLYYYk./.kkkkkkk./...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../..kMMMk../..kkkkk..", "kMLY", p(0xff1c1f24, 0xff4f565e, 0xff77808a, 0xffffe380));
     spikeTrapBmp = s("kBkkkkkkkkkkkkBk/kBBSSSSSSSSSSBBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSkSSSSSSSSkSBk/kBSMkSSSSSSkMSBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSSSSSSSSSSSSBk/kbbSSSSSSSSSSbbk/kbbbbbbbbbbbbbbk/kkkkkkkkkkkkkkkk", "kBbMS", p(0xff241810, 0xff85542d, 0xff5c381c, 0xff8a949e, 0xffd2dce6));
     towerBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLkkLLLLLLLLkkLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/.kBBBBMMMMBBBBk./.kBbbBMMMMBbbBk./.kBBBBDDDDbbbbk./.kkkkkkkkkkkkkk./.kBBkMMMMMMkBBk./.kbbkMLLLLMkbbk./.kBBkMMMMMMkBBk./.kbbkDDDDDDkbbk./..kBBkDDDDkBBk../..kbbkDDDDkbbk../..kbbkddddkbbk../..kkkkkkkkkkkk..", "kBbMD", p(0xff1f160f, 0xff9e6838, 0xff6b4423, 0xff87919b, 0xff5a626b));
-    pineTreeBmp = s(".........kk........./........kGGk......../.......kGLLGk......./.......kGLLGk......./......kDGGGGDk....../......kGGLLGGk....../.....kDGLLLLGDk...../.....kDGGGGGGDk...../....kDDGGGGGGDDk..../.....kGLLGGLLGk...../....kDGLLGGLLGDk..../...kDDGGGGGGGGDDk.../....kDGGGGGGGGDk..../...kGGLLGGGGLLGGk.../..kDDGLLGGGGLLGDDk../..kDDGGGGGGGGGGDDk../...kDDGGGGGGGGDDk.../..kGGGLLGGGGLLGGGk../.kDDGGLLGGGGLLGGDDk./.kDDDGGGGGGGGGGDDDk./..kkDDDDDDDDDDDDkk../....kkkkkbbkkkkk..../........kbbk......../........kBbk......../........kBbk......../........kBbk......../........kbbk......../........kkkk........", "kDLGbB", p(0xff1c2d19, 0xff275229, 0xff4f8f45, 0xff376e36, 0xff5b3a22, 0xff7c4f2f));
+    pineTreeBmp = s(".........kk........./........kGGk......../.......kGLLGk......./.......kGLLGk......./......kDGGGGDk....../......kGGLLGGk....../.....kDGLLLLGDk...../.....kDGGGGGGDk...../....kDDGGGGGGDDk..../.....kGLLGGLLGk...../....kDGLLGGLLGDk..../...kDDGGGGGGGGDDk.../....kDGGGGGGGGDk..../...kGGLLGGGGLLGGk.../..kDDGLLGGGGLLGDDk../..kDDGGGGGGGGGGDDk..../...kDDGGGGGGGGDDk.../..kGGGLLGGGGLLGGGk../.kDDGGLLGGGGLLGGDDk./.kDDDGGGGGGGGGGDDDk./..kkDDDDDDDDDDDDkk../....kkkkkbbkkkkk..../........kbbk......../........kBbk......../........kBbk......../........kBbk......../........kbbk......../........kkkk........", "kDLGbB", p(0xff1c2d19, 0xff275229, 0xff4f8f45, 0xff376e36, 0xff5b3a22, 0xff7c4f2f));
     oakTreeBmp = s("......kkkkkkkk....../....kkGGLLLLGGkk..../...kGGLLLLLLLLGGk.../..kGLLGGGGGGGGLLGk../.kGLLGGGGLLGGGGLLGk./.kGGGGGGLLLLGGGGGGk./kDGGGGGGGGGGGGGGGGDk/kDGGLLGGGGGGGGLLGGDk/kDDGGGGGGGGGGGGGGDDk/kDDDGGGDDDDDDGGGDDDk/.kDDDDDDDDDDDDDDDDk./.kDDGGGGDDDDDDGGDDk./..kkDDDDDDDDDDDDkk../....kkkkkbbkkkkk..../........kBbk......../.......kBBbk......../........kBbk......../........kBbk......../........kbbk......../.......kBbbBk......./.......kkkkkk.......", "kDLGbB", p(0xff1e2f18, 0xff2c5b2a, 0xff619c49, 0xff427b38, 0xff593922, 0xff7a4f2f));
     stumpBmp = s("....kkkkkk..../...kCCCCCCk.../..kCCcCCCcCk../..kCCCCCCCCk../...kBBbbBBk.../...kBbbbbBk.../...kBbbbbBk.../.kBBbbbbbbBBk./.kkkkkkkkkkkk.", "kbBCc", p(0xff26170d, 0xff5e3820, 0xff875532, 0xffd6a669, 0xffb3834d));
+    snowRockBmp = s("....kkkk....../..kkWWWWkk../.kWWLLLLWWk./kWLLMMMMLLWk/kWLMMMMMMMLWk/kLMMMMMMMMMLk/kMMMMDDDDMMDk/.kDDDDDDDDk./..kkkkkkkk..", "kLMWD", p(0xff23282e, 0xff737d87, 0xff9aa4b0, 0xffd4e2f0, 0xff5c646b));
+    cactusBmp = s("....kGGk..../....kGGk..../....kGGk..../..kGGGGk..../..kGGGGk..../.kGGkGk..../.kGGk.Gk..../kGGk..Gk..../kGG...Gk..../kGG...Gk..../..kGGGGGk...", "kG", p(0xff24471f, 0xff488c3f));
     woodWallBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/kBBBBkBBBBkBBBBk/kBbbBkBbbBkBbbBk/kBBBBkBBBBkBBBBk/kbbbbkbbbbkbbbbk/kkkkkkkkkkkkkkkk/kBBkBBBBBBkBBBBk/kbbkBbbbbBkBbbBk/kBBkBBBBBBkBBBBk/kbbkbbbbbbkbbbbk/kbbbbbbbbbbbbbbk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kLBbd", p(0xff26170d, 0xffba834f, 0xff915c31, 0xff704322, 0xff543118));
     stoneWallBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMMMMkMMMkMMMMk/kMLLLMkMLMkMLLMk/kMMMMMkMMMkMMMMk/kDDDDDkDDDkDDDDk/kkkkkkkkkkkkkkkk/kMMMkMMMMMMkMMMk/kMLMkMLLLLMkMLMk/kMMMkMMMMMMkMMMk/kDDDkDDDDDDkDDDk/kDDDDDDDDDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kLMDd", p(0xff1e2228, 0xffb4bec7, 0xff869099, 0xff626b73, 0xff495057));
     gateClosedBmp = s("kkkk........kkkk/kBBk........kBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kbbkIIkIIkIIkbbk/kbbkkkkkkkkkkbbk/kbbk........kbbk/kkkk........kkkk", "kBbI", p(0xff20160d, 0xff9c6638, 0xff6b4322, 0xff7d8a96));
@@ -1318,8 +1394,8 @@ public class GameView extends View {
     berryBushRipeBmp = s("....kkkkkk..../..kkGGLLGGkk../.kGGRRGGLLGGk./kGLLRRGGGGLLGk/kGGGGGGRRGGGGk/kDDRRGRRRGGDDk/kDDDDGGGGDDDDk/kDGRRGDDDRRGDk/.kDDGGGGDDDDk./..kkDDDDDDkk../....kkkkkk....", "kDLGR", p(0xff1a2b17, 0xff254d24, 0xff589444, 0xff396e35, 0xffe0343e));
     berryBushBareBmp = s("....kkkkkk..../..kkGGLLGGkk../.kGGGGGGLLGGk./kGLLGGGGGGLLGk/kGGGGGGGGGGGGk/kDDGGGGGGGGDDk/kDDDDGGGGDDDDk/kDGGGGDDDDGGDk/.kDDGGGGDDDDk./..kkDDDDDDkk../....kkkkkk....", "kDLG", p(0xff1a2b17, 0xff254d24, 0xff589444, 0xff396e35));
     foodDropBmp = s("....kGk.../..kkkkkk../.kRRRRRRk./kRRHRRRRRk/kRRRRRRRRk/kRRRRddRRk/.kRRddddk./..kkkkkk..", "kGRHd", p(0xff241111, 0xff549c3d, 0xffd93232, 0xffff8c8c, 0xff9c1e1e));
-    logBmp = s("....kkkk../...kCCCBk./..kCCBBbk./..kBBbbbk./.kBBbbbk../.kBbbbbk../kBBbbbk.../kBbbbk..../kBbbk...../kbbk....../.kk.......", "kbBC", p(0xff26170d, 0xff643d22, 0xff8a5733, 0xffd6a669));
-    rockBmp = s("....kkkk..../..kkLLLLkk../.kLLMMMMMMk./kLLMMMMMMMMk/kLMMMMMMMMDk/kMMMMMMMMDDk/kMMMMDDDDDDk/.kDDDDDDDDk./..kkkkkkkk..", "kDML", p(0xff23282e, 0xff5c646b, 0xff838c94, 0xffb3bcc4));
+    logBmp = s("....kkkk../...kCCCBk./..kCCBBbk./..kBBbbbk./.kBBbbbk../.kBbbbbk./kBBbbbk.../kBbbbk..../kBbbk...../kbbk....../.kk.......", "kbBC", p(0xff26170d, 0xff643d22, 0xff8a5733, 0xffd6a669));
+    rockBmp = s("....kkkk..../..kkLLLLkk../*.kLLMMMMMMk./kLLMMMMMMMMk/kLMMMMMMMMDk/kMMMMMMMMDDk/kMMMMDDDDDDk/.kDDDDDDDDk./..kkkkkkkk..", "kDML", p(0xff23282e, 0xff5c646b, 0xff838c94, 0xffb3bcc4));
     int[] pPal = p(0xff1c1816, 0xff7c4b2a, 0xff5b351c, 0xffe8b78f, 0xff1f1f24, 0xff326fc4, 0xff224e8f, 0xff2e3440, 0xff543622);
     playerRight[0] = s("....kkkkkk..../...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk../...kkSSSSkk.../.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../...kPPkkPPk.../...kPP..PPk.../...kRR..RRk.../...kkk..kkk...", "kHhSKBbPR", pPal);
     playerRight[1] = s("............../....kkkkkk..../...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk../...kkSSSSkk.../.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../..kPPk..kPPk../..kRRk..kRRk../..kkk....kkk..", "kHhSKBbPR", pPal);
