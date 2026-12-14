@@ -6,6 +6,8 @@ import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
@@ -18,6 +20,10 @@ import android.view.View;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 
 public class GameView extends View {
@@ -28,13 +34,16 @@ public class GameView extends View {
     private static final int STATE_PLAYING = 1;
 
     private final Paint spritePaint = new Paint();
+    private final Paint flashPaint = new Paint();
+    private final Paint hurtSpritePaint = new Paint();
     private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random random = new Random(7);
 
     // Pixel art bitmaps
     private final Bitmap[] grassTiles = new Bitmap[6];
-    private Bitmap pineTreeBmp, oakTreeBmp, logBmp, rockBmp;
+    private Bitmap pineTreeBmp, oakTreeBmp, stumpBmp, logBmp, rockBmp;
+    private Bitmap pondFullBmp, pondDryBmp, berryBushRipeBmp, berryBushBareBmp, foodDropBmp;
     private Bitmap[] playerRight = new Bitmap[2];
     private Bitmap[] playerLeft = new Bitmap[2];
     private Bitmap[] zombieRight = new Bitmap[2];
@@ -50,9 +59,12 @@ public class GameView extends View {
     private float walkCycle = 0f;
     private float swingTimer = 0f;
     private float swingBaseAngle = 0f;
+    private float playerHurtFlash = 0f;
+    private float drinkCooldown = 0f;
 
-    // Touch regions (updated on draw)
+    // Touch regions
     private final RectF playBtnRect = new RectF();
+    private final RectF restartBtnRect = new RectF();
     private final RectF muteBtnRect = new RectF();
     private final RectF minimapRect = new RectF();
     private final Path minimapClip = new Path();
@@ -62,31 +74,44 @@ public class GameView extends View {
     private float joyX = 0f, joyY = 0f;
     private boolean moving = false;
 
-    // Survival stats
+    // Survival stats & timers
     private volatile int health = 100;
     private int hunger = 100, thirst = 100;
     private int wood = 0, stone = 0, kills = 0;
-    private float survivalTimer = 0f;
+    private float hungerDrainTimer = 0f;
+    private float thirstDrainTimer = 0f;
+    private float starveDrainTimer = 0f;
+    private float survivalSeconds = 0f;
     private float spawnTimer = 0f;
+    private float resourceRespawnTimer = 0f;
     private long lastFrameNs = 0L;
 
-    // Audio synthesizer state
+    // Audio synthesizer & SFX triggers
     private volatile boolean musicEnabled = true;
     private volatile boolean viewVisible = true;
     private volatile boolean audioRunning = false;
+    private volatile int sfxFlags = 0; // bit 1=swing, 2=hit, 4=hurt, 8=pickup
     private Thread audioThread;
 
     private final ArrayList<Zombie> zombies = new ArrayList<>();
     private final ArrayList<Resource> resources = new ArrayList<>();
+    private final ArrayList<Pond> ponds = new ArrayList<>();
+    private final ArrayList<BerryBush> berryBushes = new ArrayList<>();
+    private final ArrayList<FoodDrop> foodDrops = new ArrayList<>();
+    private final ArrayList<FloatingText> floatingTexts = new ArrayList<>();
+    private final HashMap<Long, Float> choppedTrees = new HashMap<>();
     private final ArrayList<DrawItem> drawList = new ArrayList<>();
     private final Rect srcRect = new Rect();
     private final RectF dstRect = new RectF();
 
     private static class Zombie {
         float x, y;
+        float vx = 0f, vy = 0f;
+        int hp = 2;
         boolean alive = true;
         boolean facingRight = true;
-        float hitCooldown = 0f;
+        float attackCooldown = 0f;
+        float hitFlash = 0f;
         float animOffset;
 
         Zombie(float x, float y, float animOffset) {
@@ -107,12 +132,61 @@ public class GameView extends View {
         }
     }
 
+    private static class Pond {
+        float x, y;
+        int sipsLeft = 3;
+        float refillTimer = 0f;
+
+        Pond(float x, float y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    private static class BerryBush {
+        float x, y;
+        boolean ripe = true;
+        float regrowTimer = 0f;
+
+        BerryBush(float x, float y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    private static class FoodDrop {
+        float x, y;
+        float life = 45f;
+
+        FoodDrop(float x, float y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    private static class FloatingText {
+        float x, y;
+        String text;
+        int color;
+        float timer = 0.95f;
+
+        FloatingText(float x, float y, String text, int color) {
+            this.x = x;
+            this.y = y;
+            this.text = text;
+            this.color = color;
+        }
+    }
+
     private static class DrawItem {
         float sortY;
         float drawX, drawY, drawW, drawH;
         float shadowX, shadowY, shadowRx, shadowRy;
+        boolean drawShadow = true;
         Bitmap bmp;
         boolean isPlayer;
+        boolean flashWhite;
+        boolean flashRed;
     }
 
     private final Comparator<DrawItem> ySorter = new Comparator<DrawItem>() {
@@ -129,6 +203,12 @@ public class GameView extends View {
         spritePaint.setFilterBitmap(false);
         spritePaint.setDither(false);
         spritePaint.setAntiAlias(false);
+
+        flashPaint.setFilterBitmap(false);
+        flashPaint.setColorFilter(new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.SRC_ATOP));
+
+        hurtSpritePaint.setFilterBitmap(false);
+        hurtSpritePaint.setColorFilter(new PorterDuffColorFilter(0xffff3b3b, PorterDuff.Mode.SRC_ATOP));
 
         shadowPaint.setColor(0x45000000);
         uiPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
@@ -150,10 +230,22 @@ public class GameView extends View {
         movePointerId = -1;
         joyX = joyY = 0f;
         swingTimer = 0f;
-        survivalTimer = 0f;
+        playerHurtFlash = 0f;
+        drinkCooldown = 0f;
+        hungerDrainTimer = 0f;
+        thirstDrainTimer = 0f;
+        starveDrainTimer = 0f;
+        survivalSeconds = 0f;
         spawnTimer = 0f;
+        resourceRespawnTimer = 0f;
+
         zombies.clear();
         resources.clear();
+        ponds.clear();
+        berryBushes.clear();
+        foodDrops.clear();
+        floatingTexts.clear();
+        choppedTrees.clear();
 
         for (int i = 0; i < 24; i++) {
             float rx = random.nextInt(440) - 220;
@@ -161,9 +253,37 @@ public class GameView extends View {
             if (Math.hypot(rx, ry) < 28) rx += 40;
             resources.add(new Resource(rx, ry, i % 2));
         }
-        for (int i = 0; i < 6; i++) {
-            spawnZombieNearPlayer(70f, 170f);
+
+        // Spawn water ponds (1 nearby so players find water early)
+        spawnPondAtAngle(85f, 115f);
+        for (int i = 0; i < 5; i++) {
+            spawnPondAtAngle(135f, 290f);
         }
+
+        // Spawn berry bushes (2 nearby, more scattered around)
+        spawnBushAtAngle(65f, 115f);
+        spawnBushAtAngle(90f, 145f);
+        for (int i = 0; i < 6; i++) {
+            spawnBushAtAngle(140f, 290f);
+        }
+
+        for (int i = 0; i < 6; i++) {
+            spawnZombieNearPlayer(75f, 175f);
+        }
+    }
+
+    private void spawnPondAtAngle(float minDist, float maxDist) {
+        double angle = random.nextDouble() * Math.PI * 2.0;
+        float dist = minDist + random.nextFloat() * (maxDist - minDist);
+        ponds.add(new Pond(px + (float) Math.cos(angle) * dist,
+                py + (float) Math.sin(angle) * dist));
+    }
+
+    private void spawnBushAtAngle(float minDist, float maxDist) {
+        double angle = random.nextDouble() * Math.PI * 2.0;
+        float dist = minDist + random.nextFloat() * (maxDist - minDist);
+        berryBushes.add(new BerryBush(px + (float) Math.cos(angle) * dist,
+                py + (float) Math.sin(angle) * dist));
     }
 
     private void spawnZombieNearPlayer(float minDist, float maxDist) {
@@ -234,10 +354,20 @@ public class GameView extends View {
             c.scale(worldScale, worldScale);
             drawGround(c, viewW, viewH);
             prepareAndDrawEntities(c, viewW, viewH);
+            drawFloatingTexts(c);
             c.restore();
+
+            if (playerHurtFlash > 0f) {
+                int alpha = (int) (Math.min(1f, playerHurtFlash / 0.25f) * 85f);
+                c.drawColor((alpha << 24) | 0xff2222);
+            }
 
             drawHud(c, w, h);
             drawMinimap(c, w, h);
+
+            if (health <= 0) {
+                drawGameOverOverlay(c, w, h);
+            }
         }
 
         postInvalidateOnAnimation();
@@ -248,6 +378,7 @@ public class GameView extends View {
         collectVisibleTrees(viewW, viewH);
         Collections.sort(drawList, ySorter);
         for (DrawItem item : drawList) {
+            if (!item.drawShadow) continue;
             dstRect.set(item.shadowX - item.shadowRx, item.shadowY - item.shadowRy,
                     item.shadowX + item.shadowRx, item.shadowY + item.shadowRy);
             c.drawOval(dstRect, shadowPaint);
@@ -262,16 +393,13 @@ public class GameView extends View {
     private void drawStartScreen(Canvas c, int w, int h) {
         float dp = getResources().getDisplayMetrics().density;
 
-        // Subtle atmospheric darkening over live forest
         uiPaint.setColor(0x7a0c120d);
         c.drawRect(0, 0, w, h, uiPaint);
 
-        // Music toggle button in top-right
-        drawMuteButton(c, dp, w - 92f * dp, 12f * dp, 80f * dp, 30f * dp);
+        drawMuteButton(c, dp, w - 96f * dp, 12f * dp, 84f * dp, 30f * dp);
 
-        // Center card
-        float cardW = Math.min(w - 40f * dp, 430f * dp);
-        float cardH = Math.min(h - 36f * dp, 255f * dp);
+        float cardW = Math.min(w - 40f * dp, 440f * dp);
+        float cardH = Math.min(h - 36f * dp, 260f * dp);
         float cardL = (w - cardW) / 2f;
         float cardT = (h - cardH) / 2f;
         RectF card = new RectF(cardL, cardT, cardL + cardW, cardT + cardH);
@@ -287,7 +415,6 @@ public class GameView extends View {
         c.drawRoundRect(card, 9f * dp, 9f * dp, uiPaint);
         uiPaint.setStyle(Paint.Style.FILL);
 
-        // Title & subtitle
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setTextSize(28f * dp);
         drawShadowTextColored(c, "SURVIVALCRAFT", w / 2f, cardT + 44f * dp, dp, 0xff8ce06c);
@@ -295,7 +422,6 @@ public class GameView extends View {
         uiPaint.setTextSize(12.5f * dp);
         drawShadowTextColored(c, "ZOMBIE OUTBREAK EDITION", w / 2f, cardT + 65f * dp, dp, 0xffe8c266);
 
-        // Pixel showcase: Player vs Zombie
         float spriteScale = 3.0f * dp;
         float sprY = cardT + 78f * dp;
         Bitmap pBmp = playerRight[0];
@@ -310,12 +436,10 @@ public class GameView extends View {
                 sprY + zBmp.getHeight() * spriteScale);
         c.drawBitmap(zBmp, srcRect, dstRect, spritePaint);
 
-        // Controls hint
-        uiPaint.setTextSize(11f * dp);
-        drawShadowTextColored(c, "Hold left: Move   •   Tap right: Swing Bat   •   Watch the Mini-Map!",
+        uiPaint.setTextSize(10.5f * dp);
+        drawShadowTextColored(c, "Hold left: Move  •  Tap right: Attack / Chop  •  Visit ponds & berries!",
                 w / 2f, cardT + 150f * dp, dp, 0xffd5dde8);
 
-        // PLAY button
         float btnW = 180f * dp;
         float btnH = 44f * dp;
         playBtnRect.set(w / 2f - btnW / 2f, cardT + cardH - btnH - 20f * dp,
@@ -336,6 +460,63 @@ public class GameView extends View {
         uiPaint.setTextAlign(Paint.Align.LEFT);
     }
 
+    private void drawGameOverOverlay(Canvas c, int w, int h) {
+        float dp = getResources().getDisplayMetrics().density;
+
+        uiPaint.setColor(0x9a0b0d12);
+        c.drawRect(0, 0, w, h, uiPaint);
+
+        float cardW = Math.min(w - 48f * dp, 340f * dp);
+        float cardH = Math.min(h - 36f * dp, 215f * dp);
+        float cardL = (w - cardW) / 2f;
+        float cardT = (h - cardH) / 2f;
+        RectF card = new RectF(cardL, cardT, cardL + cardW, cardT + cardH);
+
+        uiPaint.setColor(0xff141820);
+        c.drawRoundRect(new RectF(card.left - 3f * dp, card.top - 3f * dp,
+                card.right + 3f * dp, card.bottom + 3f * dp), 10f * dp, 10f * dp, uiPaint);
+        uiPaint.setColor(0xf0242a35);
+        c.drawRoundRect(card, 9f * dp, 9f * dp, uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(2f * dp);
+        uiPaint.setColor(0xff5e4348);
+        c.drawRoundRect(card, 9f * dp, 9f * dp, uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTextSize(26f * dp);
+        drawShadowTextColored(c, "GAME OVER", w / 2f, cardT + 40f * dp, dp, 0xfff05b5b);
+
+        int totalSec = (int) survivalSeconds;
+        String timeStr = String.format(Locale.US, "%d:%02d", totalSec / 60, totalSec % 60);
+
+        uiPaint.setTextSize(14f * dp);
+        drawShadowTextColored(c, "Kills: " + kills + "    •    Survived: " + timeStr,
+                w / 2f, cardT + 74f * dp, dp, 0xffffffff);
+
+        uiPaint.setTextSize(12.5f * dp);
+        drawShadowTextColored(c, "Wood: " + wood + "    •    Stone: " + stone,
+                w / 2f, cardT + 98f * dp, dp, 0xffd2dae6);
+
+        float btnW = 185f * dp;
+        float btnH = 44f * dp;
+        restartBtnRect.set(w / 2f - btnW / 2f, cardT + cardH - btnH - 22f * dp,
+                w / 2f + btnW / 2f, cardT + cardH - 22f * dp);
+
+        uiPaint.setColor(0xff142611);
+        c.drawRoundRect(new RectF(restartBtnRect.left - 2f * dp, restartBtnRect.top - 2f * dp,
+                restartBtnRect.right + 2f * dp, restartBtnRect.bottom + 2f * dp), 8f * dp, 8f * dp, uiPaint);
+        uiPaint.setColor(0xff42943b);
+        c.drawRoundRect(restartBtnRect, 7f * dp, 7f * dp, uiPaint);
+        uiPaint.setColor(0xff67c45a);
+        c.drawRoundRect(new RectF(restartBtnRect.left + 3f * dp, restartBtnRect.top + 3f * dp,
+                restartBtnRect.right - 3f * dp, restartBtnRect.top + 11f * dp), 4f * dp, 4f * dp, uiPaint);
+
+        uiPaint.setTextSize(16.5f * dp);
+        drawShadowText(c, "RESTART", w / 2f, restartBtnRect.centerY() + 6f * dp, dp);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
     private void drawMuteButton(Canvas c, float dp, float x, float y, float w, float h) {
         muteBtnRect.set(x, y, x + w, y + h);
         uiPaint.setColor(0xff141820);
@@ -350,15 +531,29 @@ public class GameView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
 
         uiPaint.setTextAlign(Paint.Align.CENTER);
-        uiPaint.setTextSize(11f * dp);
+        uiPaint.setTextSize(10.5f * dp);
         drawShadowText(c, musicEnabled ? "♪ MUSIC ON" : "♪ MUTED", muteBtnRect.centerX(),
-                muteBtnRect.centerY() + 4f * dp, dp);
+                muteBtnRect.centerY() + 3.8f * dp, dp);
         uiPaint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void updateGame(float dt) {
+        if (playerHurtFlash > 0f) playerHurtFlash = Math.max(0f, playerHurtFlash - dt);
+        if (drinkCooldown > 0f) drinkCooldown = Math.max(0f, drinkCooldown - dt);
+
+        // Update floating text popups even briefly after death
+        for (int i = floatingTexts.size() - 1; i >= 0; i--) {
+            FloatingText ft = floatingTexts.get(i);
+            ft.y -= 14f * dt;
+            ft.timer -= dt;
+            if (ft.timer <= 0f) floatingTexts.remove(i);
+        }
+
         if (health <= 0) return;
 
+        survivalSeconds += dt;
+
+        // Player movement
         if (moving) {
             px += joyX * 58f * dt;
             py += joyY * 58f * dt;
@@ -373,18 +568,42 @@ public class GameView extends View {
             swingTimer = Math.max(0f, swingTimer - dt);
         }
 
+        // Regrow chopped trees
+        Iterator<Map.Entry<Long, Float>> treeIt = choppedTrees.entrySet().iterator();
+        while (treeIt.hasNext()) {
+            Map.Entry<Long, Float> entry = treeIt.next();
+            float left = entry.getValue() - dt;
+            if (left <= 0f) treeIt.remove();
+            else entry.setValue(left);
+        }
+
+        // Collect ground wood & stone
         for (int i = resources.size() - 1; i >= 0; i--) {
             Resource r = resources.get(i);
             if (Math.hypot(r.x - px, r.y - py) < 13f) {
-                if (r.type == 0) wood++;
-                else stone++;
+                if (r.type == 0) {
+                    wood++;
+                    floatingTexts.add(new FloatingText(r.x, r.y - 8f, "+1 Wood", 0xffe6ba7a));
+                } else {
+                    stone++;
+                    floatingTexts.add(new FloatingText(r.x, r.y - 8f, "+1 Stone", 0xffcfd8e0));
+                }
+                sfxFlags |= 8;
                 resources.remove(i);
             }
         }
 
-        if (resources.size() < 22) {
+        // Gradual resource respawns & recycling far-away nodes
+        for (int i = resources.size() - 1; i >= 0; i--) {
+            if (Math.hypot(resources.get(i).x - px, resources.get(i).y - py) > 360f) {
+                resources.remove(i);
+            }
+        }
+        resourceRespawnTimer += dt;
+        if (resources.size() < 26 && resourceRespawnTimer >= 3.0f) {
+            resourceRespawnTimer = 0f;
             double ang = random.nextDouble() * Math.PI * 2.0;
-            float dist = 120f + random.nextFloat() * 140f;
+            float dist = 120f + random.nextFloat() * 145f;
             resources.add(new Resource(
                     px + (float) Math.cos(ang) * dist,
                     py + (float) Math.sin(ang) * dist,
@@ -392,16 +611,95 @@ public class GameView extends View {
             ));
         }
 
-        survivalTimer += dt;
-        if (survivalTimer >= 1.0f) {
-            survivalTimer -= 1.0f;
-            hunger = Math.max(0, hunger - 1);
-            thirst = Math.max(0, thirst - 2);
-            if (hunger == 0 || thirst == 0) {
-                health = Math.max(0, health - 1);
+        // Water ponds: drink & refill/relocate
+        for (Pond p : ponds) {
+            if (p.sipsLeft <= 0) {
+                p.refillTimer -= dt;
+                if (p.refillTimer <= 0f) {
+                    p.sipsLeft = 3;
+                }
+            }
+            float dist = (float) Math.hypot(p.x - px, p.y - py);
+            if (dist > 380f) {
+                double ang = random.nextDouble() * Math.PI * 2.0;
+                float d = 170f + random.nextFloat() * 110f;
+                p.x = px + (float) Math.cos(ang) * d;
+                p.y = py + (float) Math.sin(ang) * d;
+                p.sipsLeft = 3;
+            } else if (dist < 15f && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0f) {
+                thirst = Math.min(100, thirst + 25);
+                p.sipsLeft--;
+                if (p.sipsLeft == 0) p.refillTimer = 22f;
+                drinkCooldown = 0.85f;
+                sfxFlags |= 8;
+                floatingTexts.add(new FloatingText(px, py - 14f, "+25 Thirst", 0xff5ec2ff));
             }
         }
 
+        // Berry bushes: eat & regrow/relocate
+        for (BerryBush b : berryBushes) {
+            if (!b.ripe) {
+                b.regrowTimer -= dt;
+                if (b.regrowTimer <= 0f) {
+                    b.ripe = true;
+                }
+            }
+            float dist = (float) Math.hypot(b.x - px, b.y - py);
+            if (dist > 370f) {
+                double ang = random.nextDouble() * Math.PI * 2.0;
+                float d = 165f + random.nextFloat() * 115f;
+                b.x = px + (float) Math.cos(ang) * d;
+                b.y = py + (float) Math.sin(ang) * d;
+                b.ripe = true;
+            } else if (dist < 13f && b.ripe && hunger < 98) {
+                hunger = Math.min(100, hunger + 25);
+                b.ripe = false;
+                b.regrowTimer = 22f;
+                sfxFlags |= 8;
+                floatingTexts.add(new FloatingText(px, py - 14f, "+25 Hunger", 0xffffbe55));
+            }
+        }
+
+        // Zombie food drops
+        for (int i = foodDrops.size() - 1; i >= 0; i--) {
+            FoodDrop fd = foodDrops.get(i);
+            fd.life -= dt;
+            if (fd.life <= 0f) {
+                foodDrops.remove(i);
+                continue;
+            }
+            if (Math.hypot(fd.x - px, fd.y - py) < 13f && hunger < 100) {
+                hunger = Math.min(100, hunger + 20);
+                sfxFlags |= 8;
+                floatingTexts.add(new FloatingText(fd.x, fd.y - 10f, "+20 Food", 0xffffbe55));
+                foodDrops.remove(i);
+            }
+        }
+
+        // Slower, well-paced survival meter drain
+        hungerDrainTimer += dt;
+        if (hungerDrainTimer >= 4.5f) {
+            hungerDrainTimer -= 4.5f;
+            hunger = Math.max(0, hunger - 1);
+        }
+
+        thirstDrainTimer += dt;
+        if (thirstDrainTimer >= 3.0f) {
+            thirstDrainTimer -= 3.0f;
+            thirst = Math.max(0, thirst - 1);
+        }
+
+        if (hunger == 0 || thirst == 0) {
+            starveDrainTimer += dt;
+            if (starveDrainTimer >= 2.5f) {
+                starveDrainTimer -= 2.5f;
+                health = Math.max(0, health - 1);
+            }
+        } else {
+            starveDrainTimer = 0f;
+        }
+
+        // Zombie chase, knockback, hit flash & melee cooldown
         int aliveCount = 0;
         for (int i = zombies.size() - 1; i >= 0; i--) {
             Zombie z = zombies.get(i);
@@ -410,28 +708,45 @@ public class GameView extends View {
                 continue;
             }
             aliveCount++;
-            if (z.hitCooldown > 0f) z.hitCooldown -= dt;
+            if (z.attackCooldown > 0f) z.attackCooldown -= dt;
+            if (z.hitFlash > 0f) z.hitFlash -= dt;
+
+            // Apply knockback decay
+            if (Math.abs(z.vx) > 0.5f || Math.abs(z.vy) > 0.5f) {
+                z.x += z.vx * dt;
+                z.y += z.vy * dt;
+                float decay = (float) Math.pow(0.0015, dt);
+                z.vx *= decay;
+                z.vy *= decay;
+            }
 
             float dx = px - z.x;
             float dy = py - z.y;
             float d = (float) Math.hypot(dx, dy);
             if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
 
-            if (d > 11f) {
-                z.x += (dx / d) * 20f * dt;
-                z.y += (dy / d) * 20f * dt;
-            } else if (z.hitCooldown <= 0f) {
-                health = Math.max(0, health - 5);
-                z.hitCooldown = 0.85f;
+            if (z.hitFlash <= 0f) {
+                if (d > 11.5f) {
+                    // Active chase when within aggro range, slow shamble when far
+                    float speed = (d < 165f) ? (d < 65f ? 31f : 27f) : 10f;
+                    z.x += (dx / d) * speed * dt;
+                    z.y += (dy / d) * speed * dt;
+                } else if (z.attackCooldown <= 0f) {
+                    health = Math.max(0, health - 8);
+                    z.attackCooldown = 1.05f;
+                    playerHurtFlash = 0.25f;
+                    sfxFlags |= 4;
+                    floatingTexts.add(new FloatingText(px, py - 15f, "-8 HP", 0xffff4f4f));
+                }
             }
 
-            if (d > 340f) {
+            if (d > 345f) {
                 z.alive = false;
             }
         }
 
         spawnTimer += dt;
-        if (aliveCount < 9 && spawnTimer >= 2.2f) {
+        if (aliveCount < 9 && spawnTimer >= 2.3f) {
             spawnTimer = 0f;
             spawnZombieNearPlayer(135f, 210f);
         }
@@ -445,6 +760,7 @@ public class GameView extends View {
             for (int ty = pty - 1; ty <= pty + 1; ty++) {
                 int hash = cellHash(tx, ty);
                 if (!hasTreeAtCell(tx, ty, hash)) continue;
+                if (choppedTrees.containsKey(treeKey(tx, ty))) continue;
                 float treeX = tx * cell + 12 + (hash % 24);
                 float treeY = ty * cell + 12 + ((hash >> 5) % 24);
                 float dx = px - treeX;
@@ -457,6 +773,10 @@ public class GameView extends View {
                 }
             }
         }
+    }
+
+    private static long treeKey(int tx, int ty) {
+        return (((long) tx) << 32) | (ty & 0xffffffffL);
     }
 
     private static int cellHash(int tx, int ty) {
@@ -510,8 +830,15 @@ public class GameView extends View {
                 if (!hasTreeAtCell(tx, ty, hash)) continue;
                 float worldX = tx * cell + 12 + (hash % 24);
                 float worldY = ty * cell + 12 + ((hash >> 5) % 24);
-                boolean isOak = ((hash >> 9) % 3) == 0;
-                Bitmap bmp = isOak ? oakTreeBmp : pineTreeBmp;
+
+                boolean isChopped = choppedTrees.containsKey(treeKey(tx, ty));
+                Bitmap bmp;
+                if (isChopped) {
+                    bmp = stumpBmp;
+                } else {
+                    boolean isOak = ((hash >> 9) % 3) == 0;
+                    bmp = isOak ? oakTreeBmp : pineTreeBmp;
+                }
                 float bw = bmp.getWidth();
                 float bh = bmp.getHeight();
 
@@ -524,17 +851,48 @@ public class GameView extends View {
                 item.drawY = (worldY - cameraY) - bh + 2f;
                 item.shadowX = worldX - cameraX;
                 item.shadowY = worldY - cameraY + 1f;
-                item.shadowRx = 6.5f;
-                item.shadowRy = 2.5f;
+                item.shadowRx = isChopped ? 4.5f : 6.5f;
+                item.shadowRy = isChopped ? 1.8f : 2.5f;
                 drawList.add(item);
             }
         }
     }
 
     private void prepareAndDrawEntities(Canvas c, float viewW, float viewH) {
+        // Draw flat ground ponds first (underneath characters and trees)
+        for (Pond p : ponds) {
+            float sx = p.x - cameraX;
+            float sy = p.y - cameraY;
+            if (sx < -30 || sx > viewW + 30 || sy < -30 || sy > viewH + 30) continue;
+            Bitmap bmp = (p.sipsLeft > 0) ? pondFullBmp : pondDryBmp;
+            srcRect.set(0, 0, bmp.getWidth(), bmp.getHeight());
+            dstRect.set(sx - bmp.getWidth() / 2f, sy - bmp.getHeight() / 2f,
+                    sx + bmp.getWidth() / 2f, sy + bmp.getHeight() / 2f);
+            c.drawBitmap(bmp, srcRect, dstRect, spritePaint);
+        }
+
         drawList.clear();
 
         collectVisibleTrees(viewW, viewH);
+
+        for (BerryBush b : berryBushes) {
+            float sx = b.x - cameraX;
+            float sy = b.y - cameraY;
+            if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+            Bitmap bmp = b.ripe ? berryBushRipeBmp : berryBushBareBmp;
+            DrawItem item = new DrawItem();
+            item.bmp = bmp;
+            item.sortY = b.y;
+            item.drawW = bmp.getWidth();
+            item.drawH = bmp.getHeight();
+            item.drawX = sx - item.drawW / 2f;
+            item.drawY = sy - item.drawH + 2f;
+            item.shadowX = sx;
+            item.shadowY = sy + 1f;
+            item.shadowRx = 6f;
+            item.shadowRy = 2.2f;
+            drawList.add(item);
+        }
 
         for (Resource r : resources) {
             float sx = r.x - cameraX;
@@ -555,12 +913,32 @@ public class GameView extends View {
             drawList.add(item);
         }
 
+        for (FoodDrop fd : foodDrops) {
+            float sx = fd.x - cameraX;
+            float sy = fd.y - cameraY;
+            if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+            DrawItem item = new DrawItem();
+            item.bmp = foodDropBmp;
+            item.sortY = fd.y;
+            item.drawW = foodDropBmp.getWidth();
+            item.drawH = foodDropBmp.getHeight();
+            item.drawX = sx - item.drawW / 2f;
+            item.drawY = sy - item.drawH + 2f;
+            item.shadowX = sx;
+            item.shadowY = sy + 1f;
+            item.shadowRx = 3.5f;
+            item.shadowRy = 1.5f;
+            drawList.add(item);
+        }
+
         for (Zombie z : zombies) {
             if (!z.alive) continue;
             float sx = z.x - cameraX;
             float sy = z.y - cameraY;
             if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
-            int frame = ((int) (walkCycle + z.animOffset)) % 2;
+            float dist = (float) Math.hypot(px - z.x, py - z.y);
+            float speedMul = (dist < 165f) ? 1.5f : 0.7f;
+            int frame = ((int) (survivalSeconds * 6f * speedMul + z.animOffset)) % 2;
             Bitmap bmp = z.facingRight ? zombieRight[frame] : zombieLeft[frame];
             DrawItem item = new DrawItem();
             item.bmp = bmp;
@@ -573,6 +951,7 @@ public class GameView extends View {
             item.shadowY = sy + 1f;
             item.shadowRx = 5f;
             item.shadowRy = 2f;
+            item.flashWhite = (z.hitFlash > 0f);
             drawList.add(item);
         }
 
@@ -590,11 +969,13 @@ public class GameView extends View {
         pItem.shadowY = py - cameraY + 1f;
         pItem.shadowRx = 5f;
         pItem.shadowRy = 2f;
+        pItem.flashRed = (playerHurtFlash > 0f);
         drawList.add(pItem);
 
         Collections.sort(drawList, ySorter);
 
         for (DrawItem item : drawList) {
+            if (!item.drawShadow) continue;
             dstRect.set(
                     item.shadowX - item.shadowRx,
                     item.shadowY - item.shadowRy,
@@ -607,12 +988,28 @@ public class GameView extends View {
         for (DrawItem item : drawList) {
             srcRect.set(0, 0, item.bmp.getWidth(), item.bmp.getHeight());
             dstRect.set(item.drawX, item.drawY, item.drawX + item.drawW, item.drawY + item.drawH);
-            c.drawBitmap(item.bmp, srcRect, dstRect, spritePaint);
+            Paint p = item.flashWhite ? flashPaint : (item.flashRed ? hurtSpritePaint : spritePaint);
+            c.drawBitmap(item.bmp, srcRect, dstRect, p);
 
             if (item.isPlayer) {
                 drawPlayerBat(c, px - cameraX, py - cameraY - 6f);
             }
         }
+    }
+
+    private void drawFloatingTexts(Canvas c) {
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTextSize(6.5f);
+        for (FloatingText ft : floatingTexts) {
+            float sx = ft.x - cameraX;
+            float sy = ft.y - cameraY;
+            int alpha = (int) (Math.min(1f, ft.timer / 0.45f) * 255f);
+            uiPaint.setColor((alpha << 24));
+            c.drawText(ft.text, sx + 0.5f, sy + 0.5f, uiPaint);
+            uiPaint.setColor((alpha << 24) | (ft.color & 0x00ffffff));
+            c.drawText(ft.text, sx, sy, uiPaint);
+        }
+        uiPaint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawPlayerBat(Canvas c, float handX, float handY) {
@@ -664,25 +1061,13 @@ public class GameView extends View {
         drawStatusBar(c, dp, "HUNGER", iconHunger, hunger, 0xffe0a332, 0xfff5c458, pad + 10f * dp, pad + 45f * dp);
         drawStatusBar(c, dp, "THIRST", iconThirst, thirst, 0xff3b8de5, 0xff6cb1f5, pad + 10f * dp, pad + 69f * dp);
 
-        // Top resource counters & compact instructions (leaving space for minimap on right)
         float textX = pad + panelW + 14f * dp;
         uiPaint.setTextSize(13f * dp);
         drawShadowText(c, "Wood: " + wood + "   Stone: " + stone + "   Kills: " + kills, textX, pad + 16f * dp, dp);
 
         uiPaint.setTextSize(10.5f * dp);
-        drawShadowText(c, "Move: hold left   •   Attack: tap right", textX, pad + 33f * dp, dp);
-        drawShadowText(c, "Collect: walk near logs & rocks", textX, pad + 47f * dp, dp);
-
-        if (health <= 0) {
-            uiPaint.setColor(0x99000000);
-            c.drawRect(0, 0, w, h, uiPaint);
-            uiPaint.setTextSize(28f * dp);
-            uiPaint.setTextAlign(Paint.Align.CENTER);
-            drawShadowText(c, "YOU DIED", w / 2f, h / 2f - 10f * dp, dp);
-            uiPaint.setTextSize(15f * dp);
-            drawShadowText(c, "Tap anywhere to restart", w / 2f, h / 2f + 20f * dp, dp);
-            uiPaint.setTextAlign(Paint.Align.LEFT);
-        }
+        drawShadowText(c, "Hold left: Move  •  Tap right: Attack / Chop trees", textX, pad + 33f * dp, dp);
+        drawShadowText(c, "Blue dots: Water Ponds  •  Orange dots: Berries", textX, pad + 47f * dp, dp);
     }
 
     private void drawMinimap(Canvas c, int w, int h) {
@@ -694,7 +1079,6 @@ public class GameView extends View {
 
         minimapRect.set(mapL, mapT, mapL + mapSize, mapT + mapSize);
 
-        // Outer border matching left HUD panel
         uiPaint.setColor(0xff141820);
         c.drawRoundRect(new RectF(minimapRect.left - 2f * dp, minimapRect.top - 2f * dp,
                 minimapRect.right + 2f * dp, minimapRect.bottom + 2f * dp), 6f * dp, 6f * dp, uiPaint);
@@ -702,18 +1086,16 @@ public class GameView extends View {
         uiPaint.setColor(0xeb20331e);
         c.drawRoundRect(minimapRect, 5f * dp, 5f * dp, uiPaint);
 
-        // Clip radar dots inside the minimap box
         minimapClip.reset();
         minimapClip.addRoundRect(minimapRect, 5f * dp, 5f * dp, Path.Direction.CW);
         c.save();
         c.clipPath(minimapClip);
 
-        float radarRange = 260f; // world units from center to edge
+        float radarRange = 260f;
         float cx = minimapRect.centerX();
         float cy = minimapRect.centerY();
         float scale = (mapSize / 2f) / radarRange;
 
-        // Faint radar crosshairs
         uiPaint.setColor(0x20ffffff);
         c.drawLine(cx, minimapRect.top, cx, minimapRect.bottom, uiPaint);
         c.drawLine(minimapRect.left, cy, minimapRect.right, cy, uiPaint);
@@ -730,12 +1112,36 @@ public class GameView extends View {
             for (int ty = startY; ty <= endY; ty++) {
                 int hash = cellHash(tx, ty);
                 if (!hasTreeAtCell(tx, ty, hash)) continue;
+                if (choppedTrees.containsKey(treeKey(tx, ty))) continue;
                 float treeX = tx * cell + 12 + (hash % 24);
                 float treeY = ty * cell + 12 + ((hash >> 5) % 24);
-                float mx = cx + (treeX - px) * scale;
-                float my = cy + (treeY - py) * scale;
-                c.drawCircle(mx, my, 1.9f * dp, uiPaint);
+                c.drawCircle(cx + (treeX - px) * scale, cy + (treeY - py) * scale, 1.8f * dp, uiPaint);
             }
+        }
+
+        // Water ponds on minimap (cyan-blue circles)
+        for (Pond p : ponds) {
+            float dx = p.x - px;
+            float dy = p.y - py;
+            if (Math.abs(dx) > radarRange || Math.abs(dy) > radarRange) continue;
+            uiPaint.setColor(p.sipsLeft > 0 ? 0xff38b6ff : 0xff6e624d);
+            c.drawCircle(cx + dx * scale, cy + dy * scale, 2.8f * dp, uiPaint);
+        }
+
+        // Berry bushes & food drops on minimap (orange dots)
+        uiPaint.setColor(0xffff9f43);
+        for (BerryBush b : berryBushes) {
+            if (!b.ripe) continue;
+            float dx = b.x - px;
+            float dy = b.y - py;
+            if (Math.abs(dx) > radarRange || Math.abs(dy) > radarRange) continue;
+            c.drawCircle(cx + dx * scale, cy + dy * scale, 2.1f * dp, uiPaint);
+        }
+        for (FoodDrop fd : foodDrops) {
+            float dx = fd.x - px;
+            float dy = fd.y - py;
+            if (Math.abs(dx) > radarRange || Math.abs(dy) > radarRange) continue;
+            c.drawCircle(cx + dx * scale, cy + dy * scale, 2.0f * dp, uiPaint);
         }
 
         // Wood & stone resources on minimap
@@ -744,8 +1150,8 @@ public class GameView extends View {
             float dy = r.y - py;
             if (Math.abs(dx) > radarRange || Math.abs(dy) > radarRange) continue;
             uiPaint.setColor(r.type == 0 ? 0xffd6a669 : 0xffb8c2cc);
-            c.drawRect(cx + dx * scale - 1.5f * dp, cy + dy * scale - 1.5f * dp,
-                    cx + dx * scale + 1.5f * dp, cy + dy * scale + 1.5f * dp, uiPaint);
+            c.drawRect(cx + dx * scale - 1.4f * dp, cy + dy * scale - 1.4f * dp,
+                    cx + dx * scale + 1.4f * dp, cy + dy * scale + 1.4f * dp, uiPaint);
         }
 
         // Zombies on minimap (bright red dots)
@@ -766,7 +1172,6 @@ public class GameView extends View {
 
         c.restore();
 
-        // Minimap border stroke + label
         uiPaint.setStyle(Paint.Style.STROKE);
         uiPaint.setStrokeWidth(1.5f * dp);
         uiPaint.setColor(0xff495366);
@@ -776,7 +1181,6 @@ public class GameView extends View {
         uiPaint.setTextSize(8.5f * dp);
         drawShadowText(c, "MAP", minimapRect.left + 4f * dp, minimapRect.top + 10f * dp, dp);
 
-        // Music toggle neatly below the minimap
         drawMuteButton(c, dp, mapL, minimapRect.bottom + 6f * dp, mapSize, 24f * dp);
     }
 
@@ -828,7 +1232,6 @@ public class GameView extends View {
         int idx = e.getActionIndex();
         int pid = e.getPointerId(idx);
 
-        // Music mute toggle works on both Start Screen and In-Game
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             float tx = e.getX(idx);
             float ty = e.getY(idx);
@@ -840,9 +1243,7 @@ public class GameView extends View {
 
         if (gameState == STATE_MENU) {
             if (action == MotionEvent.ACTION_DOWN) {
-                float tx = e.getX();
-                float ty = e.getY();
-                if (playBtnRect.contains(tx, ty)) {
+                if (playBtnRect.contains(e.getX(), e.getY())) {
                     resetWorld();
                     gameState = STATE_PLAYING;
                 }
@@ -852,7 +1253,9 @@ public class GameView extends View {
 
         if (health <= 0) {
             if (action == MotionEvent.ACTION_DOWN) {
-                resetWorld();
+                if (restartBtnRect.contains(e.getX(), e.getY())) {
+                    resetWorld();
+                }
             }
             return true;
         }
@@ -907,25 +1310,67 @@ public class GameView extends View {
     private void triggerAttack() {
         swingTimer = SWING_DURATION;
         swingBaseAngle = 0f;
+        sfxFlags |= 1;
 
-        Zombie closest = null;
-        float bestDist = 30f;
+        int hits = 0;
         for (Zombie z : zombies) {
             if (!z.alive) continue;
-            float d = (float) Math.hypot(z.x - px, z.y - py);
-            if (d < bestDist) {
-                bestDist = d;
-                closest = z;
+            float dx = z.x - px;
+            float dy = z.y - py;
+            float d = (float) Math.hypot(dx, dy);
+            if (d < 32f) {
+                hits++;
+                z.hp--;
+                z.hitFlash = 0.16f;
+                float nx = (d > 0.01f) ? (dx / d) : (facingRight ? 1f : -1f);
+                float ny = (d > 0.01f) ? (dy / d) : 0f;
+                z.vx = nx * 135f;
+                z.vy = ny * 135f;
+
+                if (z.hp <= 0) {
+                    z.alive = false;
+                    kills++;
+                    floatingTexts.add(new FloatingText(z.x, z.y - 14f, "KILL!", 0xffe8e878));
+                    if (random.nextFloat() < 0.40f) {
+                        foodDrops.add(new FoodDrop(z.x, z.y));
+                    }
+                } else {
+                    floatingTexts.add(new FloatingText(z.x, z.y - 14f, "HIT!", 0xffffffff));
+                }
+                if (hits >= 2) break;
             }
         }
-        if (closest != null) {
-            closest.alive = false;
-            kills++;
+
+        if (hits > 0) {
+            sfxFlags |= 2;
+            return;
+        }
+
+        // Chop nearby standing tree for Wood if no zombie was hit
+        int cell = 48;
+        int ptx = (int) Math.floor(px / cell);
+        int pty = (int) Math.floor(py / cell);
+        for (int tx = ptx - 1; tx <= ptx + 1; tx++) {
+            for (int ty = pty - 1; ty <= pty + 1; ty++) {
+                int hash = cellHash(tx, ty);
+                if (!hasTreeAtCell(tx, ty, hash)) continue;
+                long key = treeKey(tx, ty);
+                if (choppedTrees.containsKey(key)) continue;
+                float treeX = tx * cell + 12 + (hash % 24);
+                float treeY = ty * cell + 12 + ((hash >> 5) % 24);
+                if (Math.hypot(treeX - px, treeY - py) < 25f) {
+                    choppedTrees.put(key, 25f);
+                    wood++;
+                    sfxFlags |= 2;
+                    floatingTexts.add(new FloatingText(treeX, treeY - 12f, "+1 Wood", 0xffe6ba7a));
+                    return;
+                }
+            }
         }
     }
 
     // -------------------------------------------------------------------------
-    // Procedural Chiptune Survival Music Synthesizer (Zero external files)
+    // Procedural Chiptune Survival Music + SFX Synthesizer
     // -------------------------------------------------------------------------
 
     private void startAudioThread() {
@@ -957,7 +1402,7 @@ public class GameView extends View {
                 AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         final int bufBytes = Math.max(minBuf, 4096);
 
-        AudioTrack track = null;
+        AudioTrack track;
         try {
             track = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder()
@@ -977,17 +1422,13 @@ public class GameView extends View {
             return;
         }
 
-        // 4-bar D-minor survival theme (64 eighth-note steps)
-        // Bass MIDI notes per bar: Dm (D3), Bb (Bb2), Gm (G2), Am (A2)
         final int[] bassBars = {50, 46, 43, 45};
-        // Arpeggio notes per bar (3-note minor/major pattern)
         final int[][] arpBars = {
-                {62, 65, 69, 65}, // Dm: D4 F4 A4 F4
-                {58, 62, 65, 62}, // Bb: Bb3 D4 F4 D4
-                {55, 58, 62, 58}, // Gm: G3 Bb3 D4 Bb3
-                {57, 60, 64, 60}  // Am: A3 C4 E4 C4
+                {62, 65, 69, 65},
+                {58, 62, 65, 62},
+                {55, 58, 62, 58},
+                {57, 60, 64, 60}
         };
-        // Haunting 64-step melody (0 = rest)
         final int[] melody = {
                 74, 0, 0, 77, 76, 0, 74, 0, 72, 0, 74, 0, 69, 0, 0, 0,
                 70, 0, 0, 74, 72, 0, 70, 0, 69, 0, 65, 0, 69, 0, 0, 0,
@@ -995,19 +1436,43 @@ public class GameView extends View {
                 69, 0, 72, 0, 76, 0, 74, 0, 72, 0, 69, 0, 0, 0, 0, 0
         };
 
-        final int stepSamples = 3200; // ~103 BPM eighth-note pulse
+        final int stepSamples = 3200;
         final short[] buffer = new short[1024];
         long sampleIndex = 0;
         double phaseBass = 0, phaseArp = 0, phaseLead = 0;
         int noiseSeed = 1337;
 
+        int sfxRemaining = 0;
+        int sfxType = 0;
+        double sfxPhase = 0;
+
         while (audioRunning) {
             if (!musicEnabled || !viewVisible) {
+                sfxFlags = 0;
                 try {
                     Thread.sleep(60);
                 } catch (InterruptedException ignored) {
                 }
                 continue;
+            }
+
+            int triggered = sfxFlags;
+            if (triggered != 0) {
+                sfxFlags = 0;
+                if ((triggered & 4) != 0) {
+                    sfxType = 4; // hurt
+                    sfxRemaining = 2400;
+                } else if ((triggered & 2) != 0) {
+                    sfxType = 2; // hit
+                    sfxRemaining = 1700;
+                } else if ((triggered & 8) != 0) {
+                    sfxType = 8; // pickup
+                    sfxRemaining = 2100;
+                } else if ((triggered & 1) != 0) {
+                    sfxType = 1; // swing
+                    sfxRemaining = 1100;
+                }
+                sfxPhase = 0;
             }
 
             boolean menu = (gameState == STATE_MENU);
@@ -1022,27 +1487,22 @@ public class GameView extends View {
                 int bar = step / 16;
                 int stepInBar = step % 16;
 
-                // Smooth attack/decay envelope to avoid clicks
                 double env = Math.min(1.0, inStep / 90.0) * Math.exp(-tStep * 3.6);
 
-                // 1. Warm Bass (triangle + soft octave)
                 int bassMidi = bassBars[bar];
                 double fBass = 440.0 * Math.pow(2.0, (bassMidi - 69) / 12.0);
                 phaseBass += fBass / sampleRate;
                 if (phaseBass >= 1.0) phaseBass -= 1.0;
                 double triBass = 1.0 - 4.0 * Math.abs(phaseBass - 0.5);
                 double bassEnv = (stepInBar % 4 == 0 || stepInBar % 4 == 2) ? env : env * 0.45;
-                double bassSample = triBass * bassEnv * (menu ? 0.16 : 0.24);
+                double bassSample = triBass * bassEnv * (menu ? 0.15 : 0.22);
 
-                // 2. Gentle Arpeggio
                 int arpMidi = arpBars[bar][step % 4];
                 double fArp = 440.0 * Math.pow(2.0, (arpMidi - 69) / 12.0);
                 phaseArp += fArp / sampleRate;
                 if (phaseArp >= 1.0) phaseArp -= 1.0;
-                double arpWave = Math.sin(phaseArp * Math.PI * 2.0);
-                double arpSample = arpWave * env * (menu ? 0.13 : 0.10);
+                double arpSample = Math.sin(phaseArp * Math.PI * 2.0) * env * (menu ? 0.12 : 0.09);
 
-                // 3. Lead Melody (soft mellow pulse)
                 double leadSample = 0.0;
                 int melMidi = melody[step];
                 if (melMidi > 0 && alive) {
@@ -1052,19 +1512,41 @@ public class GameView extends View {
                     double pulse = (phaseLead < 0.28) ? 0.7 : -0.7;
                     double smoothLead = 0.5 * pulse + 0.5 * Math.sin(phaseLead * Math.PI * 2.0);
                     double melEnv = Math.min(1.0, inStep / 110.0) * Math.exp(-tStep * 2.4);
-                    leadSample = smoothLead * melEnv * (menu ? 0.12 : 0.14);
+                    leadSample = smoothLead * melEnv * (menu ? 0.11 : 0.13);
                 }
 
-                // 4. Subtle survival tick percussion (in-game only)
                 double percSample = 0.0;
                 if (!menu && alive && (step % 2 == 1) && inStep < 420) {
                     noiseSeed = noiseSeed * 1664525 + 1013904223;
                     double n = ((noiseSeed >> 16) & 0xff) / 128.0 - 1.0;
                     double pEnv = 1.0 - (inStep / 420.0);
-                    percSample = n * pEnv * 0.045;
+                    percSample = n * pEnv * 0.04;
                 }
 
-                double mix = (bassSample + arpSample + leadSample + percSample);
+                double sfxSample = 0.0;
+                if (sfxRemaining > 0) {
+                    sfxRemaining--;
+                    double freq = 220.0;
+                    double amp = 0.20;
+                    if (sfxType == 1) { // whoosh/swing
+                        freq = 320.0 - (1100 - sfxRemaining) * 0.15;
+                        amp = 0.10 * (sfxRemaining / 1100.0);
+                    } else if (sfxType == 2) { // thwack hit
+                        freq = 160.0 + (sfxRemaining / 1700.0) * 140.0;
+                        amp = 0.24 * (sfxRemaining / 1700.0);
+                    } else if (sfxType == 4) { // hurt
+                        freq = 130.0;
+                        amp = 0.26 * (sfxRemaining / 2400.0);
+                    } else if (sfxType == 8) { // chime pickup
+                        freq = (sfxRemaining > 1050) ? 587.0 : 880.0;
+                        amp = 0.16 * (sfxRemaining / 2100.0);
+                    }
+                    sfxPhase += freq / sampleRate;
+                    if (sfxPhase >= 1.0) sfxPhase -= 1.0;
+                    sfxSample = Math.sin(sfxPhase * Math.PI * 2.0) * amp;
+                }
+
+                double mix = bassSample + arpSample + leadSample + percSample + sfxSample;
                 int pcm = (int) (Math.max(-0.95, Math.min(0.95, mix)) * 32767.0);
                 buffer[i] = (short) pcm;
             }
@@ -1160,6 +1642,149 @@ public class GameView extends View {
                 0xff427b38,
                 0xff593922,
                 0xff7a4f2f
+        });
+
+        // Tree stump (14x12)
+        stumpBmp = makeSprite(new String[]{
+                "....kkkkkk....",
+                "...kCCCCCCk...",
+                "..kCCcCCCcCk..",
+                "..kCCCCCCCCk..",
+                "...kBBbbBBk...",
+                "...kBbbbbBk...",
+                "...kBbbbbBk...",
+                "..kBBbbbbBBk..",
+                ".kBBbbbbbbBBk.",
+                ".kkkkkkkkkkkk.",
+                "..............",
+                ".............."
+        }, "kbBCc", new int[]{
+                0xff26170d,
+                0xff5e3820,
+                0xff875532,
+                0xffd6a669,
+                0xffb3834d
+        });
+
+        // Water pond full (24x18)
+        pondFullBmp = makeSprite(new String[]{
+                "......kkkkkkkkkkkk......",
+                "....kkBBBBBBBBBBBBkk....",
+                "..kkBBWWWWWWWWWWWWBBkk..",
+                ".kBWWWWWWWWWWWWWWWWWWBk.",
+                ".kBWWLLLLWWWWWWWWWWWWBk.",
+                "kBWWLLWWWWWWWWLLWWWWWWBk",
+                "kBWWWWWWWWWWWLLLLWWWWWBk",
+                "kBWWWWWWDDDDWWWWWWWWWWBk",
+                "kBWWWWDDDDDDDDWWWWWWWWBk",
+                "kBWWWWWDDDDDDWWWWLLWWWBk",
+                ".kBWWWWWWWWWWWWWWLLWWBk.",
+                ".kBWWWWWWLLWWWWWWWWWWBk.",
+                "..kkBWWWWWWWWWWWWWWBkk..",
+                "....kkBBBBBBBBBBBBkk....",
+                "......kkkkkkkkkkkk......",
+                "........................",
+                "........................",
+                "........................"
+        }, "kBWDL", new int[]{
+                0xff2a3b1f, // bank outline
+                0xff8c7d52, // sandy/earth rim
+                0xff2c7ec9, // water mid
+                0xff205ea3, // deep water
+                0xff7fd0ff  // water shimmer
+        });
+
+        // Water pond dried while refilling (24x18)
+        pondDryBmp = makeSprite(new String[]{
+                "......kkkkkkkkkkkk......",
+                "....kkBBBBBBBBBBBBkk....",
+                "..kkBBMMMMMMMMMMMMBBkk..",
+                ".kBMMMMMMMMMMMMMMMMMMBk.",
+                ".kBMMMMDDDDDDDDMMMMMMBk.",
+                "kBMMMDDDDDDDDDDDDMMMMMBk",
+                "kBMMMDDDDWWDDDDDDMMMMMBk",
+                "kBMMMDDDWWWWDDDDDMMMMMBk",
+                "kBMMMMDDDDDDDDDDDMMMMMBk",
+                "kBMMMMMDDDDDDDDDMMMMMMBk",
+                ".kBMMMMMMMMMMMMMMMMMMBk.",
+                ".kBMMMMMMMMMMMMMMMMMMBk.",
+                "..kkBMMMMMMMMMMMMMMBkk..",
+                "....kkBBBBBBBBBBBBkk....",
+                "......kkkkkkkkkkkk......",
+                "........................",
+                "........................",
+                "........................"
+        }, "kBMDW", new int[]{
+                0xff2a3b1f,
+                0xff8c7d52,
+                0xff6e603d,
+                0xff54492e,
+                0xff3f6c8a
+        });
+
+        // Ripe berry bush (14x13)
+        berryBushRipeBmp = makeSprite(new String[]{
+                "....kkkkkk....",
+                "..kkGGLLGGkk..",
+                ".kGGRRGGLLGGk.",
+                "kGLLRRGGGGLLGk",
+                "kGGGGGGRRGGGGk",
+                "kDDRRGRRRGGDDk",
+                "kDDDDGGGGDDDDk",
+                "kDGRRGDDDRRGDk",
+                ".kDDGGGGDDDDk.",
+                "..kkDDDDDDkk..",
+                "....kkkkkk....",
+                "..............",
+                ".............."
+        }, "kDLGR", new int[]{
+                0xff1a2b17,
+                0xff254d24,
+                0xff589444,
+                0xff396e35,
+                0xffe0343e
+        });
+
+        // Bare berry bush while regrowing (14x13)
+        berryBushBareBmp = makeSprite(new String[]{
+                "....kkkkkk....",
+                "..kkGGLLGGkk..",
+                ".kGGGGGGLLGGk.",
+                "kGLLGGGGGGLLGk",
+                "kGGGGGGGGGGGGk",
+                "kDDGGGGGGGGDDk",
+                "kDDDDGGGGDDDDk",
+                "kDGGGGDDDDGGDk",
+                ".kDDGGGGDDDDk.",
+                "..kkDDDDDDkk..",
+                "....kkkkkk....",
+                "..............",
+                ".............."
+        }, "kDLG", new int[]{
+                0xff1a2b17,
+                0xff254d24,
+                0xff589444,
+                0xff396e35
+        });
+
+        // Food drop apple (10x10)
+        foodDropBmp = makeSprite(new String[]{
+                "....kGk...",
+                "...kGGk...",
+                "..kkkkkk..",
+                ".kRRRRRRk.",
+                "kRRHRRRRRk",
+                "kRRRRRRRRk",
+                "kRRRRddRRk",
+                ".kRRddddk.",
+                "..kkkkkk..",
+                ".........."
+        }, "kGRHd", new int[]{
+                0xff241111,
+                0xff549c3d,
+                0xffd93232,
+                0xffff8c8c,
+                0xff9c1e1e
         });
 
         logBmp = makeSprite(new String[]{
