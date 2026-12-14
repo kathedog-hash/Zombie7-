@@ -2472,8 +2472,7 @@ public class GameView extends View {
 
     }
 
-    Iterator<Map.Entry<Long, Float>> it = choppedTrees.entrySet().iterator();
-    while (it.hasNext()) { Map.Entry<Long, Float> e = it.next(); float l = e.getValue() - dt; if (l <= 0f) it.remove(); else e.setValue(l); }
+    
     for (int i = resources.size() - 1; i >= 0; i--) {
 
       Resource r = resources.get(i); float d = (float) Math.hypot(r.x - px, r.y - py);
