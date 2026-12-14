@@ -154,8 +154,15 @@ public class GameView extends View {
     return Math.max(62f * dp, insetR + 12f * dp);
   }
 
+  private boolean overlapsBuilding(float x, float y, float pad) {
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) return true;
+    }
+    return false;
+  }
+
   private void resetWorld() {
-    px = 0f; py = 0f; // Safe open forest center spawn!
+    px = 0f; py = 0f;
     health = 100; hunger = 100; thirst = 100;
     wood = 0; stone = 0; kills = 0; newBestThisRun = false;
     batDamage = 1; batLevel = 1; reachLevel = 1;
@@ -171,16 +178,31 @@ public class GameView extends View {
     foodDrops.clear(); bolts.clear(); floatingTexts.clear(); choppedTrees.clear(); structures.clear();
     buildingManager.buildings.clear();
 
-    // Place custom buildings safely away from spawn in open clearings
-    buildingManager.buildings.add(new GameBuildings.Building(-120f, -140f, 44f, 36f, GameBuildings.TYPE_FAMILY_HOUSE, "Family House"));
-    buildingManager.buildings.add(new GameBuildings.Building(120f, -140f, 45f, 38f, GameBuildings.TYPE_PHARMACY, "City Pharmacy"));
-    buildingManager.buildings.add(new GameBuildings.Building(-120f, 100f, 46f, 38f, GameBuildings.TYPE_HARDWARE, "Hardware Store"));
-    buildingManager.buildings.add(new GameBuildings.Building(120f, 100f, 48f, 42f, GameBuildings.TYPE_DINER, "City Diner"));
+    // BIG, WALKABLE HOMES (96 x 74) SPREAD ACROSS ALL BIOMES
+    float bw = 96f, bh = 74f;
+
+    // 1. Forest / Starting Grassland Area
+    buildingManager.buildings.add(new GameBuildings.Building(-140f, -160f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Forest Cottage"));
+    buildingManager.buildings.add(new GameBuildings.Building(110f,  -160f, bw, bh, GameBuildings.TYPE_PHARMACY,     GameBuildings.BIOME_GRASS, "Village Market"));
+    buildingManager.buildings.add(new GameBuildings.Building(-140f, 110f,  bw, bh, GameBuildings.TYPE_HARDWARE,     GameBuildings.BIOME_GRASS, "Craft Shop"));
+    buildingManager.buildings.add(new GameBuildings.Building(110f,  110f,  bw, bh, GameBuildings.TYPE_DINER,        GameBuildings.BIOME_GRASS, "Village Diner"));
+
+    // 2. North Snow Biome (wy < -320f)
+    buildingManager.buildings.add(new GameBuildings.Building(-130f, -440f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_SNOW, "Snow Lodge"));
+    buildingManager.buildings.add(new GameBuildings.Building(110f,  -460f, bw, bh, GameBuildings.TYPE_GARAGE,       GameBuildings.BIOME_SNOW, "Ice Cabin"));
+
+    // 3. South Desert Biome (wy > 360f)
+    buildingManager.buildings.add(new GameBuildings.Building(-130f, 460f,  bw, bh, GameBuildings.TYPE_CLINIC,       GameBuildings.BIOME_DESERT, "Desert Outpost"));
+    buildingManager.buildings.add(new GameBuildings.Building(110f,  480f,  bw, bh, GameBuildings.TYPE_HARDWARE,     GameBuildings.BIOME_DESERT, "Sand Dwelling"));
+
+    // 4. East & West City Zones (|wx| > 380f)
+    buildingManager.buildings.add(new GameBuildings.Building(-480f, -40f,  bw, bh, GameBuildings.TYPE_POLICE,       GameBuildings.BIOME_CITY, "West Precinct"));
+    buildingManager.buildings.add(new GameBuildings.Building(480f,  -40f,  bw, bh, GameBuildings.TYPE_APARTMENT,    GameBuildings.BIOME_CITY, "East Townhouse"));
 
     for (int i = 0; i < 24; i++) {
       float rx = random.nextInt(440) - 220, ry = random.nextInt(280) - 140;
       if (Math.hypot(rx, ry) < 28) rx += 40;
-      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)))
+      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f))
         resources.add(new Resource(rx, ry, i % 2));
     }
     spawnPondAtAngle(85f, 115f);
@@ -192,18 +214,18 @@ public class GameView extends View {
   }
 
   private void spawnPondAtAngle(float minD, float maxD) {
-    for (int t = 0; t < 8; t++) {
+    for (int t = 0; t < 12; t++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
-      if (getBiome(x, y) != BIOME_CITY) { ponds.add(new Pond(x, y)); return; }
+      if (getBiome(x, y) != BIOME_CITY && !overlapsBuilding(x, y, 26f)) { ponds.add(new Pond(x, y)); return; }
     }
   }
 
   private void spawnBushAtAngle(float minD, float maxD) {
-    for (int t = 0; t < 8; t++) {
+    for (int t = 0; t < 12; t++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
-      if (!isSolidImpassable((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE))) { berryBushes.add(new BerryBush(x, y)); return; }
+      if (!isSolidImpassable((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE)) && !overlapsBuilding(x, y, 16f)) { berryBushes.add(new BerryBush(x, y)); return; }
     }
   }
 
@@ -212,7 +234,7 @@ public class GameView extends View {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float zx = px + (float) Math.cos(a) * d, zy = py + (float) Math.sin(a) * d;
       int gx = (int) Math.floor(zx / GRID_SIZE), gy = (int) Math.floor(zy / GRID_SIZE);
-      if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy))) continue;
+      if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy)) || overlapsBuilding(zx, zy, 8f)) continue;
       float roll = random.nextFloat();
       int v = (kills >= 5 && roll < 0.22f) ? 1 : (kills >= 10 && roll > 0.84f ? 2 : 0);
       zombies.add(new Zombie(zx, zy, v, random.nextFloat() * 10f));
@@ -223,7 +245,7 @@ public class GameView extends View {
   private static final int BIOME_FOREST = 0, BIOME_SNOW = 1, BIOME_DESERT = 2, BIOME_CITY = 3;
   private static int getBiome(float wx, float wy) {
     double distFromCenter = Math.hypot(wx, wy);
-    if (distFromCenter < 350f) return BIOME_FOREST; // Open safe forest around spawn!
+    if (distFromCenter < 350f) return BIOME_FOREST;
     if (wy < -320f) return BIOME_SNOW;
     if (wy > 360f) return BIOME_DESERT;
     if (Math.abs(wx) > 380f) return BIOME_CITY;
@@ -244,12 +266,12 @@ public class GameView extends View {
   }
   private static boolean isCityRoad(int lx, int ly) { return lx == 6 || lx == 7 || ly == 7 || ly == 8; }
   private static boolean isCitySidewalk(int lx, int ly) { return !isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9); }
+
+  // METAL GRIDS REMOVED: returns false so no dark grid ruins spawn
   private static boolean isCityBuildingTile(int gx, int gy) {
-    if (!isCityTile(gx, gy)) return false;
-    int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
-    return (lx >= 1 && lx <= 3 && ly >= 2 && ly <= 4) || (lx >= 10 && lx <= 13 && ly >= 2 && ly <= 4)
-        || (lx >= 1 && lx <= 3 && ly >= 11 && ly <= 13) || (lx >= 10 && lx <= 13 && ly >= 11 && ly <= 13);
+    return false;
   }
+
   private static boolean isWreckedCarTile(int gx, int gy) {
     if (!isCityTile(gx, gy)) return false;
     int sx = (gx + 8) >> 4, sy = (gy + 8) >> 4, lx = (gx + 8) & 15, ly = (gy + 8) & 15, h = cellHash(sx, sy);
@@ -266,6 +288,7 @@ public class GameView extends View {
     if (isCityBuildingTile(gx, gy) || isWreckedCarTile(gx, gy) || isStreetlampTile(gx, gy) || isCityRoad(lx, ly)) return false;
     return (cellHash(gx, gy) % 13) == 0;
   }
+
   private boolean isSolidImpassable(int gx, int gy) {
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
     int biome = getBiome(wx, wy);
@@ -274,12 +297,16 @@ public class GameView extends View {
     }
     for (GameBuildings.Building b : buildingManager.buildings) {
       if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
-        boolean doorGap = (wx >= b.x + b.w * 0.35f && wx <= b.x + b.w * 0.65f && wy >= b.y + b.h - 6f);
+        float doorW = 32f;
+        float doorL = b.x + (b.w - doorW) / 2f;
+        float doorR = doorL + doorW;
+        boolean doorGap = (wx >= doorL && wx <= doorR && wy >= b.y + b.h - 10f);
         if (!doorGap) return true;
       }
     }
     return false;
   }
+
   private static boolean isSolidToZombies(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_GATE || t == ST_TOWER; }
   private static boolean isSolidToPlayer(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_TOWER; }
   private static boolean hasTreeAtCell(int tx, int ty, int hash) {
@@ -628,6 +655,17 @@ public class GameView extends View {
     }
     uiPaint.setColor(0x20ffffff); c.drawLine(cx, minimapRect.top, cx, minimapRect.bottom, uiPaint); c.drawLine(minimapRect.left, cy, minimapRect.right, cy, uiPaint);
 
+    // Draw houses on the minimap as neat colored icons
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      float dx = (b.x + b.w / 2f) - px, dy = (b.y + b.h / 2f) - py;
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
+        uiPaint.setColor(b.biome == BIOME_DESERT ? 0xffc86a3d : (b.biome == BIOME_SNOW ? 0xff4d6d8f : 0xffa83232));
+        float bwSc = Math.max(2.5f * dp, (b.w / 2f) * sc);
+        float bhSc = Math.max(2f * dp, (b.h / 2f) * sc);
+        c.drawRect(cx + dx * sc - bwSc, cy + dy * sc - bhSc, cx + dx * sc + bwSc, cy + dy * sc + bhSc, uiPaint);
+      }
+    }
+
     int cell = 48, sX = (int) Math.floor((px - rng) / cell), eX = (int) Math.floor((px + rng) / cell);
     int sY = (int) Math.floor((py - rng) / cell), eY = (int) Math.floor((py + rng) / cell);
     uiPaint.setColor(0xff4a8f43);
@@ -946,7 +984,8 @@ public class GameView extends View {
     if (resources.size() < 26 && (resourceRespawnTimer += dt) >= 3f) {
       resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
-      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))) resources.add(new Resource(rx, ry, random.nextInt(2)));
+      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f))
+        resources.add(new Resource(rx, ry, random.nextInt(2)));
     }
 
     for (Pond p : ponds) {
@@ -955,7 +994,7 @@ public class GameView extends View {
       if (d > 380f) {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 170f + random.nextFloat() * 110f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
-        if (getBiome(nx, ny) != BIOME_CITY) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
+        if (getBiome(nx, ny) != BIOME_CITY && !overlapsBuilding(nx, ny, 26f)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
       } else if (d < 15f && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0f) {
         thirst = Math.min(100, thirst + 25); p.sipsLeft--; if (p.sipsLeft == 0) p.refillTimer = 22f;
         drinkCooldown = 0.85f; sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 14f, "+25 Thirst", 0xff5ec2ff));
@@ -968,7 +1007,7 @@ public class GameView extends View {
       if (d > 370f) {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 165f + random.nextFloat() * 115f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
-        if (!isSolidImpassable((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE))) { b.x = nx; b.y = ny; b.ripe = true; }
+        if (!isSolidImpassable((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE)) && !overlapsBuilding(nx, ny, 16f)) { b.x = nx; b.y = ny; b.ripe = true; }
       } else if (d < 13f && b.ripe && hunger < 98) {
         hunger = Math.min(100, hunger + 25); b.ripe = false; b.regrowTimer = 22f; sfxFlags |= 8;
         floatingTexts.add(new FloatingText(px, py - 14f, "+25 Hunger", 0xffffbe55));
