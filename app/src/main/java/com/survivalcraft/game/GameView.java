@@ -1054,7 +1054,7 @@ public class GameView extends View {
       if (d > 370f) {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 165f + random.nextFloat() * 115f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
-        if (!isSolidImpassable((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(nx, ny, 16f)) { b.x = nx; b.y = ny; b.ripe = true; }
+if (!isSolidImpassable((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE)) && !overlapsBuilding(nx, ny, 16f))
       } else if (d < 13f && b.ripe && hunger < 98) {
         hunger = Math.min(100, hunger + 25); b.ripe = false; b.regrowTimer = 22f; sfxFlags |= 8;
         floatingTexts.add(new FloatingText(px, py - 14f, "+25 Hunger", 0xffffbe55));
