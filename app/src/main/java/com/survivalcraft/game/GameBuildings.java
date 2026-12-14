@@ -24,9 +24,9 @@ public class GameBuildings {
   private final RectF dst = new RectF();
 
   public GameBuildings() {
-    roofPaint.setColor(0xff9e4a38); // Terracotta tiled roof
+    roofPaint.setColor(0xff9e4a38); // Terracotta roof
     floorPaint.setColor(0xffb89c76); // Wooden interior floor
-    wallPaint.setColor(0xff4a3b32);  // Dark solid exterior walls
+    wallPaint.setColor(0xff4a3b32);  // Solid exterior walls
   }
 
   public void generateCluster(float cx, float cy, String theme) {
@@ -48,19 +48,23 @@ public class GameBuildings {
       float l = b.x - cameraX, t = b.y - cameraY;
       float r = l + b.w, btm = t + b.h;
 
+      // Draw interior floor
       dst.set(l + 3f, t + 3f, r - 3f, btm - 3f);
       c.drawRect(dst, floorPaint);
 
+      // Interior desk/counter detail
       floorPaint.setColor(0xff8c6747);
       c.drawRect(l + 6f, t + 6f, l + 18f, t + 12f, floorPaint);
       floorPaint.setColor(0xffb89c76);
 
+      // Outer walls with a door opening at the bottom center
       c.drawRect(l, t, r, t + 4f, wallPaint);
       c.drawRect(l, t, l + 4f, btm, wallPaint);
       c.drawRect(r - 4f, t, r, btm, wallPaint);
       c.drawRect(l, btm - 4f, l + b.w * 0.35f, btm, wallPaint);
       c.drawRect(l + b.w * 0.65f, btm - 4f, r, btm, wallPaint);
 
+      // If player walks inside, lift/hide the roof so you can see inside!
       if (!b.contains(playerX, playerY)) {
         roofPaint.setAlpha(245);
         dst.set(l, t, r, btm);
@@ -76,7 +80,7 @@ public class GameBuildings {
     for (Building b : buildings) {
       if (zx >= b.x && zx <= b.x + b.w && zy >= b.y && zy <= b.y + b.h) {
         boolean doorGap = (zx >= b.x + b.w * 0.35f && zx <= b.x + b.w * 0.65f && zy >= b.y + b.h - 6f);
-        if (!doorGap) return true;
+        if (!doorGap) return true; // Blocks zombies from entering or walking through walls!
       }
     }
     return false;
