@@ -1,3 +1,364 @@
+package com.survivalcraft.game;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
+import android.os.Build;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+
+public class GameView extends View {
+
+  private static final float VIRTUAL_HEIGHT = 270f, SWING_DURATION = 0.22f, GRID_SIZE = 16f;
+  private static final int STATE_MENU = 0, STATE_PLAYING = 1;
+  private static final int ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4, ST_TOWER = 5;
+  private static final int[] COST_W = {2, 0, 3, 4, 2, 8}, COST_S = {0, 2, 1, 2, 1, 6};
+  private static final String[] ST_NAMES = {"Wood Wall", "Stone Wall", "Player Gate", "Campfire", "Spike Trap", "Watchtower"};
+  private static final String[] TRACK_NAMES = {"1. Ruined Dusk", "2. Soft Rain", "3. Hollow Pines", "4. Warm Ember"};
+
+  private final SharedPreferences prefs;
+  private final Paint spritePaint = new Paint(), flashPaint = new Paint(), hurtPaint = new Paint();
+  private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG), shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Random random = new Random(7);
+
+  private final Bitmap[] grassTiles = new Bitmap[6], roadTiles = new Bitmap[2], campfireBmps = new Bitmap[2];
+  private final Bitmap[] playerRight = new Bitmap[2], playerLeft = new Bitmap[2];
+  private final Bitmap[][] zombieRight = new Bitmap[3][2], zombieLeft = new Bitmap[3][2];
+  private Bitmap sidewalkBmp, ruinWallBmp, rubbleBmp, wreckedCarBmp, streetlampBmp;
+  private Bitmap pineTreeBmp, oakTreeBmp, stumpBmp, logBmp, rockBmp;
+  private Bitmap pondFullBmp, pondDryBmp, berryBushRipeBmp, berryBushBareBmp, foodDropBmp;
+  private Bitmap woodWallBmp, stoneWallBmp, gateClosedBmp, gateOpenBmp, spikeTrapBmp, towerBmp;
+  private Bitmap iconHeart, iconHunger, iconThirst, iconGear;
+
+  private volatile int gameState = STATE_MENU;
+  private float menuPanTime = 0f, px = 0f, py = 0f, cameraX = 0f, cameraY = 0f;
+  private boolean facingRight = true;
+  private float aimX = 1f, aimY = 0f, walkCycle = 0f, swingTimer = 0f;
+  private float playerHurtFlash = 0f, drinkCooldown = 0f, campfireHealTimer = 0f, shakeTimer = 0f, shakeIntensity = 0f, dayTime = 0.15f;
+  private boolean hasMoved = false, hasAttacked = false, hintDismissed = false;
+  private float hintFadeTimer = 1.0f;
+  private boolean settingsOpen = false, craftOpen = false, buildMode = false;
+  private int selectedStructure = ST_WOOD, draggingSlider = 0;
+
+  private final RectF playBtnRect = new RectF(), restartBtnRect = new RectF(), settingsBtnRect = new RectF();
+  private final RectF buildBtnRect = new RectF(), craftBtnRect = new RectF(), minimapRect = new RectF(), hintRect = new RectF();
+  private final Path minimapClip = new Path();
+  private final RectF[] buildSlotRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF modalRect = new RectF(), modalCloseRect = new RectF();
+  private final RectF musicSliderRect = new RectF(), sfxSliderRect = new RectF(), muteToggleRect = new RectF();
+  private final RectF trackPrevRect = new RectF(), trackNextRect = new RectF(), autoCycleRect = new RectF();
+  private final RectF[] craftItemRects = {new RectF(), new RectF(), new RectF(), new RectF()};
+
+  private int movePointerId = -1;
+  private float joyX = 0f, joyY = 0f;
+  private boolean moving = false;
+
+  private volatile int health = 100;
+  private int hunger = 100, thirst = 100, wood = 0, stone = 0, kills = 0, bestKills = 0;
+  private boolean newBestThisRun = false;
+  private int batDamage = 1, batLevel = 1, reachLevel = 1;
+  private float hungerDrainTimer = 0f, thirstDrainTimer = 0f, starveDrainTimer = 0f;
+  private float survivalSeconds = 0f, spawnTimer = 0f, resourceRespawnTimer = 0f;
+  private long lastFrameNs = 0L;
+
+  private volatile boolean musicMuted = false, autoCycle = true, viewVisible = true, audioRunning = false;
+  private volatile float musicVolume = 0.70f, sfxVolume = 0.80f;
+  private volatile int currentTrack = 0, sfxFlags = 0;
+  private Thread audioThread;
+
+  private final ArrayList<Zombie> zombies = new ArrayList<>();
+  private final ArrayList<Resource> resources = new ArrayList<>();
+  private final ArrayList<Pond> ponds = new ArrayList<>();
+  private final ArrayList<BerryBush> berryBushes = new ArrayList<>();
+  private final ArrayList<FoodDrop> foodDrops = new ArrayList<>();
+  private final ArrayList<TowerBolt> bolts = new ArrayList<>();
+  private final ArrayList<FloatingText> floatingTexts = new ArrayList<>();
+  private final HashMap<Long, Float> choppedTrees = new HashMap<>();
+  private final HashMap<Long, Structure> structures = new HashMap<>();
+  private final ArrayList<DrawItem> drawList = new ArrayList<>();
+  private final Rect srcRect = new Rect();
+  private final RectF dstRect = new RectF();
+
+  private static class Zombie {
+    float x, y, vx, vy, speed, attackCooldown, spikeCooldown, hitFlash, animOffset;
+    int variant, hp, damage;
+    boolean alive = true, facingRight = true;
+    Zombie(float x, float y, int v, float anim) {
+      this.x = x; this.y = y; this.variant = v; this.animOffset = anim;
+      if (v == 1) { hp = 1; speed = 41f; damage = 6; }
+      else if (v == 2) { hp = 4; speed = 19f; damage = 13; }
+      else { hp = 2; speed = 27f; damage = 8; }
+    }
+  }
+  private static class Resource { float x, y; int type; Resource(float x, float y, int t) { this.x = x; this.y = y; this.type = t; } }
+  private static class Pond { float x, y, refillTimer; int sipsLeft = 3; Pond(float x, float y) { this.x = x; this.y = y; } }
+  private static class BerryBush { float x, y, regrowTimer; boolean ripe = true; BerryBush(float x, float y) { this.x = x; this.y = y; } }
+  private static class FoodDrop { float x, y, life = 45f; FoodDrop(float x, float y) { this.x = x; this.y = y; } }
+  private static class TowerBolt { float x, y, vx, vy, life = 0.8f; TowerBolt(float x, float y, float vx, float vy) { this.x = x; this.y = y; this.vx = vx; this.vy = vy; } }
+  private static class Structure { int gx, gy, type; float fireTimer = 0.5f; Structure(int gx, int gy, int t) { this.gx = gx; this.gy = gy; this.type = t; } }
+  private static class FloatingText { float x, y, timer = 0.95f; String text; int color; FloatingText(float x, float y, String t, int c) { this.x = x; this.y = y; this.text = t; this.color = c; } }
+  private static class DrawItem {
+    float sortY, drawX, drawY, drawW, drawH, shadowX, shadowY, shadowRx, shadowRy;
+    boolean drawShadow = true, isPlayer, flashWhite, flashRed;
+    Bitmap bmp;
+  }
+
+  private final Comparator<DrawItem> ySorter = new Comparator<DrawItem>() {
+    @Override public int compare(DrawItem a, DrawItem b) { return Float.compare(a.sortY, b.sortY); }
+  };
+
+  public GameView(Context c) {
+    super(c);
+    setFocusable(true);
+    prefs = c.getSharedPreferences("survivalcraft_prefs", Context.MODE_PRIVATE);
+    bestKills = prefs.getInt("best_kills", 0);
+    spritePaint.setFilterBitmap(false); spritePaint.setDither(false); spritePaint.setAntiAlias(false);
+    flashPaint.setFilterBitmap(false); flashPaint.setColorFilter(new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.SRC_ATOP));
+    hurtPaint.setFilterBitmap(false); hurtPaint.setColorFilter(new PorterDuffColorFilter(0xffff3b3b, PorterDuff.Mode.SRC_ATOP));
+    shadowPaint.setColor(0x45000000);
+    uiPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+    buildTiles();
+    buildSprites();
+    resetWorld();
+  }
+
+  private float getRightSafeMargin(float dp) {
+    float insetR = 0f;
+    if (Build.VERSION.SDK_INT >= 23) {
+      WindowInsets wi = getRootWindowInsets();
+      if (wi != null) insetR = wi.getSystemWindowInsetRight();
+    }
+    return Math.max(62f * dp, insetR + 12f * dp);
+  }
+
+  private void resetWorld() {
+    px = 0f; py = 0f; health = 100; hunger = 100; thirst = 100;
+    wood = 0; stone = 0; kills = 0; newBestThisRun = false;
+    batDamage = 1; batLevel = 1; reachLevel = 1;
+    facingRight = true; aimX = 1f; aimY = 0f;
+    moving = false; movePointerId = -1; joyX = joyY = 0f;
+    swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
+    shakeTimer = 0f; dayTime = 0.15f;
+    hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
+    survivalSeconds = 0f; spawnTimer = 0f; resourceRespawnTimer = 0f;
+    buildMode = false; settingsOpen = false; craftOpen = false;
+    hasMoved = false; hasAttacked = false; hintFadeTimer = 1.0f; hintDismissed = false;
+    zombies.clear(); resources.clear(); ponds.clear(); berryBushes.clear();
+    foodDrops.clear(); bolts.clear(); floatingTexts.clear(); choppedTrees.clear(); structures.clear();
+
+    for (int i = 0; i < 24; i++) {
+      float rx = random.nextInt(440) - 220, ry = random.nextInt(280) - 140;
+      if (Math.hypot(rx, ry) < 28) rx += 40;
+      if (!isSolidCityTile((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)))
+        resources.add(new Resource(rx, ry, i % 2));
+    }
+    spawnPondAtAngle(85f, 115f);
+    for (int i = 0; i < 5; i++) spawnPondAtAngle(135f, 290f);
+    spawnBushAtAngle(65f, 115f);
+    spawnBushAtAngle(90f, 145f);
+    for (int i = 0; i < 6; i++) spawnBushAtAngle(140f, 290f);
+    for (int i = 0; i < 6; i++) spawnZombieNearPlayer(78f, 175f);
+  }
+
+  private void spawnPondAtAngle(float minD, float maxD) {
+    for (int t = 0; t < 8; t++) {
+      double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
+      float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
+      if (!isCityTile((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE))) { ponds.add(new Pond(x, y)); return; }
+    }
+  }
+
+  private void spawnBushAtAngle(float minD, float maxD) {
+    for (int t = 0; t < 8; t++) {
+      double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
+      float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
+      if (!isSolidCityTile((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE))) { berryBushes.add(new BerryBush(x, y)); return; }
+    }
+  }
+
+  private void spawnZombieNearPlayer(float minD, float maxD) {
+    for (int attempt = 0; attempt < 14; attempt++) {
+      double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
+      float zx = px + (float) Math.cos(a) * d, zy = py + (float) Math.sin(a) * d;
+      int gx = (int) Math.floor(zx / GRID_SIZE), gy = (int) Math.floor(zy / GRID_SIZE);
+      if (isSolidCityTile(gx, gy) || structures.containsKey(gridKey(gx, gy))) continue;
+      float roll = random.nextFloat();
+      int v = (kills >= 5 && roll < 0.22f) ? 1 : (kills >= 10 && roll > 0.84f ? 2 : 0);
+      zombies.add(new Zombie(zx, zy, v, random.nextFloat() * 10f));
+      return;
+    }
+  }
+
+  private static long gridKey(int gx, int gy) { return (((long) gx) << 32) | (gy & 0xffffffffL); }
+  private static int cellHash(int tx, int ty) { return Math.abs((tx * 73856093) ^ (ty * 19349663) ^ 0x5bd1e995); }
+  private static boolean isCitySector(int sx, int sy) {
+    if (sx == 0 && sy == 0) return false;
+    return (sx == 1 && sy == 0) || (sx == -1 && sy == 0) || (sx == 0 && sy == -1) || (cellHash(sx, sy) % 3 == 0);
+  }
+  private static boolean isCityTile(int gx, int gy) { return isCitySector((gx + 8) >> 4, (gy + 8) >> 4); }
+  private static boolean isCityRoad(int lx, int ly) { return lx == 6 || lx == 7 || ly == 7 || ly == 8; }
+  private static boolean isCitySidewalk(int lx, int ly) { return !isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9); }
+  private static boolean isCityBuildingTile(int gx, int gy) {
+    if (!isCityTile(gx, gy)) return false;
+    int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+    return (lx >= 1 && lx <= 3 && ly >= 2 && ly <= 4) || (lx >= 10 && lx <= 13 && ly >= 2 && ly <= 4)
+        || (lx >= 1 && lx <= 3 && ly >= 11 && ly <= 13) || (lx >= 10 && lx <= 13 && ly >= 11 && ly <= 13);
+  }
+  private static boolean isWreckedCarTile(int gx, int gy) {
+    if (!isCityTile(gx, gy)) return false;
+    int sx = (gx + 8) >> 4, sy = (gy + 8) >> 4, lx = (gx + 8) & 15, ly = (gy + 8) & 15, h = cellHash(sx, sy);
+    return (lx == 6 && ly == (2 + (h % 3))) || (ly == 7 && lx == (11 + ((h >> 3) % 3)));
+  }
+  private static boolean isStreetlampTile(int gx, int gy) {
+    if (!isCityTile(gx, gy)) return false;
+    int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+    return (lx == 5 && ly == 6) || (lx == 8 && ly == 9) || (lx == 5 && ly == 13) || (lx == 8 && ly == 2);
+  }
+  private static boolean isRubbleTile(int gx, int gy) {
+    if (!isCityTile(gx, gy)) return false;
+    int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+    if (isCityBuildingTile(gx, gy) || isWreckedCarTile(gx, gy) || isStreetlampTile(gx, gy) || isCityRoad(lx, ly)) return false;
+    return (cellHash(gx, gy) % 13) == 0;
+  }
+  private static boolean isSolidCityTile(int gx, int gy) { return isCityBuildingTile(gx, gy) || isWreckedCarTile(gx, gy) || isRubbleTile(gx, gy); }
+  private static boolean isSolidToZombies(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_GATE || t == ST_TOWER; }
+  private static boolean isSolidToPlayer(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_TOWER; }
+  private static boolean hasTreeAtCell(int tx, int ty, int hash) {
+    if (Math.abs(tx) <= 1 && Math.abs(ty) <= 1) return false;
+    if (isCityTile((tx * 48 + 12 + (hash % 24)) >> 4, (ty * 48 + 12 + ((hash >> 5) % 24)) >> 4)) return false;
+    return (hash % 9) == 0;
+  }
+
+  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); viewVisible = (getVisibility() == VISIBLE); startAudio(); }
+  @Override protected void onDetachedFromWindow() { stopAudio(); super.onDetachedFromWindow(); }
+  @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(v); viewVisible = (v == VISIBLE); }
+
+  @Override protected void onDraw(Canvas c) {
+    super.onDraw(c);
+    int w = getWidth(), h = getHeight();
+    if (w <= 0 || h <= 0) return;
+    long nowNs = System.nanoTime();
+    float dt = (lastFrameNs == 0L) ? 0.016f : (nowNs - lastFrameNs) / 1_000_000_000f;
+    lastFrameNs = nowNs;
+    if (dt > 0.05f) dt = 0.05f;
+
+    float dp = getResources().getDisplayMetrics().density, rSafe = getRightSafeMargin(dp);
+    float worldScale = h / VIRTUAL_HEIGHT, viewW = w / worldScale, viewH = VIRTUAL_HEIGHT;
+
+    if (gameState == STATE_MENU) {
+      menuPanTime += dt;
+      cameraX = 140f + (float) Math.sin(menuPanTime * 0.25) * 90f - viewW / 2f;
+      cameraY = (float) Math.cos(menuPanTime * 0.18) * 55f - viewH / 2f;
+      c.drawColor(0xff678d44);
+      c.save(); c.scale(worldScale, worldScale);
+      drawGround(c, viewW, viewH);
+      drawList.clear(); collectVisibleTrees(viewW, viewH); collectVisibleCityProps(viewW, viewH);
+      drawSortedEntities(c);
+      c.restore();
+      drawStartScreen(c, w, h, dp, rSafe);
+      if (settingsOpen) drawSettingsModal(c, w, h, dp);
+    } else {
+      if (!settingsOpen && !craftOpen) updateGame(dt);
+      float sx = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
+      float sy = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
+      cameraX = px - viewW / 2f + sx; cameraY = py - viewH / 2f + sy;
+
+      c.drawColor(0xff678d44);
+      c.save(); c.scale(worldScale, worldScale);
+      drawGround(c, viewW, viewH);
+      prepareAndDrawEntities(c, viewW, viewH);
+      drawBolts(c);
+      if (buildMode && health > 0) drawBuildPreview(c);
+      drawFloatingTexts(c);
+      c.restore();
+
+      drawDayNightOverlay(c, worldScale, viewW, viewH);
+      if (playerHurtFlash > 0f) c.drawColor(((int) (Math.min(1f, playerHurtFlash / 0.25f) * 85f) << 24) | 0xff2222);
+
+      drawHud(c, dp);
+      drawMinimap(c, w, dp, rSafe);
+      drawBottomButtons(c, w, h, dp, rSafe);
+      if (buildMode && health > 0) drawBuildToolbar(c, h, dp);
+
+      if (health <= 0) drawGameOverOverlay(c, w, h, dp);
+      else if (settingsOpen) drawSettingsModal(c, w, h, dp);
+      else if (craftOpen) drawCraftModal(c, w, h, dp);
+    }
+    postInvalidateOnAnimation();
+  }
+
+  private void drawGround(Canvas c, float viewW, float viewH) {
+    int tile = 16, sX = (int) Math.floor(cameraX / tile) - 1, eX = sX + (int) Math.ceil(viewW / tile) + 3;
+    int sY = (int) Math.floor(cameraY / tile) - 1, eY = sY + (int) Math.ceil(viewH / tile) + 3;
+    for (int tx = sX; tx < eX; tx++) for (int ty = sY; ty < eY; ty++) {
+      Bitmap b;
+      if (isCityTile(tx, ty)) {
+        int lx = (tx + 8) & 15, ly = (ty + 8) & 15;
+        if (isCityRoad(lx, ly)) b = ((lx == 6 && ly % 2 == 0) || (ly == 7 && tx % 2 == 0)) ? roadTiles[1] : roadTiles[0];
+        else if (isCitySidewalk(lx, ly)) b = sidewalkBmp;
+        else b = grassTiles[(cellHash(tx, ty) % 3 == 0) ? 4 : 1];
+      } else {
+        int m = cellHash(tx, ty) % 24;
+        b = grassTiles[(m < 10) ? 0 : (m < 16 ? 1 : (m < 20 ? 2 : (m < 22 ? 3 : (m == 22 ? 4 : 5))))];
+      }
+      srcRect.set(0, 0, b.getWidth(), b.getHeight());
+      dstRect.set(tx * tile - cameraX, ty * tile - cameraY, (tx + 1) * tile - cameraX, (ty + 1) * tile - cameraY);
+      c.drawBitmap(b, srcRect, dstRect, spritePaint);
+    }
+  }
+
+  private void collectVisibleTrees(float viewW, float viewH) {
+    int cell = 48, sX = (int) Math.floor((cameraX - 32) / cell), eX = (int) Math.floor((cameraX + viewW + 32) / cell);
+    int sY = (int) Math.floor((cameraY - 32) / cell), eY = (int) Math.floor((cameraY + viewH + 40) / cell);
+    for (int tx = sX; tx <= eX; tx++) for (int ty = sY; ty <= eY; ty++) {
+      int hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash)) continue;
+      float wX = tx * cell + 12 + (hash % 24), wY = ty * cell + 12 + ((hash >> 5) % 24);
+      boolean chop = choppedTrees.containsKey(gridKey(tx, ty));
+      Bitmap bmp = chop ? stumpBmp : (((hash >> 9) % 3) == 0 ? oakTreeBmp : pineTreeBmp);
+      addSpriteItem(bmp, wY, wX - cameraX, wY - cameraY, chop ? 4.5f : 6.5f, chop ? 1.8f : 2.5f, false, false);
+    }
+  }
+
+  private void collectVisibleCityProps(float viewW, float viewH) {
+    int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
+    int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
+    for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
+      if (!isCityTile(gx, gy)) continue;
+      float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
+      if (isCityBuildingTile(gx, gy)) {
+        DrawItem it = new DrawItem();
+        it.bmp = ruinWallBmp; it.sortY = wY; it.drawW = it.bmp.getWidth(); it.drawH = it.bmp.getHeight();
+        it.drawX = sx; it.drawY = wY - it.drawH - cameraY; it.drawShadow = false; drawList.add(it);
+      } else if (isWreckedCarTile(gx, gy)) addSpriteItem(wreckedCarBmp, wY - 1f, sx + 8f, sy + 14f, 8f, 3f, false, false);
+      else if (isStreetlampTile(gx, gy)) addSpriteItem(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 3f, 1.5f, false, false);
+      else if (isRubbleTile(gx, gy)) addSpriteItem(rubbleBmp, wY - 2f, sx + 8f, sy + 13f, 6f, 2.2f, false, false);
+    }
+  }
+
+  private void prepareAndDrawEntities(Canvas c, float viewW, float viewH) {
+    for (Pond p : ponds) {
       float sx = p.x - cameraX, sy = p.y - cameraY;
       if (sx < -30 || sx > viewW + 30 || sy < -30 || sy > viewH + 30) continue;
       Bitmap b = (p.sipsLeft > 0) ? pondFullBmp : pondDryBmp;
@@ -185,6 +546,7 @@
     float sz = 82f * dp, mL = w - sz - rSafe, mT = 10f * dp;
     minimapRect.set(mL, mT, mL + sz, mT + sz);
     drawPanelBox(c, dp, minimapRect, 0xeb20331e, 0xff495366, 5f);
+    // Gear button is safely to the LEFT of the minimap away from Android back button!
     drawSettingsButton(c, dp, mL - 36f * dp, mT, 30f * dp, 28f * dp);
 
     minimapClip.reset(); minimapClip.addRoundRect(minimapRect, 5f * dp, 5f * dp, Path.Direction.CW);
@@ -447,6 +809,435 @@
       uiPaint.setColor(col); c.drawRoundRect(new RectF(bX, bT, bX + fW, bB), 2.5f * dp, 2.5f * dp, uiPaint);
       uiPaint.setColor(hi); c.drawRoundRect(new RectF(bX + 1f * dp, bT + 1f * dp, bX + fW - 1f * dp, bT + 3.2f * dp), 1.5f * dp, 1.5f * dp, uiPaint);
     }
+  }
+
+  private void updateGame(float dt) {
+    if (playerHurtFlash > 0f) playerHurtFlash = Math.max(0f, playerHurtFlash - dt);
+    if (drinkCooldown > 0f) drinkCooldown = Math.max(0f, drinkCooldown - dt);
+    if (campfireHealTimer > 0f) campfireHealTimer = Math.max(0f, campfireHealTimer - dt);
+    if (shakeTimer > 0f) shakeTimer = Math.max(0f, shakeTimer - dt);
+    if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
+
+    for (int i = floatingTexts.size() - 1; i >= 0; i--) {
+      FloatingText ft = floatingTexts.get(i); ft.y -= 14f * dt; ft.timer -= dt;
+      if (ft.timer <= 0f) floatingTexts.remove(i);
+    }
+    if (health <= 0) return;
+
+    survivalSeconds += dt; dayTime = (dayTime + dt / 95f) % 1.0f;
+
+    if (moving) {
+      float ox = px, oy = py;
+      px += joyX * 58f * dt; resolvePlayerCollisions();
+      py += joyY * 58f * dt; resolvePlayerCollisions();
+      if (Math.hypot(px - ox, py - oy) > 0.05f) hasMoved = true;
+      if (Math.abs(joyX) > 0.08f) facingRight = joyX >= 0;
+      float len = (float) Math.hypot(joyX, joyY);
+      if (len > 0.15f) { aimX = joyX / len; aimY = joyY / len; }
+      walkCycle += dt * 9f;
+    } else walkCycle = 0f;
+
+    if (swingTimer > 0f) swingTimer = Math.max(0f, swingTimer - dt);
+
+    for (Structure st : structures.values()) {
+      float cx = (st.gx + 0.5f) * GRID_SIZE, cy = (st.gy + 0.5f) * GRID_SIZE;
+      if (st.type == ST_FIRE && campfireHealTimer <= 0f && Math.hypot(px - cx, py - cy) < 30f) {
+        boolean h = false;
+        if (health < 100) { health = Math.min(100, health + 3); h = true; }
+        if (hunger < 100) { hunger = Math.min(100, hunger + 4); h = true; }
+        if (thirst < 100) { thirst = Math.min(100, thirst + 4); h = true; }
+        campfireHealTimer = 1.6f;
+        if (h) floatingTexts.add(new FloatingText(px, py - 15f, "+Campfire", 0xffffc266));
+      } else if (st.type == ST_TOWER) {
+        st.fireTimer -= dt;
+        if (st.fireTimer <= 0f) {
+          Zombie best = null; float bestD = 122f;
+          for (Zombie z : zombies) if (z.alive) { float d = (float) Math.hypot(z.x - cx, z.y - cy); if (d < bestD) { bestD = d; best = z; } }
+          if (best != null) {
+            st.fireTimer = 1.05f; float d = Math.max(1f, bestD);
+            bolts.add(new TowerBolt(cx, cy - 10f, ((best.x - cx) / d) * 215f, ((best.y - cy) / d) * 215f));
+            sfxFlags |= 1;
+          } else st.fireTimer = 0.25f;
+        }
+      }
+    }
+
+    for (int i = bolts.size() - 1; i >= 0; i--) {
+      TowerBolt b = bolts.get(i); b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      if (b.life <= 0f) { bolts.remove(i); continue; }
+      for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - b.x, (z.y - 6f) - b.y) < 9f) {
+        damageZombie(z, 1, b.vx * 0.28f, b.vy * 0.28f); sfxFlags |= 2; bolts.remove(i); break;
+      }
+    }
+
+    Iterator<Map.Entry<Long, Float>> it = choppedTrees.entrySet().iterator();
+    while (it.hasNext()) { Map.Entry<Long, Float> e = it.next(); float l = e.getValue() - dt; if (l <= 0f) it.remove(); else e.setValue(l); }
+
+    for (int i = resources.size() - 1; i >= 0; i--) {
+      Resource r = resources.get(i); float d = (float) Math.hypot(r.x - px, r.y - py);
+      if (d < 13f) {
+        if (r.type == 0) { wood++; floatingTexts.add(new FloatingText(r.x, r.y - 8f, "+1 Wood", 0xffe6ba7a)); }
+        else { stone++; floatingTexts.add(new FloatingText(r.x, r.y - 8f, "+1 Stone", 0xffcfd8e0)); }
+        sfxFlags |= 8; resources.remove(i);
+      } else if (d > 360f) resources.remove(i);
+    }
+    if (resources.size() < 26 && (resourceRespawnTimer += dt) >= 3f) {
+      resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
+      float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
+      if (!isSolidCityTile((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))) resources.add(new Resource(rx, ry, random.nextInt(2)));
+    }
+
+    for (Pond p : ponds) {
+      if (p.sipsLeft <= 0 && (p.refillTimer -= dt) <= 0f) p.sipsLeft = 3;
+      float d = (float) Math.hypot(p.x - px, p.y - py);
+      if (d > 380f) {
+        double a = random.nextDouble() * Math.PI * 2.0; float nd = 170f + random.nextFloat() * 110f;
+        float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
+        if (!isCityTile((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE))) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
+      } else if (d < 15f && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0f) {
+        thirst = Math.min(100, thirst + 25); p.sipsLeft--; if (p.sipsLeft == 0) p.refillTimer = 22f;
+        drinkCooldown = 0.85f; sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 14f, "+25 Thirst", 0xff5ec2ff));
+      }
+    }
+
+    for (BerryBush b : berryBushes) {
+      if (!b.ripe && (b.regrowTimer -= dt) <= 0f) b.ripe = true;
+      float d = (float) Math.hypot(b.x - px, b.y - py);
+      if (d > 370f) {
+        double a = random.nextDouble() * Math.PI * 2.0; float nd = 165f + random.nextFloat() * 115f;
+        float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
+        if (!isSolidCityTile((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE))) { b.x = nx; b.y = ny; b.ripe = true; }
+      } else if (d < 13f && b.ripe && hunger < 98) {
+        hunger = Math.min(100, hunger + 25); b.ripe = false; b.regrowTimer = 22f; sfxFlags |= 8;
+        floatingTexts.add(new FloatingText(px, py - 14f, "+25 Hunger", 0xffffbe55));
+      }
+    }
+
+    for (int i = foodDrops.size() - 1; i >= 0; i--) {
+      FoodDrop fd = foodDrops.get(i);
+      if ((fd.life -= dt) <= 0f) { foodDrops.remove(i); continue; }
+      if (Math.hypot(fd.x - px, fd.y - py) < 13f && hunger < 100) {
+        hunger = Math.min(100, hunger + 20); sfxFlags |= 8;
+        floatingTexts.add(new FloatingText(fd.x, fd.y - 10f, "+20 Food", 0xffffbe55)); foodDrops.remove(i);
+      }
+    }
+
+    if ((hungerDrainTimer += dt) >= 4.5f) { hungerDrainTimer -= 4.5f; hunger = Math.max(0, hunger - 1); }
+    if ((thirstDrainTimer += dt) >= 3.0f) { thirstDrainTimer -= 3.0f; thirst = Math.max(0, thirst - 1); }
+    if (hunger == 0 || thirst == 0) { if ((starveDrainTimer += dt) >= 2.5f) { starveDrainTimer -= 2.5f; health = Math.max(0, health - 1); } }
+    else starveDrainTimer = 0f;
+
+    int aliveCount = 0;
+    for (int i = zombies.size() - 1; i >= 0; i--) {
+      Zombie z = zombies.get(i);
+      if (!z.alive) { zombies.remove(i); continue; }
+      aliveCount++;
+      if (z.attackCooldown > 0f) z.attackCooldown -= dt;
+      if (z.spikeCooldown > 0f) z.spikeCooldown -= dt;
+      if (z.hitFlash > 0f) z.hitFlash -= dt;
+      if (Math.abs(z.vx) > 0.5f || Math.abs(z.vy) > 0.5f) {
+        z.x += z.vx * dt; resolveZombieCollision(z); z.y += z.vy * dt; resolveZombieCollision(z);
+        float dec = (float) Math.pow(0.0015, dt); z.vx *= dec; z.vy *= dec;
+      }
+      Structure under = structures.get(gridKey((int) Math.floor(z.x / GRID_SIZE), (int) Math.floor(z.y / GRID_SIZE)));
+      boolean onSpikes = (under != null && under.type == ST_SPIKE);
+      if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
+      float dx = px - z.x, dy = py - z.y, d = (float) Math.hypot(dx, dy);
+      if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
+      if (z.hitFlash <= 0f) {
+        if (d > 11.5f) {
+          float spd = ((d < 175f) ? z.speed : 10f) * (onSpikes ? 0.5f : 1f);
+          z.x += (dx / d) * spd * dt; resolveZombieCollision(z); z.y += (dy / d) * spd * dt; resolveZombieCollision(z);
+        } else if (z.attackCooldown <= 0f) {
+          health = Math.max(0, health - z.damage); z.attackCooldown = 1.05f;
+          playerHurtFlash = 0.25f; shakeTimer = 0.16f; shakeIntensity = 2.4f; sfxFlags |= 4;
+          floatingTexts.add(new FloatingText(px, py - 15f, "-" + z.damage + " HP", 0xffff4f4f));
+        }
+      }
+      if (d > 345f) z.alive = false;
+    }
+    if (aliveCount < 9 && (spawnTimer += dt) >= 2.3f) { spawnTimer = 0f; spawnZombieNearPlayer(135f, 210f); }
+  }
+
+  private void damageZombie(Zombie z, int dmg, float kx, float ky) {
+    z.hp -= dmg; z.hitFlash = 0.15f; z.vx = kx; z.vy = ky;
+    if (z.hp <= 0) {
+      z.alive = false; kills++;
+      if (kills > bestKills) { bestKills = kills; newBestThisRun = true; prefs.edit().putInt("best_kills", bestKills).apply(); }
+      floatingTexts.add(new FloatingText(z.x, z.y - 14f, "KILL!", 0xffe8e878));
+      if (z.variant == 2) { stone++; foodDrops.add(new FoodDrop(z.x, z.y)); }
+      else if (random.nextFloat() < 0.40f) foodDrops.add(new FoodDrop(z.x, z.y));
+    } else floatingTexts.add(new FloatingText(z.x, z.y - 14f, "-" + dmg, 0xffffffff));
+  }
+
+  private void resolvePlayerCollisions() {
+    int cell = 48, ptx = (int) Math.floor(px / cell), pty = (int) Math.floor(py / cell);
+    for (int tx = ptx - 1; tx <= ptx + 1; tx++) for (int ty = pty - 1; ty <= pty + 1; ty++) {
+      int hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.containsKey(gridKey(tx, ty))) continue;
+      float trX = tx * cell + 12 + (hash % 24), trY = ty * cell + 12 + ((hash >> 5) % 24);
+      float dx = px - trX, dy = py - trY, d = (float) Math.hypot(dx, dy);
+      if (d < 6.5f && d > 0.001f) { px = trX + (dx / d) * 6.5f; py = trY + (dy / d) * 6.5f; }
+    }
+    int pgx = (int) Math.floor(px / GRID_SIZE), pgy = (int) Math.floor(py / GRID_SIZE);
+    for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
+      Structure st = structures.get(gridKey(gx, gy));
+      if ((st != null && isSolidToPlayer(st.type)) || isSolidCityTile(gx, gy)) pushPoint(true, null, gx, gy, 5.5f);
+    }
+  }
+
+  private void resolveZombieCollision(Zombie z) {
+    float rad = (z.variant == 2) ? 8.2f : 7.2f;
+    int zgx = (int) Math.floor(z.x / GRID_SIZE), zgy = (int) Math.floor(z.y / GRID_SIZE);
+    for (int gx = zgx - 1; gx <= zgx + 1; gx++) for (int gy = zgy - 1; gy <= zgy + 1; gy++) {
+      Structure st = structures.get(gridKey(gx, gy));
+      if ((st != null && isSolidToZombies(st.type)) || isSolidCityTile(gx, gy)) pushPoint(false, z, gx, gy, rad);
+    }
+  }
+
+  private void pushPoint(boolean isP, Zombie z, int gx, int gy, float rad) {
+    float x = isP ? px : z.x, y = isP ? py : z.y;
+    float minX = gx * GRID_SIZE, maxX = (gx + 1) * GRID_SIZE, minY = gy * GRID_SIZE, maxY = (gy + 1) * GRID_SIZE;
+    float cx = Math.max(minX, Math.min(x, maxX)), cy = Math.max(minY, Math.min(y, maxY));
+    float dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+    if (d2 < rad * rad) {
+      if (d2 > 0.0001f) { float d = (float) Math.sqrt(d2); x = cx + (dx / d) * rad; y = cy + (dy / d) * rad; }
+      else {
+        float l = x - minX, r = maxX - x, t = y - minY, b = maxY - y, m = Math.min(Math.min(l, r), Math.min(t, b));
+        if (m == l) x = minX - rad; else if (m == r) x = maxX + rad; else if (m == t) y = minY - rad; else y = maxY + rad;
+      }
+      if (isP) { px = x; py = y; } else { z.x = x; z.y = y; }
+    }
+  }
+
+  private int[] getPreviewGridTarget() { return new int[]{(int) Math.floor((px + aimX * 20f) / GRID_SIZE), (int) Math.floor((py + aimY * 20f) / GRID_SIZE)}; }
+
+  private boolean isPlacementValid(int gx, int gy) {
+    if (structures.containsKey(gridKey(gx, gy)) || isSolidCityTile(gx, gy)) return false;
+    float cx = (gx + 0.5f) * GRID_SIZE, cy = (gy + 0.5f) * GRID_SIZE;
+    if (Math.abs(px - cx) < 10f && Math.abs(py - cy) < 10f) return false;
+    int cell = 48, ctx = (int) Math.floor(cx / cell), cty = (int) Math.floor(cy / cell);
+    for (int tx = ctx - 1; tx <= ctx + 1; tx++) for (int ty = cty - 1; ty <= cty + 1; ty++) {
+      int hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.containsKey(gridKey(tx, ty))) continue;
+      float trX = tx * cell + 12 + (hash % 24), trY = ty * cell + 12 + ((hash >> 5) % 24);
+      if (Math.hypot(cx - trX, cy - trY) < 12f) return false;
+    }
+    for (Pond p : ponds) if (Math.hypot(cx - p.x, cy - p.y) < 15f) return false;
+    return true;
+  }
+
+  private void handleBuildTap(float wX, float wY) {
+    int tGx = (int) Math.floor(wX / GRID_SIZE), tGy = (int) Math.floor(wY / GRID_SIZE);
+    long tKey = gridKey(tGx, tGy);
+    Structure ex = structures.get(tKey);
+    if (ex != null) {
+      int rw = COST_W[ex.type], rs = COST_S[ex.type]; wood += rw; stone += rs; structures.remove(tKey); sfxFlags |= 8;
+      floatingTexts.add(new FloatingText(wX, wY - 8f, "Refund +" + rw + "W +" + rs + "S", 0xffb3f0a8));
+      return;
+    }
+    int[] tg = getPreviewGridTarget();
+    int cw = COST_W[selectedStructure], cs = COST_S[selectedStructure];
+    if (!isPlacementValid(tg[0], tg[1])) { floatingTexts.add(new FloatingText(px, py - 15f, "Blocked!", 0xffff6666)); return; }
+    if (wood < cw || stone < cs) { floatingTexts.add(new FloatingText(px, py - 15f, "Need " + cw + "W " + cs + "S", 0xffff6666)); return; }
+    wood -= cw; stone -= cs; structures.put(gridKey(tg[0], tg[1]), new Structure(tg[0], tg[1], selectedStructure));
+    sfxFlags |= 8; shakeTimer = 0.08f; shakeIntensity = 1.0f;
+    floatingTexts.add(new FloatingText((tg[0] + 0.5f) * GRID_SIZE, tg[1] * GRID_SIZE - 4f, ST_NAMES[selectedStructure], 0xff9ef58e));
+  }
+
+  private void tryCraftUpgrade(int i) {
+    if (i == 0 && batLevel < 4 && wood >= 4 && stone >= 2) { wood -= 4; stone -= 2; batLevel++; batDamage++; sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 15f, "Bat Lv." + batLevel + "!", 0xffffd859)); }
+    else if (i == 1 && reachLevel < 3 && wood >= 3 && stone >= 3) { wood -= 3; stone -= 3; reachLevel++; sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 15f, "Reach Lv." + reachLevel + "!", 0xffffd859)); }
+    else if (i == 2 && health < 100 && wood >= 2 && stone >= 1) { wood -= 2; stone -= 1; health = Math.min(100, health + 35); sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 15f, "+35 Health", 0xff7ae070)); }
+    else if (i == 3 && (hunger < 100 || thirst < 100) && wood >= 2 && stone >= 2) { wood -= 2; stone -= 2; hunger = Math.min(100, hunger + 35); thirst = Math.min(100, thirst + 35); sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 15f, "+35 Food & Water", 0xff70d8ff)); }
+  }
+
+  private void triggerAttack() {
+    hasAttacked = true; swingTimer = SWING_DURATION; sfxFlags |= 1;
+    float rng = 32f + (reachLevel - 1) * 7f, kf = 135f + (reachLevel - 1) * 40f;
+    int hits = 0;
+    for (Zombie z : zombies) {
+      if (!z.alive) continue;
+      float dx = z.x - px, dy = z.y - py, d = (float) Math.hypot(dx, dy);
+      if (d < rng) {
+        hits++;
+        float nx = (d > 0.01f) ? dx / d : (facingRight ? 1f : -1f), ny = (d > 0.01f) ? dy / d : 0f;
+        damageZombie(z, batDamage, nx * kf, ny * kf);
+        if (hits >= 2) break;
+      }
+    }
+    if (hits > 0) { sfxFlags |= 2; shakeTimer = 0.10f; shakeIntensity = 1.5f; return; }
+    int cell = 48, ptx = (int) Math.floor(px / cell), pty = (int) Math.floor(py / cell);
+    for (int tx = ptx - 1; tx <= ptx + 1; tx++) for (int ty = pty - 1; ty <= pty + 1; ty++) {
+      int hash = cellHash(tx, ty);
+      if (!hasTreeAtCell(tx, ty, hash)) continue;
+      long key = gridKey(tx, ty);
+      if (choppedTrees.containsKey(key)) continue;
+      float trX = tx * cell + 12 + (hash % 24), trY = ty * cell + 12 + ((hash >> 5) % 24);
+      if (Math.hypot(trX - px, trY - py) < 25f) {
+        choppedTrees.put(key, 25f); wood++; sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.1f;
+        floatingTexts.add(new FloatingText(trX, trY - 12f, "+1 Wood", 0xffe6ba7a)); return;
+      }
+    }
+  }
+
+  @Override public boolean onTouchEvent(MotionEvent e) {
+    int action = e.getActionMasked(), idx = e.getActionIndex(), pid = e.getPointerId(idx);
+    float tx = e.getX(idx), ty = e.getY(idx);
+    if (settingsOpen) {
+      if (action == MotionEvent.ACTION_DOWN) {
+        if (musicSliderRect.contains(tx, ty)) { draggingSlider = 1; musicMuted = false; musicVolume = clamp01((tx - musicSliderRect.left) / musicSliderRect.width()); }
+        else if (sfxSliderRect.contains(tx, ty)) { draggingSlider = 2; sfxVolume = clamp01((tx - sfxSliderRect.left) / sfxSliderRect.width()); }
+        else if (muteToggleRect.contains(tx, ty)) musicMuted = !musicMuted;
+        else if (trackPrevRect.contains(tx, ty)) currentTrack = (currentTrack + TRACK_NAMES.length - 1) % TRACK_NAMES.length;
+        else if (trackNextRect.contains(tx, ty)) currentTrack = (currentTrack + 1) % TRACK_NAMES.length;
+        else if (autoCycleRect.contains(tx, ty)) autoCycle = !autoCycle;
+        else if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) settingsOpen = false;
+      } else if (action == MotionEvent.ACTION_MOVE) {
+        if (draggingSlider == 1) musicVolume = clamp01((e.getX() - musicSliderRect.left) / musicSliderRect.width());
+        else if (draggingSlider == 2) sfxVolume = clamp01((e.getX() - sfxSliderRect.left) / sfxSliderRect.width());
+      } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) draggingSlider = 0;
+      return true;
+    }
+    if (craftOpen) {
+      if (action == MotionEvent.ACTION_DOWN) {
+        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { craftOpen = false; return true; }
+        for (int i = 0; i < 4; i++) if (craftItemRects[i].contains(tx, ty)) { tryCraftUpgrade(i); return true; }
+      }
+      return true;
+    }
+    if (gameState == STATE_MENU) {
+      if (action == MotionEvent.ACTION_DOWN) {
+        if (settingsBtnRect.contains(tx, ty)) settingsOpen = true;
+        else if (playBtnRect.contains(tx, ty)) { resetWorld(); gameState = STATE_PLAYING; }
+      }
+      return true;
+    }
+    if (health <= 0) {
+      if (action == MotionEvent.ACTION_DOWN) { if (restartBtnRect.contains(tx, ty)) resetWorld(); else if (settingsBtnRect.contains(tx, ty)) settingsOpen = true; }
+      return true;
+    }
+    if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+      if (settingsBtnRect.contains(tx, ty)) { settingsOpen = true; moving = false; movePointerId = -1; return true; }
+      if (craftBtnRect.contains(tx, ty)) { craftOpen = true; moving = false; movePointerId = -1; return true; }
+      if (buildBtnRect.contains(tx, ty)) { buildMode = !buildMode; return true; }
+      if (hintFadeTimer > 0f && hintRect.contains(tx, ty)) { hintDismissed = true; return true; }
+      if (buildMode) for (int i = 0; i < 6; i++) if (buildSlotRects[i].contains(tx, ty)) { selectedStructure = i; return true; }
+      if (tx < getWidth() * 0.45f) {
+        if (movePointerId == -1) { movePointerId = pid; updateJoystick(tx, ty); moving = true; }
+      } else if (buildMode) {
+        float wS = getHeight() / VIRTUAL_HEIGHT; handleBuildTap(cameraX + tx / wS, cameraY + ty / wS);
+      } else triggerAttack();
+      return true;
+    }
+    if (action == MotionEvent.ACTION_MOVE && movePointerId != -1) {
+      int mIdx = e.findPointerIndex(movePointerId);
+      if (mIdx >= 0) updateJoystick(e.getX(mIdx), e.getY(mIdx));
+      return true;
+    }
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL)
+      if (pid == movePointerId || action == MotionEvent.ACTION_CANCEL) { movePointerId = -1; moving = false; joyX = joyY = 0f; }
+    return true;
+  }
+
+  private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
+  private void updateJoystick(float x, float y) {
+    joyX = (x - getWidth() * 0.22f) / (getWidth() * 0.18f);
+    joyY = (y - getHeight() * 0.55f) / (getHeight() * 0.35f);
+    float len = (float) Math.hypot(joyX, joyY);
+    if (len > 1f) { joyX /= len; joyY /= len; }
+  }
+
+  private void startAudio() {
+    if (audioRunning) return;
+    audioRunning = true;
+    audioThread = new Thread(new Runnable() { @Override public void run() { runMusicLoop(); } }, "SurvivalMusic");
+    audioThread.start();
+  }
+
+  private void stopAudio() {
+    audioRunning = false;
+    if (audioThread != null) { try { audioThread.join(300); } catch (InterruptedException ignored) {} audioThread = null; }
+  }
+
+  private void runMusicLoop() {
+    final int sr = 22050, bufB = Math.max(AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), 4096);
+    AudioTrack track;
+    try {
+      track = new AudioTrack.Builder()
+          .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+          .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+          .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(bufB).build();
+      track.play();
+    } catch (Throwable t) { return; }
+
+    final int[][] bass = {{50,46,43,45},{53,50,46,48},{48,44,43,46},{45,41,43,40}};
+    final int[][][] arp = {
+      {{62,65,69,65},{58,62,65,62},{55,58,62,58},{57,60,64,60}},
+      {{65,69,72,69},{62,65,69,65},{58,62,65,62},{60,64,67,64}},
+      {{60,63,67,63},{56,60,63,60},{55,58,62,58},{58,62,65,62}},
+      {{57,60,64,60},{53,57,60,57},{55,59,62,59},{52,55,59,55}}
+    };
+    final int[][] mel = {
+      {74,0,77,0,76,0,74,0,70,0,74,0,72,0,0,0,67,0,70,0,69,0,65,0,69,0,0,0,0,0,0,0},
+      {77,0,76,0,72,0,0,0,74,0,72,0,69,0,0,0,70,0,74,0,72,0,67,0,69,0,0,0,0,0,0,0},
+      {72,0,0,75,74,0,72,0,68,0,72,0,67,0,0,0,70,0,67,0,65,0,67,0,63,0,0,0,0,0,0,0},
+      {76,0,72,0,69,0,0,0,72,0,69,0,65,0,0,0,71,0,67,0,64,0,0,0,69,0,0,0,0,0,0,0}
+    };
+    final int[] lens = {3800, 3600, 4000, 3700};
+    final short[] buf = new short[1024];
+    long sTot = 0, lastG = -1;
+    int lastT = currentTrack, sw = 0, sfxR = 0, sfxT = 0, rSeed = 9187;
+    double pB = 0, pA = 0, pL = 0, sfxP = 0, rLp = 0;
+
+    while (audioRunning) {
+      if (!viewVisible) { sfxFlags = 0; try { Thread.sleep(60); } catch (InterruptedException ignored) {} continue; }
+      int trk = currentTrack % 4;
+      if (trk != lastT) { lastT = trk; sw = 0; }
+      int trig = sfxFlags;
+      if (trig != 0) {
+        sfxFlags = 0;
+        if ((trig & 4) != 0) { sfxT = 4; sfxR = 2400; } else if ((trig & 2) != 0) { sfxT = 2; sfxR = 1700; }
+        else if ((trig & 8) != 0) { sfxT = 8; sfxR = 2100; } else if ((trig & 1) != 0) { sfxT = 1; sfxR = 1100; }
+        sfxP = 0;
+      }
+      boolean menu = (gameState == STATE_MENU), alive = (health > 0) || menu;
+      float mV = musicMuted ? 0f : musicVolume, sV = sfxVolume;
+      int sLen = lens[trk];
+      for (int i = 0; i < buf.length; i++) {
+        long sIdx = sTot++, gSt = sIdx / sLen;
+        if (gSt != lastG) {
+          lastG = gSt;
+          if (autoCycle && ++sw >= 192) { sw = 0; currentTrack = (currentTrack + 1) % 4; trk = currentTrack; lastT = trk; }
+        }
+        int step = (int) (gSt % 32), inS = (int) (sIdx % sLen), bar = step / 8;
+        double tSt = (double) inS / sLen, mMix = 0.0;
+        if (mV > 0.005f) {
+          double env = Math.min(1.0, inS / 160.0) * Math.exp(-tSt * 2.6);
+          pB += 440.0 * Math.pow(2.0, (bass[trk][bar] - 69) / 12.0) / sr; if (pB >= 1.0) pB -= 1.0;
+          pA += 440.0 * Math.pow(2.0, (arp[trk][bar][step % 4] - 69) / 12.0) / sr; if (pA >= 1.0) pA -= 1.0;
+          double leadS = 0.0;
+          if (mel[trk][step] > 0 && alive) {
+            pL += 440.0 * Math.pow(2.0, (mel[trk][step] - 69) / 12.0) / sr; if (pL >= 1.0) pL -= 1.0;
+            leadS = (Math.sin(pL * 6.28318) * 0.8 + Math.sin(pL * 12.56637) * 0.2) * Math.min(1.0, inS / 180.0) * Math.exp(-tSt * 2.0) * 0.14;
+          }
+          rSeed = rSeed * 1664525 + 1013904223;
+          rLp = rLp * 0.92 + (((rSeed >> 16) & 0xff) / 128.0 - 1.0) * 0.08;
+          mMix = (Math.sin(pB * 6.28318) * env * (menu ? 0.18 : 0.22) + Math.sin(pA * 6.28318) * env * 0.13 + leadS + rLp * (trk == 1 ? 0.045 : 0.015)) * mV;
+        }
+        double sMix = 0.0;
+        if (sfxR > 0 && sV > 0.005f) {
+          sfxR--;
+          double f = (sfxT == 1) ? 320.0 - (1100 - sfxR) * 0.15 : (sfxT == 2 ? 160.0 + (sfxR / 1700.0) * 140.0 : (sfxT == 4 ? 130.0 : (sfxR > 1050 ? 587.0 : 880.0)));
+          double amp = (sfxT == 1) ? 0.12 * (sfxR / 1100.0) : (sfxT == 2 ? 0.26 * (sfxR / 1700.0) : (sfxT == 4 ? 0.28 * (sfxR / 2400.0) : 0.18 * (sfxR / 2100.0)));
+          sfxP += f / sr; if (sfxP >= 1.0) sfxP -= 1.0;
+          sMix = Math.sin(sfxP * 6.28318) * amp * sV;
+        }
+        buf[i] = (short) (Math.max(-0.95, Math.min(0.95, mMix + sMix)) * 32767.0);
+      }
+      try { track.write(buf, 0, buf.length); } catch (Throwable t) { break; }
+    }
+    try { track.stop(); track.release(); } catch (Throwable ignored) {}
   }
 
   private void buildTiles() {
