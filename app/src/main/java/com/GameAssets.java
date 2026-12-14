@@ -26,7 +26,6 @@ public class GameAssets {
   public final Bitmap[][] zombieRight = new Bitmap[3][2], zombieLeft = new Bitmap[3][2];
   public Bitmap iconHeart, iconHunger, iconThirst, iconGear;
 
-  // Audio state
   public volatile boolean musicMuted = false, autoCycle = true, viewVisible = true;
   public volatile boolean inMenu = true, playerAlive = true, audioRunning = false;
   public volatile float musicVolume = 0.70f, sfxVolume = 0.80f;
@@ -77,13 +76,7 @@ public class GameAssets {
       return;
     }
 
-    // 4 soft ambient/lo-fi tracks (D minor, F major7, C minor9, A minor7)
-    final int[][] bassBars = {
-        {50, 46, 43, 45},
-        {53, 50, 46, 48},
-        {48, 44, 43, 46},
-        {45, 41, 43, 40}
-    };
+    final int[][] bassBars = {{50,46,43,45},{53,50,46,48},{48,44,43,46},{45,41,43,40}};
     final int[][][] arpBars = {
         {{62,65,69,65},{58,62,65,62},{55,58,62,58},{57,60,64,60}},
         {{65,69,72,69},{62,65,69,65},{58,62,65,62},{60,64,67,64}},
@@ -153,7 +146,6 @@ public class GameAssets {
             leadS = (Math.sin(pL * Math.PI * 2.0) * 0.8 + Math.sin(pL * Math.PI * 4.0) * 0.2)
                 * Math.min(1.0, inStep / 180.0) * Math.exp(-tSt * 2.0) * 0.14;
           }
-          // Soft lo-fi rain/vinyl warmth
           rainSeed = rainSeed * 1664525 + 1013904223;
           double rn = ((rainSeed >> 16) & 0xff) / 128.0 - 1.0;
           rainLp = rainLp * 0.92 + rn * 0.08;
@@ -170,7 +162,7 @@ public class GameAssets {
               : (sfxTp == 4 ? 0.28 * (sfxRem / 2400.0) : 0.18 * (sfxRem / 2100.0)));
           sfxP += f / sr;
           if (sfxP >= 1.0) sfxP -= 1.0;
-          sMix = Math.sin(sfxP * Math.PI * 2.0) * a * sVol;
+          sMix = Math.sin(sfxP * Math.PI * 2.0) * a * sV;
         }
         buf[i] = (short) (Math.max(-0.95, Math.min(0.95, mMix + sMix)) * 32767.0);
       }
@@ -218,7 +210,6 @@ public class GameAssets {
       }
       roadTiles[v] = bmp;
     }
-
     sidewalkBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
     for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
       int h = Math.abs((x * 19349663) ^ (y * 83492791));
@@ -234,34 +225,27 @@ public class GameAssets {
         "kMMk..kMMk..kMMk/kMMk..kMMk..kMMk/kDDk..kDDk..kDDk/kkkkkkkkkkkkkkkk/kMMMMGMkkMGMMMMk/" +
         "kDDMMGGMMGGMMDDk/kDDDDGGGGGGDDDDk/kDDDDDDGGDDDDDDk/kddddddddddddddk/kddddddddddddddk/" +
         "kkkkkkkkkkkkkkkk", "kMDLGg", new int[]{0xff22252b, 0xff6e747d, 0xff4f545c, 0xff9198a3, 0xff3b6932, 0xff579144});
-
-    rubbleBmp = makeSprite(
-        "....kkkk....../..kkLLLLkk..../.kLLMMBBMMkk../kLMMMMBBMMMMk./kMMMDDDDDDMMDk/kDDDDDDDDDDDDk/.kkkkkkkkkkkk.",
+    rubbleBmp = makeSprite("....kkkk....../..kkLLLLkk..../.kLLMMBBMMkk../kLMMMMBBMMMMk./kMMMDDDDDDMMDk/kDDDDDDDDDDDDk/.kkkkkkkkkkkk.",
         "kDMLB", new int[]{0xff23262b, 0xff5a6068, 0xff818994, 0xffabb3bd, 0xff7a4939});
-
     wreckedCarBmp = makeSprite(
         "...kkkkkkkkkk.../..kGGGGGGGGGGk../.kGGWWWWWWWWGGk./kRRRRRRRRRRRRRRk/kRRRRRRRRRRRRRRk/" +
         "kDDDDDDDDDDDDDDk/kDDkkDDDDDDkkDDk/kDkDDkDDDDkDDkDk/.kkkk..kk..kkkk.",
         "kRDrGW", new int[]{0xff1c1917, 0xff7d462b, 0xff59311e, 0xffa66544, 0xff4c6775, 0xff262a2e});
-
     streetlampBmp = makeSprite(
         "..kkkkk../.kYYYYYk./kYYLYYYk./.kkkkkkk./...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../" +
         "...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../..kMMMk../..kkkkk..",
         "kMLY", new int[]{0xff1c1f24, 0xff4f565e, 0xff77808a, 0xffffe380});
-
     spikeTrapBmp = makeSprite(
         "kBkkkkkkkkkkkkBk/kBBSSSSSSSSSSBBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/" +
         "kBSkSSSSSSSSkSBk/kBSMkSSSSSSkMSBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/" +
         "kBSSSSSSSSSSSSBk/kbbSSSSSSSSSSbbk/kbbbbbbbbbbbbbbk/kkkkkkkkkkkkkkkk",
         "kBbMS", new int[]{0xff241810, 0xff85542d, 0xff5c381c, 0xff8a949e, 0xffd2dce6});
-
     towerBmp = makeSprite(
         "kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLkkLLLLLLLLkkLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/" +
         ".kBBBBMMMMBBBBk./.kBbbBMMMMBbbBk./.kBBBBDDDDbbbbk./.kkkkkkkkkkkkkk./.kBBkMMMMMMkBBk./" +
         ".kbbkMLLLLMkbbk./.kBBkMMMMMMkBBk./.kbbkDDDDDDkbbk./..kBBkDDDDkBBk../..kbbkDDDDkbbk../" +
         "..kbbkddddkbbk../..kkkkkkkkkkkk..",
         "kBbMD", new int[]{0xff1f160f, 0xff9e6838, 0xff6b4423, 0xff87919b, 0xff5a626b});
-
     pineTreeBmp = makeSprite(
         ".........kk........./........kGGk......../.......kGLLGk......./.......kGLLGk......./......kDGGGGDk....../" +
         "......kGGLLGGk....../.....kDGLLLLGDk...../.....kDGGGGGGDk...../....kDDGGGGGGDDk..../.....kGLLGGLLGk...../" +
@@ -270,89 +254,69 @@ public class GameAssets {
         "..kkDDDDDDDDDDDDkk../....kkkkkbbkkkkk..../........kbbk......../........kBbk......../........kBbk......../" +
         "........kBbk......../........kbbk......../........kkkk........",
         "kDLGbB", new int[]{0xff1c2d19, 0xff275229, 0xff4f8f45, 0xff376e36, 0xff5b3a22, 0xff7c4f2f});
-
     oakTreeBmp = makeSprite(
         "......kkkkkkkk....../....kkGGLLLLGGkk..../...kGGLLLLLLLLGGk.../..kGLLGGGGGGGGLLGk../.kGLLGGGGLLGGGGLLGk./" +
         ".kGGGGGGLLLLGGGGGGk./kDGGGGGGGGGGGGGGGGDk/kDGGLLGGGGGGGGLLGGDk/kDDGGGGGGGGGGGGGGDDk/kDDDGGGDDDDDDGGGDDDk/" +
         ".kDDDDDDDDDDDDDDDDk./.kDDGGGGDDDDDDGGDDk./..kkDDDDDDDDDDDDkk../....kkkkkbbkkkkk..../........kBbk......../" +
         ".......kBBbk......../........kBbk......../........kBbk......../........kbbk......../.......kBbbBk......./.......kkkkkk.......",
         "kDLGbB", new int[]{0xff1e2f18, 0xff2c5b2a, 0xff619c49, 0xff427b38, 0xff593922, 0xff7a4f2f});
-
-    stumpBmp = makeSprite(
-        "....kkkkkk..../...kCCCCCCk.../..kCCcCCCcCk../..kCCCCCCCCk../...kBBbbBBk.../...kBbbbbBk.../" +
-        "...kBbbbbBk.../.kBBbbbbbbBBk./.kkkkkkkkkkkk.",
+    stumpBmp = makeSprite("....kkkkkk..../...kCCCCCCk.../..kCCcCCCcCk../..kCCCCCCCCk../...kBBbbBBk.../...kBbbbbBk.../...kBbbbbBk.../.kBBbbbbbbBBk./.kkkkkkkkkkkk.",
         "kbBCc", new int[]{0xff26170d, 0xff5e3820, 0xff875532, 0xffd6a669, 0xffb3834d});
-
     woodWallBmp = makeSprite(
         "kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/kBBBBkBBBBkBBBBk/" +
         "kBbbBkBbbBkBbbBk/kBBBBkBBBBkBBBBk/kbbbbkbbbbkbbbbk/kkkkkkkkkkkkkkkk/kBBkBBBBBBkBBBBk/kbbkBbbbbBkBbbBk/" +
         "kBBkBBBBBBkBBBBk/kbbkbbbbbbkbbbbk/kbbbbbbbbbbbbbbk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk",
         "kLBbd", new int[]{0xff26170d, 0xffba834f, 0xff915c31, 0xff704322, 0xff543118});
-
     stoneWallBmp = makeSprite(
         "kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMMMMkMMMkMMMMk/" +
         "kMLLLMkMLMkMLLMk/kMMMMMkMMMkMMMMk/kDDDDDkDDDkDDDDk/kkkkkkkkkkkkkkkk/kMMMkMMMMMMkMMMk/kMLMkMLLLLMkMLMk/" +
         "kMMMkMMMMMMkMMMk/kDDDkDDDDDDkDDDk/kDDDDDDDDDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk",
         "kLMDd", new int[]{0xff1e2228, 0xffb4bec7, 0xff869099, 0xff626b73, 0xff495057});
-
     gateClosedBmp = makeSprite(
         "kkkk........kkkk/kBBk........kBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/" +
         "kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkkkkkkkkkkBBk/" +
         "kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kbbkIIkIIkIIkbbk/kbbkkkkkkkkkkbbk/kbbk........kbbk/kkkk........kkkk",
         "kBbI", new int[]{0xff20160d, 0xff9c6638, 0xff6b4322, 0xff7d8a96});
-
     gateOpenBmp = makeSprite(
         "kkkk........kkkk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/" +
         "kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/kBBk........kBBk/" +
         "kBBk........kBBk/kBBk........kBBk/kbbk........kbbk/kbbk........kbbk/kbbk........kbbk/kkkk........kkkk",
         "kBb", new int[]{0xff20160d, 0xff9c6638, 0xff6b4322});
-
     campfireBmps[0] = makeSprite(
         ".......kk......./......kYYk....../.....kOYYOk...../.....kROOYk...../....kRROYYOk..../....kRRROORk..../" +
         "...kkBBRRBBkk.../..kSSBBBBBBSSk../.kSMMSbbbbSMMSk./.kSMMSkBBkSMMSk./.kSSSSkbbkSSSSk./..kSSkSSSSkSSk../" +
         "...kSSSSSSSSk.../....kkkkkkkk....",
         "kYORBbSM", new int[]{0xff201816, 0xffffe666, 0xffff8824, 0xffe03b1f, 0xff85522d, 0xff59341c, 0xff78818a, 0xffa6b0ba});
-
     campfireBmps[1] = makeSprite(
         "........kk....../.......kYYk...../......kOYYOk..../....kkROOYOk..../....kOYOYYOk..../....kRROOORk..../" +
         "...kkBBRRBBkk.../..kSSBBBBBBSSk../.kSMMSbbbbSMMSk./.kSMMSkBBkSMMSk./.kSSSSkbbkSSSSk./..kSSkSSSSkSSk../" +
         "...kSSSSSSSSk.../....kkkkkkkk....",
         "kYORBbSM", new int[]{0xff201816, 0xffffe666, 0xffff8824, 0xffe03b1f, 0xff85522d, 0xff59341c, 0xff78818a, 0xffa6b0ba});
-
     pondFullBmp = makeSprite(
         "......kkkkkkkkkkkk....../....kkBBBBBBBBBBBBkk..../..kkBBWWWWWWWWWWWWBBkk../.kBWWWWWWWWWWWWWWWWWWBk./" +
         ".kBWWLLLLWWWWWWWWWWWWBk./kBWWLLWWWWWWWWLLWWWWWWBk/kBWWWWWWWWWWWLLLLWWWWWBk/kBWWWWWWDDDDWWWWWWWWWWBk/" +
         "kBWWWWDDDDDDDDWWWWWWWWBk/kBWWWWWDDDDDDWWWWLLWWWBk/.kBWWWWWWWWWWWWWWLLWWBk./.kBWWWWWWLLWWWWWWWWWWBk./" +
         "..kkBWWWWWWWWWWWWWWBkk../....kkBBBBBBBBBBBBkk..../......kkkkkkkkkkkk......",
         "kBWDL", new int[]{0xff2a3b1f, 0xff8c7d52, 0xff2c7ec9, 0xff205ea3, 0xff7fd0ff});
-
     pondDryBmp = makeSprite(
         "......kkkkkkkkkkkk....../....kkBBBBBBBBBBBBkk..../..kkBBMMMMMMMMMMMMBBkk../.kBMMMMMMMMMMMMMMMMMMBk./" +
         ".kBMMMMDDDDDDDDMMMMMMBk./kBMMMDDDDDDDDDDDDMMMMMBk/kBMMMDDDDWWDDDDDDMMMMMBk/kBMMMDDDWWWWDDDDDMMMMMBk/" +
         "kBMMMMDDDDDDDDDDDMMMMMBk/kBMMMMMDDDDDDDDDMMMMMMBk/.kBMMMMMMMMMMMMMMMMMMBk./.kBMMMMMMMMMMMMMMMMMMBk./" +
         "..kkBMMMMMMMMMMMMMMBkk../....kkBBBBBBBBBBBBkk..../......kkkkkkkkkkkk......",
         "kBMDW", new int[]{0xff2a3b1f, 0xff8c7d52, 0xff6e603d, 0xff54492e, 0xff3f6c8a});
-
     berryBushRipeBmp = makeSprite(
         "....kkkkkk..../..kkGGLLGGkk../.kGGRRGGLLGGk./kGLLRRGGGGLLGk/kGGGGGGRRGGGGk/kDDRRGRRRGGDDk/" +
         "kDDDDGGGGDDDDk/kDGRRGDDDRRGDk/.kDDGGGGDDDDk./..kkDDDDDDkk../....kkkkkk....",
         "kDLGR", new int[]{0xff1a2b17, 0xff254d24, 0xff589444, 0xff396e35, 0xffe0343e});
-
     berryBushBareBmp = makeSprite(
         "....kkkkkk..../..kkGGLLGGkk../.kGGGGGGLLGGk./kGLLGGGGGGLLGk/kGGGGGGGGGGGGk/kDDGGGGGGGGDDk/" +
         "kDDDDGGGGDDDDk/kDGGGGDDDDGGDk/.kDDGGGGDDDDk./..kkDDDDDDkk../....kkkkkk....",
         "kDLG", new int[]{0xff1a2b17, 0xff254d24, 0xff589444, 0xff396e35});
-
-    foodDropBmp = makeSprite(
-        "....kGk.../..kkkkkk../.kRRRRRRk./kRRHRRRRRk/kRRRRRRRRk/kRRRRddRRk/.kRRddddk./..kkkkkk..",
+    foodDropBmp = makeSprite("....kGk.../..kkkkkk../.kRRRRRRk./kRRHRRRRRk/kRRRRRRRRk/kRRRRddRRk/.kRRddddk./..kkkkkk..",
         "kGRHd", new int[]{0xff241111, 0xff549c3d, 0xffd93232, 0xffff8c8c, 0xff9c1e1e});
-
-    logBmp = makeSprite(
-        "....kkkk../...kCCCBk./..kCCBBbk./..kBBbbbk./.kBBbbbk../.kBbbbbk../kBBbbbk.../kBbbbk..../kBbbk...../kbbk....../.kk.......",
+    logBmp = makeSprite("....kkkk../...kCCCBk./..kCCBBbk./..kBBbbbk./.kBBbbbk../.kBbbbbk../kBBbbbk.../kBbbbk..../kBbbk...../kbbk....../.kk.......",
         "kbBC", new int[]{0xff26170d, 0xff643d22, 0xff8a5733, 0xffd6a669});
-
-    rockBmp = makeSprite(
-        "....kkkk..../..kkLLLLkk../.kLLMMMMMMk./kLLMMMMMMMMk/kLMMMMMMMMDk/kMMMMMMMMDDk/kMMMMDDDDDDk/.kDDDDDDDDk./..kkkkkkkk..",
+    rockBmp = makeSprite("....kkkk..../..kkLLLLkk../.kLLMMMMMMk./kLLMMMMMMMMk/kLMMMMMMMMDk/kMMMMMMMMDDk/kMMMMDDDDDDk/.kDDDDDDDDk./..kkkkkkkk..",
         "kDML", new int[]{0xff23282e, 0xff5c646b, 0xff838c94, 0xffb3bcc4});
 
     int[] pPal = {0xff1c1816, 0xff7c4b2a, 0xff5b351c, 0xffe8b78f, 0xff1f1f24, 0xff326fc4, 0xff224e8f, 0xff2e3440, 0xff543622};
@@ -376,58 +340,4 @@ public class GameAssets {
     String zB = "............../....kkkkkk..../...kGGGGGGk.../..kGgGGGGGGk../..kGGKGGGGKk../..kGGGGGGGGk../" +
         "...kkGGGGkk.../.kRRRRRRRRRRk./..kRRrRRRRGGGk/..kRRrRRRGGGGk/..kRRRRRRkkkk./...kPPPPPPk.../" +
         "..kPPk..kPPk../..kddk..kddk../..kkk....kkk..";
-    zombieRight[0][0] = makeSprite(zA, "kGgKRrPd", z0Pal); zombieRight[0][1] = makeSprite(zB, "kGgKRrPd", z0Pal);
-    zombieRight[1][0] = makeSprite(zA, "kGgKRrPd", z1Pal); zombieRight[1][1] = makeSprite(zB, "kGgKRrPd", z1Pal);
-    zombieRight[2][0] = makeSprite(
-        "....kkkkkkkk..../...kGGGGGGGGk../..kGgGGGGGGGGk./..kGGGKGGGGKGk./..kGGGGGGGGGGk./...kkGGGGGGkk.../" +
-        ".kkRRRRRRRRRRkk./kRRRRrRRRRrRRGGG/kRRRRrRRRRrRRGGG/kRRRRRRRRRRRRkkk/..kRRRRRRRRRRk../" +
-        "..kPPPPkkPPPPk../..kPPPP..PPPPk../..kPPPP..PPPPk../..kdddd..ddddk../..kkkkk..kkkkk..", "kGgKRrPd", z2Pal);
-    zombieRight[2][1] = makeSprite(
-        "................/....kkkkkkkk..../...kGGGGGGGGk../..kGgGGGGGGGGk./..kGGGKGGGGKGk./..kGGGGGGGGGGk./" +
-        "...kkGGGGGGkk.../.kkRRRRRRRRRRkk./kRRRRrRRRRrRRGGG/kRRRRrRRRRrRRGGG/kRRRRRRRRRRRRkkk/..kRRRRRRRRRRk../" +
-        "..kPPPPkkPPPPk../.kPPPPk..kPPPPk./.kddddk..kddddk./.kkkkk....kkkkk.", "kGgKRrPd", z2Pal);
-    for (int v = 0; v < 3; v++) {
-      zombieLeft[v][0] = flipHorizontal(zombieRight[v][0]);
-      zombieLeft[v][1] = flipHorizontal(zombieRight[v][1]);
-    }
-
-    iconHeart = makeSprite(".kk...kk./kRRk.kRRk/kHRRkkRRk/kHRRRRRRk/kRRRRRRRk/.kRRRRRk./..kRRRk../...kRk.../....k....", "kRH", new int[]{0xff181014, 0xffd83b3b, 0xfff58080});
-    iconHunger = makeSprite("....kkkk./...kMMMMk/..kMHMMMk/..kMMMMMk/.kkMMMMk./kBBkkk.../kBkk...../kkk......", "kMHB", new int[]{0xff20140a, 0xffc66f2b, 0xffe8964e, 0xffe8dec8});
-    iconThirst = makeSprite("....k..../...kBk.../..kBBBk../.kBHBBBk./.kBHBBBk./kBBBBBBBk/kBBBBBBBk/.kBBBBBk./..kkkkk..", "kBH", new int[]{0xff101c2a, 0xff3b94e8, 0xff94d2ff});
-    iconGear = makeSprite("....kkk..../.kk.kWk.kk./kWWkkWkkWWk/.kWWWWWkk../kkWWkkkWWkk/kWWk...kWWk/kkWWkkkWWkk/..kkWWWWk../kWWkkWkkWWk/.kk.kWk.kk./....kkk....", "kW", new int[]{0xff141820, 0xffd8e2f0});
-  }
-
-  private static void drawTuft(Bitmap b, int x, int y) {
-    b.setPixel(x, y, 0xff496c2e); b.setPixel(x + 2, y, 0xff496c2e);
-    b.setPixel(x + 1, y + 1, 0xff496c2e); b.setPixel(x + 1, y, 0xff7fa756);
-  }
-
-  private static void drawFlower(Bitmap b, int x, int y) {
-    b.setPixel(x, y - 1, 0xfff5f5e6); b.setPixel(x, y + 1, 0xfff5f5e6);
-    b.setPixel(x - 1, y, 0xfff5f5e6); b.setPixel(x + 1, y, 0xfff5f5e6);
-    b.setPixel(x, y, 0xffe8c547);
-  }
-
-  private static Bitmap flipHorizontal(Bitmap src) {
-    Matrix m = new Matrix();
-    m.preScale(-1f, 1f);
-    return Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, false);
-  }
-
-  private static Bitmap makeSprite(String packed, String keys, int[] colors) {
-    String[] rows = packed.split("/");
-    int h = rows.length, w = 0;
-    for (String r : rows) if (r.length() > w) w = r.length();
-    Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-    for (int y = 0; y < h; y++) {
-      String row = rows[y];
-      for (int x = 0; x < row.length(); x++) {
-        char ch = row.charAt(x);
-        if (ch == '.') continue;
-        int idx = keys.indexOf(ch);
-        if (idx >= 0 && idx < colors.length) bmp.setPixel(x, y, colors[idx]);
-      }
-    }
-    return bmp;
-  }
-}
+    zombieRigh
