@@ -17,13 +17,21 @@ public class GameBuildings {
   public static final int TYPE_AUTO_SHOP = 8;
   public static final int TYPE_APARTMENT = 9;
 
+  // Biome identifiers
+  public static final int BIOME_GRASS = 0;
+  public static final int BIOME_DESERT = 1;
+  public static final int BIOME_SNOW = 2;
+  public static final int BIOME_CITY = 3;
+
   public static class Building {
     public float x, y, w, h;
     public int type;
+    public int biome;
     public String name;
 
-    public Building(float x, float y, float w, float h, int type, String name) {
-      this.x = x; this.y = y; this.w = w; this.h = h; this.type = type; this.name = name;
+    public Building(float x, float y, float w, float h, int type, int biome, String name) {
+      this.x = x; this.y = y; this.w = w; this.h = h;
+      this.type = type; this.biome = biome; this.name = name;
     }
 
     public boolean contains(float px, float py) {
@@ -33,7 +41,6 @@ public class GameBuildings {
 
   public final ArrayList<Building> buildings = new ArrayList<>();
 
-  // Pre-allocated paints to keep 60 FPS without lag
   private final Paint pFill = new Paint();
   private final Paint pStroke = new Paint();
   private final RectF dst = new RectF();
@@ -43,19 +50,35 @@ public class GameBuildings {
     pStroke.setStyle(Paint.Style.STROKE);
   }
 
-  // SPREAD OUT: Placed farther apart across the land so they aren't crammed together
+  /**
+   * Spawns houses squarely on the 4 intersection city lots, 
+   * plus satellite houses spread across the surrounding lands.
+   */
   public void generateCluster(float cx, float cy, String theme) {
-    if (theme.equals("suburbs")) {
-      buildings.add(new Building(cx - 130f, cy - 110f, 44f, 36f, TYPE_FAMILY_HOUSE, "Family House"));
-      buildings.add(new Building(cx + 90f,  cy - 110f, 40f, 36f, TYPE_GARAGE,       "Detached Garage"));
-      buildings.add(new Building(cx - 130f, cy + 90f,  46f, 38f, TYPE_GAS_STATION,  "Gas Station Mini-Mart"));
-      buildings.add(new Building(cx + 90f,  cy + 90f,  42f, 36f, TYPE_CLINIC,       "Rural Clinic"));
-    } else {
-      buildings.add(new Building(cx - 135f, cy - 115f, 46f, 38f, TYPE_PHARMACY,     "City Pharmacy"));
-      buildings.add(new Building(cx + 85f,  cy - 115f, 48f, 38f, TYPE_HARDWARE,     "Hardware Store"));
-      buildings.add(new Building(cx - 135f, cy + 85f,  44f, 40f, TYPE_POLICE,       "Police Post"));
-      buildings.add(new Building(cx + 85f,  cy + 85f,  50f, 42f, TYPE_DINER,        "City Diner"));
-    }
+    int currentBiome = BIOME_GRASS;
+    if (theme.contains("desert")) currentBiome = BIOME_DESERT;
+    else if (theme.contains("snow")) currentBiome = BIOME_SNOW;
+    else if (theme.contains("city")) currentBiome = BIOME_CITY;
+
+    // Standard roomy building footprint (Walkable & fits city intersection lots)
+    float bw = 70f;
+    float bh = 54f;
+
+    // --- 1. THE 4 INTERSECTION CORNER LOTS ---
+    // Top-Left Lot
+    buildings.add(new Building(cx - 78f, cy - 70f, bw, bh, TYPE_FAMILY_HOUSE, currentBiome, "Town House"));
+    // Top-Right Lot
+    buildings.add(new Building(cx + 12f, cy - 70f, bw, bh, TYPE_PHARMACY,     currentBiome, "Local Market"));
+    // Bottom-Left Lot
+    buildings.add(new Building(cx - 78f, cy + 18f, bw, bh, TYPE_CLINIC,       currentBiome, "Clinic / Home"));
+    // Bottom-Right Lot
+    buildings.add(new Building(cx + 12f, cy + 18f, bw, bh, TYPE_HARDWARE,     currentBiome, "Workshop"));
+
+    // --- 2. SPREAD OUT INTO OUTER LANDS / WILDERNESS ---
+    buildings.add(new Building(cx - 210f, cy - 140f, bw, bh, TYPE_FAMILY_HOUSE, currentBiome, "Outpost Cabin"));
+    buildings.add(new Building(cx + 170f, cy - 150f, bw, bh, TYPE_GARAGE,       currentBiome, "Storage Shed"));
+    buildings.add(new Building(cx - 190f, cy + 160f, bw, bh, TYPE_DINER,        currentBiome, "Rambler House"));
+    buildings.add(new Building(cx + 180f, cy + 170f, bw, bh, TYPE_APARTMENT,    currentBiome, "Wilderness Haven"));
   }
 
   public void updateAndRender(Canvas c, float cameraX, float cameraY, float playerX, float playerY) {
@@ -63,14 +86,10 @@ public class GameBuildings {
       float l = b.x - cameraX, t = b.y - cameraY;
       float r = l + b.w, btm = t + b.h;
 
-      // Screen culling: don't draw if completely offscreen
-      if (r < -20 || l > c.getWidth() + 20 || btm < -20 || t > c.getHeight() + 20) {
-        continue;
-      }
+      // Screen culling
+      if (r < -30 || l > c.getWidth() + 30 || btm < -30 || t > c.getHeight() + 30) continue;
 
-      boolean isPlayerInside = b.contains(playerX, playerY);
-
-      if (isPlayerInside) {
+      if (b.contains(playerX, playerY)) {
         drawInterior(c, l, t, r, btm, b);
       } else {
         drawExterior(c, l, t, r, btm, b);
@@ -78,141 +97,175 @@ public class GameBuildings {
     }
   }
 
-  // --- EXTERIOR (Detailed pixel roofs, siding, windows, and doorway) ---
+  // --- EXTERIOR (Biome-specific Stardew & Village style) ---
   private void drawExterior(Canvas c, float l, float t, float r, float btm, Building b) {
     // 1. Ground Drop Shadow
     pFill.setColor(0x55000000);
-    c.drawRect(l - 3f, btm - 3f, r + 4f, btm + 5f, pFill);
+    c.drawRect(l - 4f, btm - 3f, r + 5f, btm + 6f, pFill);
 
-    // 2. Base Wooden Siding
-    pFill.setColor(0xffc89d6c);
-    c.drawRect(l, t + b.h * 0.40f, r, btm, pFill);
+    int sidingColor, sidingLineColor, roofColor, roofDark, roofTrim;
 
-    // Wood plank horizontal lines
-    pStroke.setColor(0xff9e754a);
-    pStroke.setStrokeWidth(1.5f);
-    for (float ly = t + b.h * 0.50f; ly < btm; ly += 5f) {
+    // Pick colors based on Biome and Building Type
+    if (b.biome == BIOME_DESERT) {
+      sidingColor = 0xffdfbe8c; sidingLineColor = 0xffbe9d6b; // Sandstone
+      roofColor   = 0xffc86a3d; roofDark       = 0xff9c4e28; // Terracotta clay
+      roofTrim    = 0xffeed8b8;
+    } else if (b.biome == BIOME_SNOW) {
+      sidingColor = 0xff5a4332; sidingLineColor = 0xff402e21; // Dark pine log
+      roofColor   = 0xff3a5169; roofDark       = 0xff253648; // Slate with snow
+      roofTrim    = 0xffeef5fb; // Snow white trim
+    } else {
+      // Grass / Suburbs / City: Varied Stardew Village roofs
+      sidingColor = 0xffd4a773; sidingLineColor = 0xffa47949; roofTrim = 0xfffaeed9;
+      switch (b.type % 5) {
+        case 0: roofColor = 0xffb53a29; roofDark = 0xff832417; break; // Crimson Red
+        case 1: roofColor = 0xff296ca3; roofDark = 0xff1b4a72; break; // Cobalt Blue
+        case 2: roofColor = 0xff2e7d4a; roofDark = 0xff1c5330; break; // Forest Green
+        case 3: roofColor = 0xff7d488e; roofDark = 0xff583165; break; // Plum Purple
+        default:roofColor = 0xffc98327; roofDark = 0xff935b13; break; // Amber Gold
+      }
+    }
+
+    // 2. Base Wall Siding
+    pFill.setColor(sidingColor);
+    c.drawRect(l, t + b.h * 0.38f, r, btm, pFill);
+
+    pStroke.setColor(sidingLineColor);
+    pStroke.setStrokeWidth(1.6f);
+    for (float ly = t + b.h * 0.48f; ly < btm; ly += 6f) {
       c.drawLine(l, ly, r, ly, pStroke);
     }
 
-    // 3. Colored Shingle Roof (Styles match reference images)
-    int roofColorMain;
-    int roofColorDark;
-    int trimColor = 0xffe8caa4;
+    // 3. Roof Body & Shingle Overhang
+    pFill.setColor(roofColor);
+    c.drawRect(l - 3f, t - 4f, r + 3f, t + b.h * 0.42f, pFill);
 
-    switch (b.type) {
-      case TYPE_GARAGE:
-        roofColorMain = 0xff2c6b9e; roofColorDark = 0xff1f4e75; break; // Blue roof
-      case TYPE_GAS_STATION:
-      case TYPE_CLINIC:
-        roofColorMain = 0xff27ae60; roofColorDark = 0xff1e7e45; break; // Green roof
-      case TYPE_PHARMACY:
-        roofColorMain = 0xff8e44ad; roofColorDark = 0xff6c3483; break; // Purple roof
-      case TYPE_HARDWARE:
-        roofColorMain = 0xffd35400; roofColorDark = 0xffa04000; break; // Amber roof
-      default:
-        roofColorMain = 0xffb33927; roofColorDark = 0xff892b1e; break; // Classic Red roof
+    // Shingle rows
+    pStroke.setColor(roofDark);
+    pStroke.setStrokeWidth(2f);
+    for (float ry = t; ry < t + b.h * 0.39f; ry += 5f) {
+      c.drawLine(l - 3f, ry, r + 3f, ry, pStroke);
     }
 
-    // Roof body & overhang
-    pFill.setColor(roofColorMain);
-    c.drawRect(l - 2f, t - 3f, r + 2f, t + b.h * 0.45f, pFill);
-
-    // Shingle rows & pixel seams
-    pStroke.setColor(roofColorDark);
-    pStroke.setStrokeWidth(1.8f);
-    for (float ry = t; ry < t + b.h * 0.42f; ry += 4f) {
-      c.drawLine(l - 2f, ry, r + 2f, ry, pStroke);
+    // Snow Cap on roof for snow biomes
+    if (b.biome == BIOME_SNOW) {
+      pFill.setColor(0xfff5faff);
+      c.drawRect(l - 3f, t - 4f, r + 3f, t + 3f, pFill);
     }
 
-    // Roof bottom wooden trim
-    pFill.setColor(trimColor);
-    c.drawRect(l - 3f, t + b.h * 0.45f - 2f, r + 3f, t + b.h * 0.45f + 1f, pFill);
+    // Roof Trim
+    pFill.setColor(roofTrim);
+    c.drawRect(l - 4f, t + b.h * 0.42f - 2f, r + 4f, t + b.h * 0.42f + 2f, pFill);
 
-    // 4. Windows with Glass and Wood Frame
+    // 4. Windows with Glass, Frames & Window Boxes
     float winY = t + b.h * 0.52f;
-    float winH = 9f;
-    float winW = 8f;
+    float winW = 10f, winH = 11f;
 
-    // Left window
-    pFill.setColor(0xff74b9ff); // Glass blue
-    c.drawRect(l + 5f, winY, l + 5f + winW, winY + winH, pFill);
-    pStroke.setColor(0xff4a3525);
-    pStroke.setStrokeWidth(1.2f);
-    c.drawRect(l + 5f, winY, l + 5f + winW, winY + winH, pStroke);
+    // Left Window
+    pFill.setColor(0xff8ad2f8);
+    c.drawRect(l + 8f, winY, l + 8f + winW, winY + winH, pFill);
+    pStroke.setColor(0xff4a311d); pStroke.setStrokeWidth(1.5f);
+    c.drawRect(l + 8f, winY, l + 8f + winW, winY + winH, pStroke);
 
-    // Right window
-    pFill.setColor(0xff74b9ff);
-    c.drawRect(r - 5f - winW, winY, r - 5f, winY + winH, pFill);
-    c.drawRect(r - 5f - winW, winY, r - 5f, winY + winH, pStroke);
+    // Right Window
+    pFill.setColor(0xff8ad2f8);
+    c.drawRect(r - 8f - winW, winY, r - 8f, winY + winH, pFill);
+    c.drawRect(r - 8f - winW, winY, r - 8f, winY + winH, pStroke);
 
-    // 5. Open Entrance Doorway
-    float doorL = l + b.w * 0.35f;
-    float doorR = l + b.w * 0.65f;
-    pFill.setColor(0xff2d1f18); // Dark entryway
-    c.drawRect(doorL, btm - 10f, doorR, btm, pFill);
-    pFill.setColor(0xff5c3e28); // Door step
-    c.drawRect(doorL - 1f, btm - 2f, doorR + 1f, btm, pFill);
+    // Flower Box under left window (Grass/Suburbs)
+    if (b.biome == BIOME_GRASS) {
+      pFill.setColor(0xff5c3b21);
+      c.drawRect(l + 7f, winY + winH, l + 9f + winW, winY + winH + 3f, pFill);
+      pFill.setColor(0xffe74c3c); // Red flowers
+      c.drawCircle(l + 10f, winY + winH + 1f, 1.5f, pFill);
+      pFill.setColor(0xfff1c40f); // Yellow flower
+      c.drawCircle(l + 15f, winY + winH + 1f, 1.5f, pFill);
+    }
+
+    // 5. Wide Doorway (Matches the 22-unit walk-in opening)
+    float doorL = l + (b.w - 22f) / 2f;
+    float doorR = doorL + 22f;
+    pFill.setColor(0xff221711); // Dark entrance interior
+    c.drawRect(doorL, btm - 16f, doorR, btm, pFill);
+    pFill.setColor(0xff6e4a2d); // Doorway wood lintel
+    c.drawRect(doorL - 1f, btm - 18f, doorR + 1f, btm - 15f, pFill);
   }
 
-  // --- INTERIOR (Wooden floorboards, woven rug, bed, bookshelf) ---
+  // --- INTERIOR (SLYNYRD style: Spacious, open floor, perimeter furniture) ---
   private void drawInterior(Canvas c, float l, float t, float r, float btm, Building b) {
-    // 1. Hardwood Floor Planks
-    pFill.setColor(0xffc89d6c);
-    c.drawRect(l, t, r, btm, pFill);
-
-    pStroke.setColor(0xffab7e52);
-    pStroke.setStrokeWidth(1.2f);
-    for (float fx = l + 4f; fx < r - 2f; fx += 6f) {
-      c.drawLine(fx, t + 4f, fx, btm - 3f, pStroke);
+    // 1. Flooring
+    if (b.biome == BIOME_DESERT) {
+      pFill.setColor(0xffdeb887); // Warm sandstone tile
+      c.drawRect(l, t, r, btm, pFill);
+      pStroke.setColor(0xffc29b68); pStroke.setStrokeWidth(1.2f);
+      for (float fx = l + 8f; fx < r; fx += 8f) c.drawLine(fx, t, fx, btm, pStroke);
+      for (float fy = t + 8f; fy < btm; fy += 8f) c.drawLine(l, fy, r, fy, pStroke);
+    } else {
+      pFill.setColor(0xffc99d6d); // Hardwood planks
+      c.drawRect(l, t, r, btm, pFill);
+      pStroke.setColor(0xffab8152); pStroke.setStrokeWidth(1.2f);
+      for (float fx = l + 8f; fx < r - 2f; fx += 8f) c.drawLine(fx, t + 4f, fx, btm - 4f, pStroke);
     }
 
-    // 2. Thick Outer Walls (Matches original collision shape)
-    pFill.setColor(0xff4a3b32);
+    // 2. Thin Outer Walls (Leaves maximum walkable space)
+    pFill.setColor(0xff42362f);
     c.drawRect(l, t, r, t + 4f, pFill); // North
     c.drawRect(l, t, l + 4f, btm, pFill); // West
     c.drawRect(r - 4f, t, r, btm, pFill); // East
-    c.drawRect(l, btm - 4f, l + b.w * 0.35f, btm, pFill); // South-left
-    c.drawRect(l + b.w * 0.65f, btm - 4f, r, btm, pFill); // South-right
 
-    // 3. Central Woven Rug (Blue & Red pattern like Slynyrd reference)
-    float rugL = l + b.w * 0.28f, rugR = l + b.w * 0.72f;
-    float rugT = t + b.h * 0.38f, rugB = t + b.h * 0.72f;
-    pFill.setColor(0xff3d5a80); // Blue border
+    // Wide 22-unit doorway at bottom (No snagging)
+    float doorL = l + (b.w - 22f) / 2f;
+    float doorR = doorL + 22f;
+    c.drawRect(l, btm - 4f, doorL, btm, pFill); // South-left
+    c.drawRect(doorR, btm - 4f, r, btm, pFill); // South-right
+
+    // 3. Central Geometric Carpet (Flat on floor, doesn't block player)
+    float rugL = l + 16f, rugR = r - 16f;
+    float rugT = t + 15f, rugB = btm - 16f;
+    pFill.setColor(0xff36506c); // Outer border
     c.drawRect(rugL, rugT, rugR, rugB, pFill);
-    pFill.setColor(0xffb84a39); // Red body
-    c.drawRect(rugL + 2f, rugT + 2f, rugR - 2f, rugB - 2f, pFill);
-    pFill.setColor(0xffe0a96d); // Gold center diamond
-    c.drawRect(rugL + 5f, rugT + 4f, rugR - 5f, rugB - 4f, pFill);
+    pFill.setColor(0xffb84435); // Crimson field
+    c.drawRect(rugL + 3f, rugT + 3f, rugR - 3f, rugB - 3f, pFill);
+    pFill.setColor(0xffdfa85b); // Gold interior pattern
+    c.drawRect(rugL + 7f, rugT + 6f, rugR - 7f, rugB - 6f, pFill);
 
-    // 4. Bed (Top-right corner)
-    float bedL = r - 16f, bedR = r - 5f;
-    float bedT = t + 5f,  bedB = t + 19f;
-    pFill.setColor(0xff684128); // Wood frame
+    // 4. Bed (Pushed flush into Top-Right corner)
+    float bedL = r - 22f, bedR = r - 5f;
+    float bedT = t + 5f,  bedB = t + 24f;
+    pFill.setColor(0xff5c3b21); // Wood frame
     c.drawRect(bedL, bedT, bedR, bedB, pFill);
-    pFill.setColor(0xff5b92e5); // Blue quilt
-    c.drawRect(bedL + 1f, bedT + 4f, bedR - 1f, bedB - 1f, pFill);
-    pFill.setColor(0xffffffff); // White pillow
-    c.drawRect(bedL + 1.5f, bedT + 1.5f, bedR - 1.5f, bedT + 4f, pFill);
+    pFill.setColor(0xff4a8cd4); // Blanket
+    c.drawRect(bedL + 1f, bedT + 5f, bedR - 1f, bedB - 1f, pFill);
+    pFill.setColor(0xffffffff); // Pillow
+    c.drawRect(bedL + 2f, bedT + 2f, bedR - 2f, bedT + 5f, pFill);
 
-    // 5. Bookshelf (Top-left wall)
-    float shelfL = l + 5f, shelfR = l + 16f;
-    float shelfT = t + 5f, shelfB = t + 10f;
-    pFill.setColor(0xff6e4a2e); // Wooden shelf
+    // 5. Bookshelf (Flush against North-Left wall)
+    float shelfL = l + 6f, shelfR = l + 22f;
+    float shelfT = t + 5f, shelfB = t + 11f;
+    pFill.setColor(0xff6e472a); // Shelf
     c.drawRect(shelfL, shelfT, shelfR, shelfB, pFill);
-    pFill.setColor(0xffc0392b); // Red book
-    c.drawRect(shelfL + 1.5f, shelfT + 1f, shelfL + 3.5f, shelfB - 1f, pFill);
-    pFill.setColor(0xff27ae60); // Green book
-    c.drawRect(shelfL + 4.5f, shelfT + 1f, shelfL + 6.5f, shelfB - 1f, pFill);
-    pFill.setColor(0xfff39c12); // Gold book
-    c.drawRect(shelfL + 7.5f, shelfT + 1f, shelfL + 9.5f, shelfB - 1f, pFill);
+    pFill.setColor(0xffc0392b); // Books
+    c.drawRect(shelfL + 2f, shelfT + 1f, shelfL + 5f, shelfB - 1f, pFill);
+    pFill.setColor(0xff27ae60);
+    c.drawRect(shelfL + 6f, shelfT + 1f, shelfL + 9f, shelfB - 1f, pFill);
+    pFill.setColor(0xfff39c12);
+    c.drawRect(shelfL + 10f, shelfT + 1f, shelfL + 14f, shelfB - 1f, pFill);
+
+    // 6. Nightstand & Potted Plant (Flush against Top-Center wall)
+    float potX = l + (b.w / 2f) - 4f;
+    pFill.setColor(0xff995d3f); // Terracotta pot
+    c.drawRect(potX, t + 5f, potX + 8f, t + 10f, pFill);
+    pFill.setColor(0xff2ecc71); // Green plant leaves
+    c.drawCircle(potX + 4f, t + 5f, 3.5f, pFill);
   }
 
-  // PRESERVED: Exact zombie collision logic untouched
+  // Zombie collision logic with the wide 22-unit doorway
   public boolean isBlockedForZombies(float zx, float zy) {
     for (Building b : buildings) {
       if (zx >= b.x && zx <= b.x + b.w && zy >= b.y && zy <= b.y + b.h) {
-        boolean doorGap = (zx >= b.x + b.w * 0.35f && zx <= b.x + b.w * 0.65f && zy >= b.y + b.h - 6f);
+        float doorL = b.x + (b.w - 22f) / 2f;
+        float doorR = doorL + 22f;
+        boolean doorGap = (zx >= doorL && zx <= doorR && zy >= b.y + b.h - 6f);
         if (!doorGap) return true;
       }
     }
