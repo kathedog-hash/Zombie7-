@@ -178,28 +178,35 @@ public class GameView extends View {
     foodDrops.clear(); bolts.clear(); floatingTexts.clear(); choppedTrees.clear(); structures.clear();
     buildingManager.buildings.clear();
 
-    // BIG, WALKABLE HOMES (96 x 74) SPREAD ACROSS ALL BIOMES
     float bw = 96f, bh = 74f;
 
-    // 1. Forest / Starting Grassland Area
-    buildingManager.buildings.add(new GameBuildings.Building(-140f, -160f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Forest Cottage"));
-    buildingManager.buildings.add(new GameBuildings.Building(110f,  -160f, bw, bh, GameBuildings.TYPE_PHARMACY,     GameBuildings.BIOME_GRASS, "Village Market"));
-    buildingManager.buildings.add(new GameBuildings.Building(-140f, 110f,  bw, bh, GameBuildings.TYPE_HARDWARE,     GameBuildings.BIOME_GRASS, "Craft Shop"));
-    buildingManager.buildings.add(new GameBuildings.Building(110f,  110f,  bw, bh, GameBuildings.TYPE_DINER,        GameBuildings.BIOME_GRASS, "Village Diner"));
+    // --- PROCEDURAL WORLD-WIDE BUILDING GENERATION ---
+    // Generates homes across all sectors (from -1000 to +1000 in all directions)
+    for (int sx = -4; sx <= 4; sx++) {
+      for (int sy = -4; sy <= 4; sy++) {
+        float cx = sx * 256f;
+        float cy = sy * 256f;
+        int bType = getBiome(cx, cy);
 
-    // 2. North Snow Biome (wy < -320f)
-    buildingManager.buildings.add(new GameBuildings.Building(-130f, -440f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_SNOW, "Snow Lodge"));
-    buildingManager.buildings.add(new GameBuildings.Building(110f,  -460f, bw, bh, GameBuildings.TYPE_GARAGE,       GameBuildings.BIOME_SNOW, "Ice Cabin"));
+        int bBiome = GameBuildings.BIOME_GRASS;
+        if (bType == BIOME_DESERT) bBiome = GameBuildings.BIOME_DESERT;
+        else if (bType == BIOME_SNOW) bBiome = GameBuildings.BIOME_SNOW;
+        else if (bType == BIOME_CITY) bBiome = GameBuildings.BIOME_CITY;
 
-    // 3. South Desert Biome (wy > 360f)
-    buildingManager.buildings.add(new GameBuildings.Building(-130f, 460f,  bw, bh, GameBuildings.TYPE_CLINIC,       GameBuildings.BIOME_DESERT, "Desert Outpost"));
-    buildingManager.buildings.add(new GameBuildings.Building(110f,  480f,  bw, bh, GameBuildings.TYPE_HARDWARE,     GameBuildings.BIOME_DESERT, "Sand Dwelling"));
+        if (isCitySector(sx, sy) || (sx == 0 && sy == 0)) {
+          // Intersection lots
+          buildingManager.buildings.add(new GameBuildings.Building(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Town House"));
+          buildingManager.buildings.add(new GameBuildings.Building(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY,     bBiome, "Market"));
+          buildingManager.buildings.add(new GameBuildings.Building(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,       bBiome, "Clinic"));
+          buildingManager.buildings.add(new GameBuildings.Building(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_HARDWARE,     bBiome, "Workshop"));
+        } else if ((cellHash(sx, sy) % 3) == 0) {
+          // Rural / Wilderness Outposts
+          buildingManager.buildings.add(new GameBuildings.Building(cx - 60f, cy - 50f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Outpost Shelter"));
+        }
+      }
+    }
 
-    // 4. East & West City Zones (|wx| > 380f)
-    buildingManager.buildings.add(new GameBuildings.Building(-480f, -40f,  bw, bh, GameBuildings.TYPE_POLICE,       GameBuildings.BIOME_CITY, "West Precinct"));
-    buildingManager.buildings.add(new GameBuildings.Building(480f,  -40f,  bw, bh, GameBuildings.TYPE_APARTMENT,    GameBuildings.BIOME_CITY, "East Townhouse"));
-
-    for (int i = 0; i < 24; i++) {
+    for (int i = 0; i < 28; i++) {
       float rx = random.nextInt(440) - 220, ry = random.nextInt(280) - 140;
       if (Math.hypot(rx, ry) < 28) rx += 40;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f))
@@ -267,7 +274,6 @@ public class GameView extends View {
   private static boolean isCityRoad(int lx, int ly) { return lx == 6 || lx == 7 || ly == 7 || ly == 8; }
   private static boolean isCitySidewalk(int lx, int ly) { return !isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9); }
 
-  // METAL GRIDS REMOVED: returns false so no dark grid ruins spawn
   private static boolean isCityBuildingTile(int gx, int gy) {
     return false;
   }
@@ -289,19 +295,34 @@ public class GameView extends View {
     return (cellHash(gx, gy) % 13) == 0;
   }
 
+  // --- COLLISION: ONLY OUTER WALLS ARE SOLID. INTERIOR AND DOORWAY ARE OPEN ---
   private boolean isSolidImpassable(int gx, int gy) {
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
     int biome = getBiome(wx, wy);
     if (biome == BIOME_CITY || isCityTile(gx, gy)) {
       if (isCityBuildingTile(gx, gy) || isWreckedCarTile(gx, gy) || isRubbleTile(gx, gy)) return true;
     }
+
     for (GameBuildings.Building b : buildingManager.buildings) {
       if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
-        float doorW = 32f;
+        float wallT = 6f;
+        float doorW = 34f;
         float doorL = b.x + (b.w - doorW) / 2f;
         float doorR = doorL + doorW;
-        boolean doorGap = (wx >= doorL && wx <= doorR && wy >= b.y + b.h - 10f);
-        if (!doorGap) return true;
+
+        // North, West, East walls block the player
+        if (wy <= b.y + wallT) return true;
+        if (wx <= b.x + wallT) return true;
+        if (wx >= b.x + b.w - wallT) return true;
+
+        // South wall blocks, EXCEPT the doorway opening
+        if (wy >= b.y + b.h - wallT) {
+          if (wx >= doorL && wx <= doorR) return false; // DOOR IS WALKABLE
+          return true; // Wall left/right of door is solid
+        }
+
+        // Inside room floor is 100% walkable!
+        return false;
       }
     }
     return false;
@@ -655,11 +676,11 @@ public class GameView extends View {
     }
     uiPaint.setColor(0x20ffffff); c.drawLine(cx, minimapRect.top, cx, minimapRect.bottom, uiPaint); c.drawLine(minimapRect.left, cy, minimapRect.right, cy, uiPaint);
 
-    // Draw houses on the minimap as neat colored icons
+    // Draw all buildings on the minimap
     for (GameBuildings.Building b : buildingManager.buildings) {
       float dx = (b.x + b.w / 2f) - px, dy = (b.y + b.h / 2f) - py;
       if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
-        uiPaint.setColor(b.biome == BIOME_DESERT ? 0xffc86a3d : (b.biome == BIOME_SNOW ? 0xff4d6d8f : 0xffa83232));
+        uiPaint.setColor(b.biome == GameBuildings.BIOME_DESERT ? 0xffc86a3d : (b.biome == GameBuildings.BIOME_SNOW ? 0xff4d6d8f : 0xffa83232));
         float bwSc = Math.max(2.5f * dp, (b.w / 2f) * sc);
         float bhSc = Math.max(2f * dp, (b.h / 2f) * sc);
         c.drawRect(cx + dx * sc - bwSc, cy + dy * sc - bhSc, cx + dx * sc + bwSc, cy + dy * sc + bhSc, uiPaint);
@@ -981,7 +1002,7 @@ public class GameView extends View {
         sfxFlags |= 8; resources.remove(i);
       } else if (d > 360f) resources.remove(i);
     }
-    if (resources.size() < 26 && (resourceRespawnTimer += dt) >= 3f) {
+    if (resources.size() < 28 && (resourceRespawnTimer += dt) >= 3f) {
       resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f))
