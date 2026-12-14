@@ -1,3 +1,5 @@
+
+
 package com.survivalcraft.game;
 
 import android.content.Context;
@@ -66,11 +68,13 @@ public class GameView extends View {
 
   private static final float VIRTUAL_HEIGHT = 270f, SWING_DURATION = 0.22f, GRID_SIZE = 16f;
 
-  private static final int TREE_CELL = 36;
+  private static final int TREE_CELL = 28;
 
   private static final int STATE_MENU = 0, STATE_PLAYING = 1;
 
   private static final int ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4, ST_TOWER = 5;
+
+  private static final int AN_DEER = 0, AN_RABBIT = 1, AN_FOX = 2, AN_CHICKEN = 3;
 
   private static final int[] COST_W = {2, 0, 3, 4, 2, 8}, COST_S = {0, 2, 1, 2, 1, 6};
 
@@ -92,9 +96,9 @@ public class GameView extends View {
 
   private final Bitmap[] grassTiles = new Bitmap[8], snowTiles = new Bitmap[3], sandTiles = new Bitmap[3], roadTiles = new Bitmap[2], campfireBmps = new Bitmap[2];
 
-  private final Bitmap[][] pathTiles = new Bitmap[16][2];
+  private final Bitmap[][] pathTiles = new Bitmap[16][2], lakeTiles = new Bitmap[16][2], snowLakeTiles = new Bitmap[16][2];
 
-  private final Bitmap[] pathCorners = new Bitmap[4];
+  private final Bitmap[] pathCorners = new Bitmap[4], lakeCorners = new Bitmap[4], snowLakeCorners = new Bitmap[4];
 
   private final Bitmap[] forestTrees = new Bitmap[6], fernBmps = new Bitmap[2], mushroomBmps = new Bitmap[3], flowerPatchBmps = new Bitmap[3];
 
@@ -102,7 +106,9 @@ public class GameView extends View {
 
   private final Bitmap[][] zombieRight = new Bitmap[3][2], zombieLeft = new Bitmap[3][2];
 
-  private Bitmap sidewalkBmp, ruinWallBmp, rubbleBmp, wreckedCarBmp, streetlampBmp, pebblePatchBmp;
+  private final Bitmap[][] animalRight = new Bitmap[4][2], animalLeft = new Bitmap[4][2];
+
+  private Bitmap sidewalkBmp, ruinWallBmp, rubbleBmp, wreckedCarBmp, streetlampBmp, pebblePatchBmp, lilyPadBmp;
 
   private Bitmap pineTreeBmp, oakTreeBmp, snowPineBmp, stumpBmp, logBmp, rockBmp, snowRockBmp, cactusBmp;
 
@@ -174,7 +180,7 @@ public class GameView extends View {
 
   private float hungerDrainTimer = 0f, thirstDrainTimer = 0f, starveDrainTimer = 0f;
 
-  private float survivalSeconds = 0f, spawnTimer = 0f, resourceRespawnTimer = 0f;
+  private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f;
 
   private long lastFrameNs = 0L;
 
@@ -187,6 +193,8 @@ public class GameView extends View {
   private Thread audioThread;
 
   private final ArrayList<Zombie> zombies = new ArrayList<>();
+
+  private final ArrayList<Animal> animals = new ArrayList<>();
 
   private final ArrayList<Resource> resources = new ArrayList<>();
 
@@ -227,6 +235,30 @@ public class GameView extends View {
       else if (v == 2) { hp = 4; speed = 17f; damage = 13; }
 
       else { hp = 2; speed = 24f; damage = 8; }
+
+    }
+
+  }
+
+  private static class Animal {
+
+    float x, y, vx, vy, speed, animOffset, stateTimer, dirX, dirY, hopPhase, hitFlash;
+
+    int type, hp;
+
+    boolean alive = true, facingRight = true, fleeing = false, movingNow = false;
+
+    Animal(float x, float y, int t, float anim) {
+
+      this.x = x; this.y = y; this.type = t; this.animOffset = anim;
+
+      if (t == AN_DEER) { hp = 2; speed = 46f; }
+
+      else if (t == AN_RABBIT) { hp = 1; speed = 50f; }
+
+      else if (t == AN_FOX) { hp = 2; speed = 47f; }
+
+      else { hp = 1; speed = 36f; }
 
     }
 
@@ -366,6 +398,22 @@ public class GameView extends View {
 
   }
 
+  private static boolean overlapsLakeRect(float x, float y, float w, float h) {
+
+    for (float sx = x - 8f; sx <= x + w + 8f; sx += 16f) {
+
+      for (float sy = y - 8f; sy <= y + h + 8f; sy += 16f) {
+
+        if (isLakeAt(sx, sy)) return true;
+
+      }
+
+    }
+
+    return false;
+
+  }
+
   private void checkProceduralSpawns() {
 
     int csx = ((int) Math.floor(px / GRID_SIZE) + 8) >> 4;
@@ -390,6 +438,16 @@ public class GameView extends View {
 
   }
 
+  private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
+
+    if (!overlapsLakeRect(bx, by, bw, bh)) {
+
+      buildingManager.buildings.add(new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name));
+
+    }
+
+  }
+
   private void spawnSectorBuildings(int sx, int sy) {
 
     float cx = sx * 256f, cy = sy * 256f;
@@ -408,27 +466,35 @@ public class GameView extends View {
 
     int h = cellHash(sx, sy);
 
-    if (isCitySector(sx, sy) || (sx == 0 && sy == 0)) {
+    if (sx == 0 && sy == 0) {
 
-      buildingManager.buildings.add(new GameBuildings.Building(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage"));
+      // Keep spawn open for trees, lakes, and animals while placing 2 nearby safe shelters
 
-      buildingManager.buildings.add(new GameBuildings.Building(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY,     bBiome, "Market"));
+      addBuildingIfDry(120f, -110f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
 
-      buildingManager.buildings.add(new GameBuildings.Building(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,       bBiome, "Clinic"));
+      addBuildingIfDry(-155f, -120f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Workshop");
 
-      buildingManager.buildings.add(new GameBuildings.Building(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_HARDWARE,     bBiome, "Workshop"));
+    } else if (isCitySector(sx, sy)) {
 
-      if ((h % 5) == 0 && (sx != 0 || sy != 0)) {
+      addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
 
-        buildingManager.buildings.add(new GameBuildings.Building(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven"));
+      addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY,     bBiome, "Market");
+
+      addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,       bBiome, "Clinic");
+
+      addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_HARDWARE,     bBiome, "Workshop");
+
+      if ((h % 5) == 0) {
+
+        addBuildingIfDry(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven");
 
       }
 
-    } else if ((h % 3) == 0) {
+    } else if ((h % 4) == 0) {
 
       float offX = ((h % 7) - 3) * 20f, offY = (((h >> 4) % 7) - 3) * 20f;
 
-      buildingManager.buildings.add(new GameBuildings.Building(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cabin"));
+      addBuildingIfDry(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cabin");
 
     }
 
@@ -456,13 +522,13 @@ public class GameView extends View {
 
     hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
 
-    survivalSeconds = 0f; spawnTimer = 0f; resourceRespawnTimer = 0f;
+    survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f;
 
     buildMode = false; settingsOpen = false; craftOpen = false;
 
     hasMoved = false; hasAttacked = false; hintFadeTimer = 1.0f; hintDismissed = false;
 
-    zombies.clear(); resources.clear(); ponds.clear(); berryBushes.clear();
+    zombies.clear(); animals.clear(); resources.clear(); ponds.clear(); berryBushes.clear();
 
     foodDrops.clear(); bolts.clear(); floatingTexts.clear(); choppedTrees.clear(); structures.clear();
 
@@ -484,17 +550,17 @@ public class GameView extends View {
 
     }
 
-    spawnPondAtAngle(85f, 115f);
+    for (int i = 0; i < 3; i++) spawnPondAtAngle(125f, 270f);
 
-    for (int i = 0; i < 5; i++) spawnPondAtAngle(135f, 290f);
+    spawnBushAtAngle(55f, 110f);
 
-    spawnBushAtAngle(65f, 115f);
+    spawnBushAtAngle(85f, 145f);
 
-    spawnBushAtAngle(90f, 145f);
+    for (int i = 0; i < 7; i++) spawnBushAtAngle(140f, 290f);
 
-    for (int i = 0; i < 6; i++) spawnBushAtAngle(140f, 290f);
+    for (int i = 0; i < 6; i++) spawnZombieNearPlayer(105f, 195f);
 
-    for (int i = 0; i < 6; i++) spawnZombieNearPlayer(95f, 185f);
+    for (int i = 0; i < 10; i++) spawnAnimalNearPlayer(45f, 185f);
 
   }
 
@@ -506,7 +572,7 @@ public class GameView extends View {
 
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
 
-      if (getBiome(x, y) != BIOME_CITY && !overlapsBuilding(x, y, 30f)) { ponds.add(new Pond(x, y)); return; }
+      if (getBiome(x, y) != BIOME_CITY && !isLakeAt(x, y) && !overlapsBuilding(x, y, 30f)) { ponds.add(new Pond(x, y)); return; }
 
     }
 
@@ -550,19 +616,95 @@ public class GameView extends View {
 
   }
 
+  private void spawnAnimalNearPlayer(float minD, float maxD) {
+
+    for (int attempt = 0; attempt < 14; attempt++) {
+
+      double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
+
+      float ax = px + (float) Math.cos(a) * d, ay = py + (float) Math.sin(a) * d;
+
+      int gx = (int) Math.floor(ax / GRID_SIZE), gy = (int) Math.floor(ay / GRID_SIZE);
+
+      if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy)) || overlapsBuilding(ax, ay, 8f)) continue;
+
+      int biome = getBiome(ax, ay);
+
+      int type;
+
+      float r = random.nextFloat();
+
+      if (biome == BIOME_SNOW) type = (r < 0.55f) ? AN_FOX : AN_RABBIT;
+
+      else if (biome == BIOME_DESERT) type = (r < 0.65f) ? AN_RABBIT : AN_CHICKEN;
+
+      else {
+
+        if (r < 0.30f) type = AN_DEER;
+
+        else if (r < 0.62f) type = AN_RABBIT;
+
+        else if (r < 0.82f) type = AN_FOX;
+
+        else type = AN_CHICKEN;
+
+      }
+
+      animals.add(new Animal(ax, ay, type, random.nextFloat() * 10f));
+
+      return;
+
+    }
+
+  }
+
+  private static float hash2D(int ix, int iy) {
+
+    int h = (ix * 374761393) ^ (iy * 668265263) ^ 0x5bd1e995;
+
+    h = (h ^ (h >> 13)) * 1274126177;
+
+    return ((h ^ (h >> 16)) & 0x7fffffff) / (float) 0x7fffffff;
+
+  }
+
+  private static float smoothNoise(float x, float y) {
+
+    int ix = (int) Math.floor(x), iy = (int) Math.floor(y);
+
+    float fx = x - ix, fy = y - iy;
+
+    float ux = fx * fx * (3f - 2f * fx), uy = fy * fy * (3f - 2f * fy);
+
+    float a = hash2D(ix, iy), b = hash2D(ix + 1, iy);
+
+    float c = hash2D(ix, iy + 1), d = hash2D(ix + 1, iy + 1);
+
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+
+  }
+
+  private static float fbmNoise(float x, float y) {
+
+    return smoothNoise(x, y) * 0.65f + smoothNoise(x * 2.03f + 17.1f, y * 2.03f - 9.4f) * 0.35f;
+
+  }
+
   private static final int BIOME_FOREST = 0, BIOME_SNOW = 1, BIOME_DESERT = 2, BIOME_CITY = 3;
 
   private static int getBiome(float wx, float wy) {
 
-    double distFromCenter = Math.hypot(wx, wy);
+    int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
 
-    if (distFromCenter < 350f) return BIOME_FOREST;
+    if (isCitySector((gx + 8) >> 4, (gy + 8) >> 4)) return BIOME_CITY;
 
-    if (wy < -320f) return BIOME_SNOW;
+    if (Math.hypot(wx, wy) < 150f) return BIOME_FOREST;
 
-    if (wy > 360f) return BIOME_DESERT;
+    float temp = fbmNoise(wx * 0.0014f + 3.1f, wy * 0.0014f - 2.7f);
 
-    if (Math.abs(wx) > 380f) return BIOME_CITY;
+    if (temp < 0.30f) return BIOME_SNOW;
+
+    if (temp > 0.72f) return BIOME_DESERT;
 
     return BIOME_FOREST;
 
@@ -570,21 +712,55 @@ public class GameView extends View {
 
   private static long gridKey(int gx, int gy) { return (((long) gx) << 32) | (gy & 0xffffffffL); }
 
-  private static int cellHash(int tx, int ty) { return Math.abs((tx * 73856093) ^ (ty * 19349663) ^ 0x5bd1e995); }
+  private static int cellHash(int tx, int ty) { return ((tx * 73856093) ^ (ty * 19349663) ^ 0x5bd1e995) & 0x7fffffff; }
+
+  private static boolean isLakeAt(float wx, float wy) {
+
+    if (Math.hypot(wx, wy) < 34f) return false;
+
+    int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
+
+    if (isCityTile(gx, gy)) return false;
+
+    // Guaranteed big scenic lake near spawn
+
+    float dx = wx + 108f, dy = wy - 64f;
+
+    float dSpawnLake = (float) Math.hypot(dx * 0.92f, dy * 1.12f);
+
+    float warp = (fbmNoise(wx * 0.025f, wy * 0.025f) - 0.5f) * 26f;
+
+    if (dSpawnLake + warp < 46f) return true;
+
+    int biome = getBiome(wx, wy);
+
+    float lv = fbmNoise(wx * 0.0062f - 4.2f, wy * 0.0062f + 7.9f);
+
+    if (biome == BIOME_DESERT) return lv > 0.75f;
+
+    return lv > 0.655f;
+
+  }
+
+  private static boolean isLakeTile(int tx, int ty) {
+
+    return isLakeAt(tx * 16f + 8f, ty * 16f + 8f);
+
+  }
 
   private static boolean isForestPath(float wx, float wy) {
 
-    if (getBiome(wx, wy) != BIOME_FOREST) return false;
+    if (getBiome(wx, wy) != BIOME_FOREST || isLakeAt(wx, wy)) return false;
 
-    if (Math.hypot(wx, wy) < 26f) return true;
+    if (Math.hypot(wx, wy) < 22f) return true;
 
     float hTrail = (float) (Math.sin(wx * 0.017) * 34.0 + Math.cos(wx * 0.007) * 20.0);
 
-    if (Math.abs(wy - hTrail) < 17f) return true;
+    if (Math.abs(wy - hTrail) < 12f) return true;
 
     float vTrail = (float) (Math.cos(wy * 0.016) * 36.0 + Math.sin(wy * 0.008) * 18.0);
 
-    if (Math.abs(wx - vTrail) < 17f) return true;
+    if (Math.abs(wx - vTrail) < 12f) return true;
 
     return false;
 
@@ -592,7 +768,7 @@ public class GameView extends View {
 
   private static boolean isForestPathTile(int tx, int ty) {
 
-    if (isCityTile(tx, ty)) return false;
+    if (isCityTile(tx, ty) || isLakeTile(tx, ty)) return false;
 
     return isForestPath(tx * 16f + 8f, ty * 16f + 8f);
 
@@ -600,17 +776,13 @@ public class GameView extends View {
 
   private static boolean isCitySector(int sx, int sy) {
 
-    if (sx == 0 && sy == 0) return false;
+    if (Math.abs(sx) <= 1 && Math.abs(sy) <= 1) return false;
 
-    return (sx == 2 && sy == 0) || (sx == -2 && sy == 0) || (sx == 0 && sy == 2) || (cellHash(sx, sy) % 4 == 0);
+    return (cellHash(sx, sy) % 7) == 0;
 
   }
 
   private static boolean isCityTile(int gx, int gy) {
-
-    float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
-
-    if (getBiome(wx, wy) == BIOME_CITY) return true;
 
     return isCitySector((gx + 8) >> 4, (gy + 8) >> 4);
 
@@ -668,6 +840,8 @@ public class GameView extends View {
 
   private boolean isSolidImpassable(int gx, int gy) {
 
+    if (isLakeTile(gx, gy)) return true;
+
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
 
     int biome = getBiome(wx, wy);
@@ -714,15 +888,19 @@ public class GameView extends View {
 
   private static boolean isSolidToPlayer(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_TOWER; }
 
-  private static float treeWorldX(int tx, int hash) { return tx * TREE_CELL + 6 + (hash % 22); }
+  private static float treeWorldX(int tx, int hash) { return tx * TREE_CELL + 7 + (hash % 14); }
 
-  private static float treeWorldY(int ty, int hash) { return ty * TREE_CELL + 6 + ((hash >> 5) % 22); }
+  private static float treeWorldY(int ty, int hash) { return ty * TREE_CELL + 7 + ((hash >> 5) % 14); }
 
   private static boolean hasTreeAtCell(int tx, int ty, int hash) {
 
     float wx = treeWorldX(tx, hash), wy = treeWorldY(ty, hash);
 
-    if (Math.hypot(wx, wy) < 42f) return false;
+    if (Math.hypot(wx, wy) < 26f) return false;
+
+    if (isLakeAt(wx, wy) || isLakeAt(wx - 10f, wy) || isLakeAt(wx + 10f, wy)
+
+        || isLakeAt(wx, wy - 10f) || isLakeAt(wx, wy + 10f)) return false;
 
     int biome = getBiome(wx, wy);
 
@@ -732,15 +910,29 @@ public class GameView extends View {
 
     if (biome == BIOME_FOREST) {
 
-      if (isForestPath(wx, wy) || isForestPath(wx - 11f, wy) || isForestPath(wx + 11f, wy)
+      if (isForestPath(wx, wy) || isForestPath(wx - 7f, wy) || isForestPath(wx + 7f, wy)
 
-          || isForestPath(wx, wy - 11f) || isForestPath(wx, wy + 11f)) return false;
+          || isForestPath(wx, wy - 7f) || isForestPath(wx, wy + 7f)) return false;
 
-      return (hash % 3) == 0;
+      float density = fbmNoise(wx * 0.0055f + 11.3f, wy * 0.0055f + 4.7f);
+
+      if (density > 0.45f) return (hash % 2) == 0;
+
+      if (density > 0.28f) return (hash % 3) == 0;
+
+      return (hash % 7) == 0;
 
     }
 
-    return (hash % (biome == BIOME_SNOW ? 5 : 7)) == 0;
+    if (biome == BIOME_SNOW) {
+
+      float density = fbmNoise(wx * 0.005f - 6.1f, wy * 0.005f + 3.2f);
+
+      return (hash % (density > 0.45f ? 3 : 5)) == 0;
+
+    }
+
+    return (hash % 8) == 0;
 
   }
 
@@ -876,6 +1068,8 @@ public class GameView extends View {
 
     int sY = (int) Math.floor(cameraY / tile) - 1, eY = sY + (int) Math.ceil(viewH / tile) + 3;
 
+    int rippleStep = (int) (survivalSeconds * 2.5f + menuPanTime * 2.5f);
+
     for (int tx = sX; tx < eX; tx++) for (int ty = sY; ty < eY; ty++) {
 
       float wx = tx * tile + 8f, wy = ty * tile + 8f;
@@ -884,11 +1078,41 @@ public class GameView extends View {
 
       Bitmap b;
 
-      boolean drawCorners = false;
+      Bitmap[] cornerSet = null;
 
       int edgeMask = 0;
 
-      if (biome == BIOME_CITY || isCityTile(tx, ty)) {
+      boolean isWater = false;
+
+      if (isLakeTile(tx, ty)) {
+
+        isWater = true;
+
+        if (!isLakeTile(tx, ty - 1)) edgeMask |= 1;
+
+        if (!isLakeTile(tx + 1, ty)) edgeMask |= 2;
+
+        if (!isLakeTile(tx, ty + 1)) edgeMask |= 4;
+
+        if (!isLakeTile(tx - 1, ty)) edgeMask |= 8;
+
+        int var = (cellHash(tx, ty) + ((edgeMask == 0) ? (rippleStep / 3) : 0)) & 1;
+
+        if (biome == BIOME_SNOW) {
+
+          b = snowLakeTiles[edgeMask][var];
+
+          cornerSet = snowLakeCorners;
+
+        } else {
+
+          b = lakeTiles[edgeMask][var];
+
+          cornerSet = lakeCorners;
+
+        }
+
+      } else if (biome == BIOME_CITY || isCityTile(tx, ty)) {
 
         int lx = (tx + 8) & 15, ly = (ty + 8) & 15;
 
@@ -922,7 +1146,7 @@ public class GameView extends View {
 
         b = pathTiles[edgeMask][cellHash(tx, ty) % 2];
 
-        drawCorners = true;
+        cornerSet = pathCorners;
 
       } else {
 
@@ -942,15 +1166,39 @@ public class GameView extends View {
 
       c.drawBitmap(b, srcRect, dstRect, spritePaint);
 
-      if (drawCorners) {
+      if (cornerSet != null) {
 
-        if ((edgeMask & (1 | 8)) == 0 && !isForestPathTile(tx - 1, ty - 1)) drawCornerOverlay(c, pathCorners[0], dx, dy);
+        if (isWater) {
 
-        if ((edgeMask & (1 | 2)) == 0 && !isForestPathTile(tx + 1, ty - 1)) drawCornerOverlay(c, pathCorners[1], dx + 11f, dy);
+          if ((edgeMask & (1 | 8)) == 0 && !isLakeTile(tx - 1, ty - 1)) drawCornerOverlay(c, cornerSet[0], dx, dy);
 
-        if ((edgeMask & (4 | 2)) == 0 && !isForestPathTile(tx + 1, ty + 1)) drawCornerOverlay(c, pathCorners[2], dx + 11f, dy + 11f);
+          if ((edgeMask & (1 | 2)) == 0 && !isLakeTile(tx + 1, ty - 1)) drawCornerOverlay(c, cornerSet[1], dx + 11f, dy);
 
-        if ((edgeMask & (4 | 8)) == 0 && !isForestPathTile(tx - 1, ty + 1)) drawCornerOverlay(c, pathCorners[3], dx, dy + 11f);
+          if ((edgeMask & (4 | 2)) == 0 && !isLakeTile(tx + 1, ty + 1)) drawCornerOverlay(c, cornerSet[2], dx + 11f, dy + 11f);
+
+          if ((edgeMask & (4 | 8)) == 0 && !isLakeTile(tx - 1, ty + 1)) drawCornerOverlay(c, cornerSet[3], dx, dy + 11f);
+
+          if (edgeMask == 0 && biome != BIOME_SNOW && (cellHash(tx, ty) % 11) == 0) {
+
+            srcRect.set(0, 0, lilyPadBmp.getWidth(), lilyPadBmp.getHeight());
+
+            dstRect.set(dx + 3f, dy + 4f, dx + 3f + lilyPadBmp.getWidth(), dy + 4f + lilyPadBmp.getHeight());
+
+            c.drawBitmap(lilyPadBmp, srcRect, dstRect, spritePaint);
+
+          }
+
+        } else {
+
+          if ((edgeMask & (1 | 8)) == 0 && !isForestPathTile(tx - 1, ty - 1)) drawCornerOverlay(c, cornerSet[0], dx, dy);
+
+          if ((edgeMask & (1 | 2)) == 0 && !isForestPathTile(tx + 1, ty - 1)) drawCornerOverlay(c, cornerSet[1], dx + 11f, dy);
+
+          if ((edgeMask & (4 | 2)) == 0 && !isForestPathTile(tx + 1, ty + 1)) drawCornerOverlay(c, cornerSet[2], dx + 11f, dy + 11f);
+
+          if ((edgeMask & (4 | 8)) == 0 && !isForestPathTile(tx - 1, ty + 1)) drawCornerOverlay(c, cornerSet[3], dx, dy + 11f);
+
+        }
 
       }
 
@@ -980,13 +1228,13 @@ public class GameView extends View {
 
       int h = cellHash(fx, fy ^ 0x9e3779b9);
 
-      int mod = h % 16;
+      int mod = h % 15;
 
       if (mod > 4) continue;
 
       float wx = fx * cell + 4f + (h % 16), wy = fy * cell + 4f + ((h >> 4) % 16);
 
-      if (getBiome(wx, wy) != BIOME_FOREST) continue;
+      if (getBiome(wx, wy) != BIOME_FOREST || isLakeAt(wx, wy)) continue;
 
       int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
 
@@ -1028,9 +1276,7 @@ public class GameView extends View {
 
       if (!hasTreeAtCell(tx, ty, hash)) {
 
-        // Occasional Y-sorted woodland fern in open forest spots
-
-        if ((hash % 11) == 4 && getBiome(wX, wY) == BIOME_FOREST && !isForestPath(wX, wY) && Math.hypot(wX, wY) > 28f) {
+        if ((hash % 9) == 4 && getBiome(wX, wY) == BIOME_FOREST && !isLakeAt(wX, wY) && !isForestPath(wX, wY) && Math.hypot(wX, wY) > 26f) {
 
           Bitmap fb = fernBmps[(hash >> 8) % fernBmps.length];
 
@@ -1062,19 +1308,25 @@ public class GameView extends View {
 
       } else {
 
+        float grove = fbmNoise(wX * 0.004f - 3.2f, wY * 0.004f + 8.5f);
+
         int roll = (hash >> 9) % 12;
 
-        if (roll < 4) bmp = forestTrees[0];      // Lush emerald oak
+        if (grove > 0.62f && roll < 5) bmp = forestTrees[3];      // Autumn grove accent
 
-        else if (roll == 4) bmp = forestTrees[1]; // Blossom canopy oak
+        else if (grove < 0.36f && roll < 4) bmp = forestTrees[2]; // Golden-olive grove
 
-        else if (roll < 8) bmp = forestTrees[2];  // Golden-olive oak
+        else if (roll < 4) bmp = forestTrees[0];                  // Lush emerald oak
 
-        else if (roll == 8) bmp = forestTrees[3]; // Warm autumn amber tree
+        else if (roll == 4) bmp = forestTrees[1];                 // Blossom canopy oak
 
-        else if (roll < 11) bmp = forestTrees[4]; // Young sapling
+        else if (roll < 8) bmp = forestTrees[2];                  // Golden-olive oak
 
-        else bmp = forestTrees[5];                // Tall forest pine
+        else if (roll == 8) bmp = forestTrees[3];                 // Warm autumn amber tree
+
+        else if (roll < 11) bmp = forestTrees[4];                 // Young sapling
+
+        else bmp = forestTrees[5];                                // Tall forest pine
 
       }
 
@@ -1225,6 +1477,26 @@ public class GameView extends View {
       if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24)
 
         addSpriteItem(foodDropBmp, fd.y, sx, sy, 3.5f, 1.5f, false, false);
+
+    }
+
+    for (Animal a : animals) {
+
+      if (!a.alive) continue;
+
+      float sx = a.x - cameraX, sy = a.y - cameraY;
+
+      if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+
+      int fr = a.movingNow ? (((int) (survivalSeconds * (a.fleeing ? 10f : 5.5f) + a.animOffset)) % 2) : 0;
+
+      float hopY = (a.type == AN_RABBIT && a.movingNow) ? (float) Math.abs(Math.sin(a.hopPhase)) * 3.5f : 0f;
+
+      Bitmap bmp = a.facingRight ? animalRight[a.type][fr] : animalLeft[a.type][fr];
+
+      DrawItem it = addSpriteItem(bmp, a.y, sx, sy - hopY, a.type == AN_DEER ? 5.5f : 3.5f, 1.8f, a.hitFlash > 0f, false);
+
+      it.shadowY = sy + 1f;
 
     }
 
@@ -1506,7 +1778,15 @@ public class GameView extends View {
 
       int biome = getBiome(wx, wy);
 
-      if (biome == BIOME_CITY || isCityTile(gx, gy)) {
+      if (isLakeTile(gx, gy)) {
+
+        uiPaint.setColor(biome == BIOME_SNOW ? 0xff70a5cc : 0xff2876bf);
+
+        float mx = cx + (wx - px) * sc, my = cy + (wy - py) * sc;
+
+        c.drawRect(mx - gs * 0.55f, my - gs * 0.55f, mx + gs * 0.55f, my + gs * 0.55f, uiPaint);
+
+      } else if (biome == BIOME_CITY || isCityTile(gx, gy)) {
 
         int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
 
@@ -1568,7 +1848,7 @@ public class GameView extends View {
 
       if (overlapsBuilding(wx, wy, 22f)) continue;
 
-      c.drawCircle(cx + (wx - px) * sc, cy + (wy - py) * sc, 1.4f * dp, uiPaint);
+      c.drawCircle(cx + (wx - px) * sc, cy + (wy - py) * sc, 1.3f * dp, uiPaint);
 
     }
 
@@ -1588,15 +1868,19 @@ public class GameView extends View {
 
       float dx = p.x - px, dy = p.y - py;
 
-      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(p.sipsLeft > 0 ? 0xff38b6ff : 0xff6e624d); c.drawCircle(cx + dx * sc, cy + dy * sc, 2.5f * dp, uiPaint); }
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(p.sipsLeft > 0 ? 0xff38b6ff : 0xff6e624d); c.drawCircle(cx + dx * sc, cy + dy * sc, 2.3f * dp, uiPaint); }
 
     }
 
     uiPaint.setColor(0xffff9f43);
 
-    for (BerryBush b : berryBushes) if (b.ripe) { float dx = b.x - px, dy = b.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) c.drawCircle(cx + dx * sc, cy + dy * sc, 1.9f * dp, uiPaint); }
+    for (BerryBush b : berryBushes) if (b.ripe) { float dx = b.x - px, dy = b.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) c.drawCircle(cx + dx * sc, cy + dy * sc, 1.8f * dp, uiPaint); }
 
     for (Resource res : resources) { float dx = res.x - px, dy = res.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(res.type == 0 ? 0xffd6a669 : 0xffb8c2cc); c.drawRect(cx + dx * sc - 1.2f * dp, cy + dy * sc - 1.2f * dp, cx + dx * sc + 1.2f * dp, cy + dy * sc + 1.2f * dp, uiPaint); } }
+
+    uiPaint.setColor(0xfff0dfbe);
+
+    for (Animal a : animals) if (a.alive) { float dx = a.x - px, dy = a.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) c.drawCircle(cx + dx * sc, cy + dy * sc, 1.4f * dp, uiPaint); }
 
     for (Zombie z : zombies) if (z.alive) { float dx = z.x - px, dy = z.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(z.alert ? 0xffff4242 : 0xff997788); c.drawCircle(cx + dx * sc, cy + dy * sc, 2.0f * dp, uiPaint); } }
 
@@ -2034,6 +2318,26 @@ public class GameView extends View {
 
   }
 
+  private boolean isNearLake(float wx, float wy) {
+
+    int pgx = (int) Math.floor(wx / GRID_SIZE), pgy = (int) Math.floor(wy / GRID_SIZE);
+
+    for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
+
+      if (isLakeTile(gx, gy)) {
+
+        float cx = (gx + 0.5f) * GRID_SIZE, cy = (gy + 0.5f) * GRID_SIZE;
+
+        if (Math.hypot(wx - cx, wy - cy) < 20f) return true;
+
+      }
+
+    }
+
+    return false;
+
+  }
+
   private void updateGame(float dt) {
 
     if (playerHurtFlash > 0f) playerHurtFlash = Math.max(0f, playerHurtFlash - dt);
@@ -2208,6 +2512,18 @@ public class GameView extends View {
 
     }
 
+    // Drink from big lakes when standing along the shoreline
+
+    if (thirst < 98 && drinkCooldown <= 0f && isNearLake(px, py)) {
+
+      thirst = Math.min(100, thirst + 25);
+
+      drinkCooldown = 0.85f; sfxFlags |= 8;
+
+      floatingTexts.add(new FloatingText(px, py - 14f, "+25 Thirst", 0xff5ec2ff));
+
+    }
+
     for (Pond p : ponds) {
 
       if (p.sipsLeft <= 0 && (p.refillTimer -= dt) <= 0f) p.sipsLeft = 3;
@@ -2220,7 +2536,7 @@ public class GameView extends View {
 
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
 
-        if (getBiome(nx, ny) != BIOME_CITY && !overlapsBuilding(nx, ny, 30f)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
+        if (getBiome(nx, ny) != BIOME_CITY && !isLakeAt(nx, ny) && !overlapsBuilding(nx, ny, 30f)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
 
       } else if (d < 15f && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0f) {
 
@@ -2279,6 +2595,8 @@ public class GameView extends View {
     if (hunger == 0 || thirst == 0) { if ((starveDrainTimer += dt) >= 2.5f) { starveDrainTimer -= 2.5f; health = Math.max(0, health - 1); } }
 
     else starveDrainTimer = 0f;
+
+    updateAnimals(dt);
 
     int aliveCount = 0;
 
@@ -2384,6 +2702,172 @@ public class GameView extends View {
 
   }
 
+  private void updateAnimals(float dt) {
+
+    int aliveAnimals = 0;
+
+    for (int i = animals.size() - 1; i >= 0; i--) {
+
+      Animal a = animals.get(i);
+
+      if (!a.alive) { animals.remove(i); continue; }
+
+      float dP = (float) Math.hypot(a.x - px, a.y - py);
+
+      if (dP > 360f) { animals.remove(i); continue; }
+
+      aliveAnimals++;
+
+      if (a.hitFlash > 0f) a.hitFlash -= dt;
+
+      if (Math.abs(a.vx) > 0.5f || Math.abs(a.vy) > 0.5f) {
+
+        a.x += a.vx * dt; resolveAnimalCollision(a); a.y += a.vy * dt; resolveAnimalCollision(a);
+
+        float dec = (float) Math.pow(0.002, dt); a.vx *= dec; a.vy *= dec;
+
+      }
+
+      // Check threats (player or nearby zombie)
+
+      float threatX = px, threatY = py, threatD = dP;
+
+      boolean scared = (dP < 48f) || (swingTimer > 0f && dP < 82f);
+
+      if (!scared) {
+
+        for (Zombie z : zombies) if (z.alive) {
+
+          float dz = (float) Math.hypot(a.x - z.x, a.y - z.y);
+
+          if (dz < 45f && dz < threatD) { threatD = dz; threatX = z.x; threatY = z.y; scared = true; }
+
+        }
+
+      }
+
+      if (scared) {
+
+        a.fleeing = true;
+
+        a.stateTimer = 1.4f;
+
+        float dx = a.x - threatX, dy = a.y - threatY, d = Math.max(1f, (float) Math.hypot(dx, dy));
+
+        a.dirX = dx / d; a.dirY = dy / d;
+
+      }
+
+      a.stateTimer -= dt;
+
+      if (a.stateTimer <= 0f) {
+
+        a.fleeing = false;
+
+        if (a.movingNow) {
+
+          a.movingNow = false;
+
+          a.stateTimer = 1.2f + random.nextFloat() * 2.4f;
+
+        } else {
+
+          a.movingNow = true;
+
+          a.stateTimer = 1.2f + random.nextFloat() * 2.0f;
+
+          double ang = random.nextDouble() * Math.PI * 2.0;
+
+          a.dirX = (float) Math.cos(ang);
+
+          a.dirY = (float) Math.sin(ang);
+
+        }
+
+      }
+
+      if (a.fleeing) a.movingNow = true;
+
+      if (a.movingNow) {
+
+        float spd = a.fleeing ? a.speed : (a.speed * 0.38f);
+
+        if (Math.abs(a.dirX) > 0.08f) a.facingRight = a.dirX >= 0;
+
+        float ox = a.x, oy = a.y;
+
+        a.x += a.dirX * spd * dt; resolveAnimalCollision(a);
+
+        a.y += a.dirY * spd * dt; resolveAnimalCollision(a);
+
+        if (Math.hypot(a.x - ox, a.y - oy) < 0.08f) {
+
+          double ang = random.nextDouble() * Math.PI * 2.0;
+
+          a.dirX = (float) Math.cos(ang); a.dirY = (float) Math.sin(ang);
+
+        }
+
+        a.hopPhase += dt * (a.fleeing ? 15f : 9f);
+
+      }
+
+    }
+
+    if (aliveAnimals < 14 && (animalSpawnTimer += dt) >= 2.0f) {
+
+      animalSpawnTimer = 0f;
+
+      spawnAnimalNearPlayer(95f, 225f);
+
+    }
+
+  }
+
+  private void resolveAnimalCollision(Animal a) {
+
+    int atx = (int) Math.floor(a.x / TREE_CELL), aty = (int) Math.floor(a.y / TREE_CELL);
+
+    for (int tx = atx - 1; tx <= atx + 1; tx++) for (int ty = aty - 1; ty <= aty + 1; ty++) {
+
+      int hash = cellHash(tx, ty);
+
+      if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.containsKey(gridKey(tx, ty))) continue;
+
+      float trX = treeWorldX(tx, hash), trY = treeWorldY(ty, hash);
+
+      float dx = a.x - trX, dy = a.y - trY, d = (float) Math.hypot(dx, dy);
+
+      if (d < 6f && d > 0.001f) { a.x = trX + (dx / d) * 6f; a.y = trY + (dy / d) * 6f; }
+
+    }
+
+    int agx = (int) Math.floor(a.x / GRID_SIZE), agy = (int) Math.floor(a.y / GRID_SIZE);
+
+    for (int gx = agx - 1; gx <= agx + 1; gx++) for (int gy = agy - 1; gy <= agy + 1; gy++) {
+
+      Structure st = structures.get(gridKey(gx, gy));
+
+      if ((st != null && isSolidToZombies(st.type)) || isSolidImpassable(gx, gy)) {
+
+        float minX = gx * GRID_SIZE, maxX = (gx + 1) * GRID_SIZE, minY = gy * GRID_SIZE, maxY = (gy + 1) * GRID_SIZE;
+
+        float cx = Math.max(minX, Math.min(a.x, maxX)), cy = Math.max(minY, Math.min(a.y, maxY));
+
+        float dx = a.x - cx, dy = a.y - cy, d2 = dx * dx + dy * dy, rad = 5.5f;
+
+        if (d2 < rad * rad) {
+
+          if (d2 > 0.0001f) { float d = (float) Math.sqrt(d2); a.x = cx + (dx / d) * rad; a.y = cy + (dy / d) * rad; }
+
+        }
+
+      }
+
+    }
+
+  }
+
   private void damageZombie(Zombie z, int dmg, float kx, float ky) {
 
     z.alert = true; z.hp -= dmg; z.hitFlash = 0.15f; z.vx = kx; z.vy = ky;
@@ -2420,7 +2904,7 @@ public class GameView extends View {
 
       float dx = px - trX, dy = py - trY, d = (float) Math.hypot(dx, dy);
 
-      if (d < 6.5f && d > 0.001f) { px = trX + (dx / d) * 6.5f; py = trY + (dy / d) * 6.5f; }
+      if (d < 5.2f && d > 0.001f) { px = trX + (dx / d) * 5.2f; py = trY + (dy / d) * 5.2f; }
 
     }
 
@@ -2623,6 +3107,42 @@ public class GameView extends View {
     }
 
     if (hits > 0) { sfxFlags |= 2; shakeTimer = 0.10f; shakeIntensity = 1.5f; return; }
+
+    for (Animal a : animals) {
+
+      if (!a.alive) continue;
+
+      float dx = a.x - px, dy = a.y - py, d = (float) Math.hypot(dx, dy);
+
+      if (d < rng) {
+
+        float nx = (d > 0.01f) ? dx / d : (facingRight ? 1f : -1f), ny = (d > 0.01f) ? dy / d : 0f;
+
+        a.hp -= batDamage; a.hitFlash = 0.15f; a.fleeing = true; a.stateTimer = 2.0f;
+
+        a.dirX = nx; a.dirY = ny; a.vx = nx * kf * 0.8f; a.vy = ny * kf * 0.8f;
+
+        sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.2f;
+
+        if (a.hp <= 0) {
+
+          a.alive = false;
+
+          foodDrops.add(new FoodDrop(a.x, a.y));
+
+          floatingTexts.add(new FloatingText(a.x, a.y - 12f, "+Food!", 0xffffbe55));
+
+        } else {
+
+          floatingTexts.add(new FloatingText(a.x, a.y - 12f, "-" + batDamage, 0xffffffff));
+
+        }
+
+        return;
+
+      }
+
+    }
 
     int ptx = (int) Math.floor(px / TREE_CELL), pty = (int) Math.floor(py / TREE_CELL);
 
@@ -3081,6 +3601,7 @@ public class GameView extends View {
       track = new AudioTrack.Builder()
 
           .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+
           .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
 
           .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(bufB).build();
@@ -3351,7 +3872,7 @@ public class GameView extends View {
 
     }
 
-    // 4 small inner-corner grass overlays for curved dirt paths (0=NW, 1=NE, 2=SE, 3=SW)
+    // 4 small inner-corner grass overlays for curved dirt paths
 
     for (int cIdx = 0; cIdx < 4; cIdx++) {
 
@@ -3372,6 +3893,12 @@ public class GameView extends View {
       pathCorners[cIdx] = cb;
 
     }
+
+    // 16-state big lake autotiles (normal & snowy shorelines)
+
+    buildLakeTileSet(lakeTiles, lakeCorners, false);
+
+    buildLakeTileSet(snowLakeTiles, snowLakeCorners, true);
 
     for (int v = 0; v < 3; v++) {
 
@@ -3441,9 +3968,91 @@ public class GameView extends View {
 
   }
 
-  private void buildSprites() {
+  private void buildLakeTileSet(Bitmap[][] tiles, Bitmap[] corners, boolean snowy) {
 
-    // Rich layered forest tree varieties
+    int landCol = snowy ? 0xffdbe8f5 : 0xff3f7a1b;
+
+    int landDark = snowy ? 0xffb8cfe6 : 0xff2b5712;
+
+    int shoreSand = snowy ? 0xff9cbcd9 : 0xffb3965b;
+
+    int shallowCol = snowy ? 0xff4684b8 : 0xff388ec9;
+
+    int deepCol = snowy ? 0xff275a8a : 0xff226eb3;
+
+    int rippleCol = snowy ? 0xff85bae6 : 0xff63b8f2;
+
+    for (int mask = 0; mask < 16; mask++) {
+
+      for (int v = 0; v < 2; v++) {
+
+        Bitmap b = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+
+          int h = Math.abs((x * 19349663) ^ (y * 73856093) ^ (v * 45293) ^ (mask * 374761393));
+
+          float minEdge = 99f;
+
+          if ((mask & 1) != 0) minEdge = Math.min(minEdge, y + 0.6f * (float) Math.sin(x * 0.7));
+
+          if ((mask & 4) != 0) minEdge = Math.min(minEdge, (15 - y) + 0.6f * (float) Math.cos(x * 0.7));
+
+          if ((mask & 8) != 0) minEdge = Math.min(minEdge, x + 0.6f * (float) Math.sin(y * 0.7));
+
+          if ((mask & 2) != 0) minEdge = Math.min(minEdge, (15 - x) + 0.6f * (float) Math.cos(y * 0.7));
+
+          if (minEdge < 1.6f) b.setPixel(x, y, (h % 4 == 0) ? landDark : landCol);
+
+          else if (minEdge < 3.2f) b.setPixel(x, y, shoreSand);
+
+          else if (minEdge < 5.0f) b.setPixel(x, y, (minEdge < 3.9f && (x + y) % 3 == 0) ? rippleCol : shallowCol);
+
+          else {
+
+            boolean rip = (v == 0 && y % 6 == 2 && (x % 7 >= 1 && x % 7 <= 3))
+
+                || (v == 1 && y % 6 == 4 && ((x + 3) % 7 >= 1 && (x + 3) % 7 <= 3));
+
+            b.setPixel(x, y, rip ? rippleCol : (h % 9 == 0 ? shallowCol : deepCol));
+
+          }
+
+        }
+
+        tiles[mask][v] = b;
+
+      }
+
+    }
+
+    for (int cIdx = 0; cIdx < 4; cIdx++) {
+
+      Bitmap cb = Bitmap.createBitmap(5, 5, Bitmap.Config.ARGB_8888);
+
+      for (int y = 0; y < 5; y++) for (int x = 0; x < 5; x++) {
+
+        int cx = (cIdx == 1 || cIdx == 2) ? 4 - x : x;
+
+        int cy = (cIdx == 2 || cIdx == 3) ? 4 - y : y;
+
+        float dist = (float) Math.hypot(cx, cy);
+
+        if (dist <= 2.2f) cb.setPixel(x, y, landCol);
+
+        else if (dist <= 3.6f) cb.setPixel(x, y, shoreSand);
+
+        else if (dist <= 4.7f) cb.setPixel(x, y, shallowCol);
+
+      }
+
+      corners[cIdx] = cb;
+
+    }
+
+  }
+
+  private void buildSprites() {
 
     int[] emeraldPal = p(0xff143810, 0xff245c18, 0xff3c8a22, 0xff5eb32f, 0xff8ad647);
 
@@ -3477,8 +4086,6 @@ public class GameView extends View {
 
     pineTreeBmp    = forestTrees[5];
 
-    // Forest floor props: ferns, mushrooms, wildflowers, pebbles
-
     fernBmps[0] = buildFernSprite(14, 12, false);
 
     fernBmps[1] = buildFernSprite(14, 12, true);
@@ -3496,6 +4103,42 @@ public class GameView extends View {
     flowerPatchBmps[2] = s("..P....P../.PWP..PWP./..P....P../.g.g..g.g./..g....g..", "PWg", p(0xff8c5ce6, 0xfff5e88c, 0xff316918));
 
     pebblePatchBmp = s("...kkk..../..kLLMk.../..kMMDk.../...kkk..kk/.......kMk/.......kDk/........kk", "kLMD", p(0xff2e302c, 0xff91968e, 0xff6e736b, 0xff525750));
+
+    lilyPadBmp = s("..kkkkk../.kGGGGGk./kGGLLPGk./kGGLPPGGk/kGGGGGGGk/.kGGkGGk./..kk.kk..", "kGLP", p(0xff173b14, 0xff398229, 0xff63b53f, 0xfff59bc0));
+
+    // Wildlife sprites (Deer, Rabbit, Fox, Chicken - 2 animation frames each + flipped left)
+
+    int[] deerPal = p(0xff2b190d, 0xffa86a38, 0xffd1965e, 0xfff0e2c8, 0xff241610);
+
+    animalRight[AN_DEER][0] = s("..........k..k../.........kCCkCCk/.........kBBBBk./........kBBEBBk./..kkkkkkBBBBk.../kCBBBBBBBBk...../kBBBBBBBBBk...../.kBBBCCBBBk...../.kBBk..kBBk...../.kBBk..kBBk...../.kWWk..kWWk...../.kkkk..kkkk.....", "kBCEW", deerPal);
+
+    animalRight[AN_DEER][1] = s("..........k..k../.........kCCkCCk/.........kBBBBk./........kBBEBBk./..kkkkkkBBBBk.../kCBBBBBBBBk...../kBBBBBBBBBk...../.kBBBCCBBBk...../kBBk....kBBk..../kBBk.....kBBk.../.kWWk.....kWWk../..kkk.....kkk...", "kBCEW", deerPal);
+
+    int[] rabPal = p(0xff2b2520, 0xfff2ebe1, 0xffc9b69c, 0xffe896a4, 0xff1c1614);
+
+    animalRight[AN_RABBIT][0] = s("....kk.kk./....kPkPk./...kWWWWk./..kWWWEWPk/.kWWWWWWk./kWWTTWWk../kWWTTWWk../.kWWkWWk../.kkk.kkk..", "kWTPE", rabPal);
+
+    animalRight[AN_RABBIT][1] = s(".....kk.kk/.....kPkPk/....kWWWWk/..kkWWWEWP/kWWWWWWWk./kWWTTTWWk./.kWWkkWWk./kWWk..kWWk/kkk....kkk", "kWTPE", rabPal);
+
+    int[] foxPal = p(0xff2b170e, 0xffdb5e1d, 0xfff58438, 0xfff7f5ed, 0xff29201e);
+
+    animalRight[AN_FOX][0] = s("........k..k../.......kOOkOk./..kkk..kOODODk/kWWOOkOOOOOk../kWWOOOOOOOOOk./.kOOOOOOOOOk../..kOOWWOOOk.../..kDDk.kDDk.../..kDDk.kDDk.../..kkkk.kkkk...", "kODW", foxPal);
+
+    animalRight[AN_FOX][1] = s("........k..k../.......kOOkOk./.kkk...kOODODk/kWWOOkOOOOOk../kWWOOOOOOOOOk./.kOOOOOOOOOk../..kOOWWOOOk.../..kDDk..kDDk../.kDDk....kDDk./.kkk.....kkk..", "kODW", foxPal);
+
+    int[] chkPal = p(0xff26201a, 0xfff7f4ea, 0xffd4cbb8, 0xffdb342c, 0xfff0b435);
+
+    animalRight[AN_CHICKEN][0] = s("....kk..../....kRRk../...kWWWWk./..kWWkWWYk/kWWWWWWk../kWWSSWWk../.kWWWWk.../..kYYk..../..kYYk..../..kkkk....", "kWSRY", chkPal);
+
+    animalRight[AN_CHICKEN][1] = s("....kk..../....kRRk../...kWWWWk./..kWWkWWYk/kWWWWWWk../kWWSSWWk../.kWWWWk.../..kYkkYk../.kYk..kYk./.kkk..kkk.", "kWSRY", chkPal);
+
+    for (int a = 0; a < 4; a++) {
+
+      animalLeft[a][0] = flip(animalRight[a][0]);
+
+      animalLeft[a][1] = flip(animalRight[a][1]);
+
+    }
 
     ruinWallBmp = s("kkkkkGkkkkGkkkkk/kLLLLGgLLGgLLLLk/kLLMMGGMMGGMMLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMk..kMMk..kMMk/kMMk..kMMk..kMMk/kDDk..kDDk..kDDk/kkkkkkkkkkkkkkkk/kMMMMGMkkMGMMMMk/kDDMMGGMMGGMMDDk/kDDDDGGGGGGDDDDk/kDDDDDDGGDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kMDLGg", p(0xff22252b, 0xff6e747d, 0xff4f545c, 0xff9198a3, 0xff3b6932, 0xff579144));
 
@@ -3755,8 +4398,6 @@ public class GameView extends View {
 
     }
 
-    // Flared root tips anchored into grass
-
     setPx(b, (int) (cx - halfW - 2), baseY, 0xff2b170b);
 
     setPx(b, (int) (cx - halfW - 1), baseY - 1, 0xff613b22);
@@ -3846,44 +4487,23 @@ public class GameView extends View {
   }
 
   private static void tinyDaisy(Bitmap b, int x, int y, int petal) {
-
     setPx(b, x, y - 1, petal); setPx(b, x, y + 1, petal); setPx(b, x - 1, y, petal); setPx(b, x + 1, y, petal); setPx(b, x, y, 0xffe8b835);
-
   }
-
   private static Bitmap flip(Bitmap src) { Matrix m = new Matrix(); m.preScale(-1f, 1f); return Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, false); }
-
   private static Bitmap s(String packed, String keys, int[] colors) {
-
     String[] rows = packed.split("/"); int h = rows.length, w = 0;
-
     for (String r : rows) if (r.length() > w) w = r.length();
-
     Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-
     for (int y = 0; y < h; y++) {
-
       String row = rows[y];
-
       for (int x = 0; x < row.length(); x++) {
-
         char ch = row.charAt(x);
-
         if (ch != '.') {
-
           int idx = keys.indexOf(ch);
-
           if (idx >= 0 && idx < colors.length) b.setPixel(x, y, colors[idx]);
-
         }
-
       }
-
     }
-
     return b;
-
   }
-
 }
-
