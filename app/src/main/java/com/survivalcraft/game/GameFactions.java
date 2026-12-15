@@ -45,7 +45,7 @@ public class GameFactions {
     factionNpcs.add(new FactionNpc(sx, sy, type, rnd));
   }
 
-  public void updateFactions(float dt, float px, float py, ArrayList<GameView.Zombie> zombies, Random rnd) {
+  public void updateFactions(float dt, float px, float py, Random rnd) {
     for (int i = factionNpcs.size() - 1; i >= 0; i--) {
       FactionNpc n = factionNpcs.get(i);
       if (!n.alive) { factionNpcs.remove(i); continue; }
