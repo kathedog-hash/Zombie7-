@@ -35,12 +35,18 @@ import java.util.Random;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
- public static float ZOMBIE_WANDER_SPEED  = 9.0f; 
-  public static float ZOMBIE_SHAMBLE_SPEED = 22.0f; 
-  public static float ZOMBIE_SPRINT_SPEED  = 55.0f; 
-  public static float ZOMBIE_SHAMBLE_RANGE = 90f;   // Reduced from 160f so they ignore you from afar
-  public static float ZOMBIE_SPRINT_RANGE  = 36f;   // Reduced sprint trigger distance
-  public static float ZOMBIE_LUNGE_TIME    = 1.2f; 
+public class GameView extends View {
+  private static final float VIRTUAL_HEIGHT = 240f;
+  private static final float GRID_SIZE = 16f;
+  private static final float SWING_DURATION = 0.22f;
+
+  public static boolean ZOMBIE_IGNORE_PLAYER = true;
+  public static float ZOMBIE_WANDER_SPEED  = 5.0f;
+  public static float ZOMBIE_SHAMBLE_SPEED = 11.0f;
+  public static float ZOMBIE_SPRINT_SPEED  = 18.0f;
+  public static float ZOMBIE_SHAMBLE_RANGE = 0f;
+  public static float ZOMBIE_SPRINT_RANGE  = 0f;
+  public static float ZOMBIE_LUNGE_TIME    = 1.2f;
   public static float ZOMBIE_RECOVERY_TIME = 2.5f;
   private static final int TREE_CELL = 28;
   private static final int STATE_MENU = 0, STATE_PLAYING = 1;
@@ -254,9 +260,9 @@ import org.json.JSONObject;
     Zombie(float x, float y, int v, float anim) {
       this.x = x; this.y = y; this.variant = v; this.animOffset = anim;
       this.wx = x; this.wy = y; this.wanderTimer = 2f + (v * 0.5f);
-      if (v == 1) { hp = 1; speed = 1.15f; damage = 6; }
-      else if (v == 2) { hp = 4; speed = 0.80f; damage = 13; }
-      else { hp = 2; speed = 1.0f; damage = 8; }
+      if (v == 1) { hp = 1; speed = 0.85f; damage = 6; }
+      else if (v == 2) { hp = 4; speed = 0.65f; damage = 13; }
+      else { hp = 2; speed = 0.75f; damage = 8; }
     }
   }
 
@@ -1016,8 +1022,9 @@ import org.json.JSONObject;
     spawnBushAtAngle(55f, 110f);
     spawnBushAtAngle(85f, 145f);
     for (int i = 0; i < 7; i++) spawnBushAtAngle(140f, 290f);
-    for (int i = 0; i < 4; i++) spawnZombieNearPlayer(200f, 320f);
-    for (int i = 0; i < 10; i++) spawnAnimalNearPlayer(45f, 185f);  }
+    for (int i = 0; i < 5; i++) spawnZombieNearPlayer(260f, 440f);
+    for (int i = 0; i < 10; i++) spawnAnimalNearPlayer(45f, 185f);
+  }
 
   private void spawnPondAtAngle(float minD, float maxD) {
     for (int t = 0; t < 12; t++) {
@@ -1036,7 +1043,7 @@ import org.json.JSONObject;
   }
 
   private void spawnZombieNearPlayer(float minD, float maxD) {
-    for (int attempt = 0; attempt < 14; attempt++) {
+    for (int attempt = 0; attempt < 20; attempt++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float zx = px + (float) Math.cos(a) * d, zy = py + (float) Math.sin(a) * d;
       int gx = (int) Math.floor(zx / GRID_SIZE), gy = (int) Math.floor(zy / GRID_SIZE);
@@ -1244,8 +1251,7 @@ import org.json.JSONObject;
       saveGameState();
     }
   }
-
-  @Override protected void onDraw(Canvas c) {
+ @Override protected void onDraw(Canvas c) {
     super.onDraw(c);
     int w = getWidth(), h = getHeight();
     if (w <= 0 || h <= 0) return;
@@ -1495,7 +1501,7 @@ import org.json.JSONObject;
         }
         continue;
       }
-      if (choppedTrees.contains(gridKey(tx, ty))) continue; 
+      if (choppedTrees.contains(gridKey(tx, ty))) continue;
       int biome = getBiome(wX, wY);
       Bitmap bmp;
       if (biome == BIOME_SNOW) bmp = snowPineBmp;
@@ -2225,7 +2231,7 @@ import org.json.JSONObject;
       float dx = z.x - px, dy = z.y - py;
       if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
         float distP = (float) Math.hypot(dx, dy);
-        uiPaint.setColor(distP <= ZOMBIE_SPRINT_RANGE ? 0xffff2222 : (distP <= ZOMBIE_SHAMBLE_RANGE ? 0xffff8844 : 0xff997788));
+        uiPaint.setColor(!ZOMBIE_IGNORE_PLAYER && distP <= ZOMBIE_SPRINT_RANGE ? 0xffff2222 : (!ZOMBIE_IGNORE_PLAYER && distP <= ZOMBIE_SHAMBLE_RANGE ? 0xffff8844 : 0xff997788));
         c.drawCircle(cx + dx * sc, cy + dy * sc, 2.0f * dp, uiPaint);
       }
     }
@@ -2711,8 +2717,7 @@ import org.json.JSONObject;
       c.drawRoundRect(tmpR2, 1.5f * dp, 1.5f * dp, uiPaint);
     }
   }
-
-  private boolean isNearLake(float wx, float wy) {
+ private boolean isNearLake(float wx, float wy) {
     int pgx = (int) Math.floor(wx / GRID_SIZE), pgy = (int) Math.floor(wy / GRID_SIZE);
     for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
       if (isLakeTile(gx, gy)) {
@@ -3180,7 +3185,7 @@ import org.json.JSONObject;
       boolean onSpikes = (under != null && under.type == ST_SPIKE);
       if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
 
-      if (distToPlayer <= ZOMBIE_SHAMBLE_RANGE) {
+      if (!ZOMBIE_IGNORE_PLAYER && distToPlayer <= ZOMBIE_SHAMBLE_RANGE) {
         float dx = px - z.x, dy = py - z.y, d = Math.max(1f, distToPlayer);
         if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
 
@@ -3238,17 +3243,19 @@ import org.json.JSONObject;
         if (wd > 4f) {
           if (Math.abs(wdx) > 1f) z.facingRight = wdx >= 0;
           float wanderSpeed = ZOMBIE_WANDER_SPEED * z.speed;
+          if (onSpikes) wanderSpeed *= 0.5f;
           z.x += (wdx / wd) * wanderSpeed * dt; resolveZombieCollision(z);
           z.y += (wdy / wd) * wanderSpeed * dt; resolveZombieCollision(z);
         }
       }
-      if (distToPlayer > 300f) z.alive = false;
+      if (distToPlayer > 520f) z.alive = false;
     }
-    if (aliveCount < 6 && (spawnTimer += dt) >= 4.0f) { 
-      spawnTimer = 0f; 
-      spawnZombieNearPlayer(220f, 340f); 
+    if (aliveCount < 6 && (spawnTimer += dt) >= 4.0f) {
+      spawnTimer = 0f;
+      spawnZombieNearPlayer(260f, 440f);
     }
   }
+
   private void updateAnimals(float dt) {
     int aliveAnimals = 0;
     for (int i = animals.size() - 1; i >= 0; i--) {
@@ -3490,7 +3497,7 @@ import org.json.JSONObject;
       consumeItem(ITEM_SCRAP, 4); consumeItem(ITEM_WOOD, 2);
       giveOrDropItem(ITEM_PISTOL, 1, px, py, "+Pistol [G]", 0xffffd859);
       currentWeapon = WEP_PISTOL;
-        } else if (i == 5 && scrap >= 1 && stone >= 1) {
+    } else if (i == 5 && scrap >= 1 && stone >= 1) {
       consumeItem(ITEM_SCRAP, 1); consumeItem(ITEM_STONE, 1);
       giveOrDropItem(ITEM_AMMO, 8, px, py, "+8 Ammo", 0xffd2dae6);
     } else if (i == 6 && getItemCount(ITEM_FLASHLIGHT) == 0 && scrap >= 2 && getItemCount(ITEM_BATTERY) >= 1) {
@@ -3520,8 +3527,7 @@ import org.json.JSONObject;
       floatingTexts.add(new FloatingText(px, py - 15f, "Place Storage Chest", 0xffffc44d));
     }
   }
-
-  private void handleCarInteract() {
+ private void handleCarInteract() {
     if (drivenCar != null) {
       drivenCar.x = px; drivenCar.y = py;
       drivenCar = null;
@@ -4500,7 +4506,7 @@ import org.json.JSONObject;
 
     moodleBleed = s("    k    /...kRk   /.kRRRRk../kRRHRRRk./kRRRRRRk./kRRRRRRk./.kRRRRk../  kkkk   ", "kRH", p(0xff290a0d, 0xffe62e2e, 0xffff8f8f));
     moodleInfect = s("  kkkkk  /.kGGGGCk./kGGkGkGGk/kGGGGGGGk/.kGkGkGk./..kGGGk../  k k k  ", "kGC", p(0xff122410, 0xff62d945, 0xffb8ff9e));
-    moodleExhaust = s("  kkkkk  /.kYYYYYk./kYkYYYkYk/kYYYYYYYk/kYYkkkYYk./.kYYYYYk./  kkkkk  ", "kY", p(0xff261b08, 0xffffc44d));
+    moodleExhaust = s("  kkkkk  /.kYYYYYk./kYkYYYkYk/kYYYYYYYk/kYYkkkYYk/.kYYYYYk./  kkkkk  ", "kY", p(0xff261b08, 0xffffc44d));
     moodleCold = s("    k    /.k kBk k./..kBBBk../kBBBBBBBk/..kBBBk../.k kBk k./    k    ", "kB", p(0xff0d2238, 0xff7ad2ff));
     moodleFracture = s(".kk  kk../kWWkkWWk./.kWWWWk../..kWWk.../..kRRk.../.kWWWWk./kWWkkWWk./.kk  kk..", "kWR", p(0xff24140a, 0xfff2ece1, 0xffff5e3a));
     moodleEncumb = s("   kkk   /..kMMMk../.kMMMMMk./kMMYYMMMk/kMMMMMMMk/kMMMMMMMk/.kkkkkkk.", "kMY", p(0xff241010, 0xffa66544, 0xffffc44d));
