@@ -122,6 +122,7 @@ public class GameView extends View {
   private final SharedPreferences prefs;
   private final GameBuildings buildingManager = new GameBuildings();
   private final GameSettlements settlementManager = new GameSettlements();
+  private final GameFactions factionManager = new GameFactions();
   private final HashSet<Long> generatedSectors = new HashSet<>();
   private final HashSet<GameBuildings.Building> lootedBuildings = new HashSet<>();
   private final HashSet<String> lootedBuildingKeys = new HashSet<>();
@@ -247,7 +248,7 @@ public class GameView extends View {
   private final float[] snowX = new float[70], snowY = new float[70], snowSpeed = new float[70];
 
   private float hungerDrainTimer = 0f, thirstDrainTimer = 0f, starveDrainTimer = 0f;
-  private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f;
+  private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f, factionSpawnTimer = 8f;
   private long lastFrameNs = 0L;
 
   private volatile boolean musicMuted = false, autoCycle = true, viewVisible = true, audioRunning = false;
@@ -456,12 +457,24 @@ public class GameView extends View {
         .putBoolean("hint_dismissed", hintDismissed)
         .apply();
   }
+
   private float getEffectiveMaxWeight() {
     GameSettlements.Npc comp = settlementManager.getActiveCompanion();
     if (comp != null && comp.companionId == GameSettlements.COMP_BRICKS) {
       return maxWeight + 10.0f;
     }
     return maxWeight;
+  }
+
+  private static boolean isInsideAnySafeZone(float wx, float wy, float pad) {
+    if (GameSettlements.isInsideAnySettlement(wx, wy, pad)) return true;
+    for (GameDirector.MegaSettlement ms : GameDirector.MEGA_SETTLEMENTS) {
+      if (wx >= ms.cx - ms.halfW - pad && wx <= ms.cx + ms.halfW + pad
+          && wy >= ms.cy - ms.halfH - pad && wy <= ms.cy + ms.halfH + pad) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void saveGameState() {
@@ -566,6 +579,17 @@ public class GameView extends View {
         npcArr.put(o);
       }
       root.put("npcs", npcArr);
+
+      JSONArray facArr = new JSONArray();
+      for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+        if (!fn.alive) continue;
+        JSONObject o = new JSONObject();
+        o.put("x", fn.x); o.put("y", fn.y); o.put("t", fn.type);
+        o.put("hp", fn.hp); o.put("help", fn.helped);
+        o.put("dlg", fn.dialogue); o.put("ri", fn.rewardItem); o.put("rc", fn.rewardCount);
+        facArr.put(o);
+      }
+      root.put("factions", facArr);
 
       JSONArray carArr = new JSONArray();
       for (Car c : cars) {
@@ -736,6 +760,23 @@ public class GameView extends View {
         }
       }
 
+      factionManager.factionNpcs.clear();
+      JSONArray facArr = root.optJSONArray("factions");
+      if (facArr != null) {
+        for (int i = 0; i < facArr.length(); i++) {
+          JSONObject o = facArr.getJSONObject(i);
+          GameFactions.FactionNpc fn = new GameFactions.FactionNpc(
+              (float) o.optDouble("x", px), (float) o.optDouble("y", py),
+              o.optInt("t", GameFactions.TYPE_RAIDER), random);
+          fn.hp = o.optInt("hp", fn.maxHp);
+          fn.helped = o.optBoolean("help", false);
+          if (o.has("dlg")) fn.dialogue = o.optString("dlg", fn.dialogue);
+          fn.rewardItem = o.optInt("ri", fn.rewardItem);
+          fn.rewardCount = o.optInt("rc", fn.rewardCount);
+          factionManager.factionNpcs.add(fn);
+        }
+      }
+
       JSONArray lbArr = root.optJSONArray("looted");
       lootedBuildingKeys.clear();
       if (lbArr != null) {
@@ -781,7 +822,6 @@ public class GameView extends View {
       return false;
     }
   }
-
   private void clearSavedRun() {
     prefs.edit().remove("saved_run_v1").apply();
     hasSavedRun = false;
@@ -867,7 +907,7 @@ public class GameView extends View {
   }
 
   private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
-    if (GameSettlements.isInsideAnySettlement(bx + bw / 2f, by + bh / 2f, 54f)) return;
+    if (isInsideAnySafeZone(bx + bw / 2f, by + bh / 2f, 54f)) return;
     if (!overlapsLakeRect(bx, by, bw, bh)) {
       GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
       buildingManager.buildings.add(b);
@@ -901,14 +941,14 @@ public class GameView extends View {
           if (isCitySidewalk(lx, ly)) {
             float wx = (sx * 16 + lx - 8) * GRID_SIZE + 8f;
             float wy = (sy * 16 + ly - 8) * GRID_SIZE + 8f;
-            if (!overlapsBuilding(wx, wy, 14f) && !GameSettlements.isInsideAnySettlement(wx, wy, 20f)
+            if (!overlapsBuilding(wx, wy, 14f) && !isInsideAnySafeZone(wx, wy, 20f)
                 && (cellHash(lx ^ sx, ly ^ sy) % 19 == 0)) {
               trashCans.add(new TrashCan(wx, wy));
             }
           }
         }
       }
-      if (!GameSettlements.isInsideAnySettlement(cx + 50f, cy + 18f, 20f)) {
+      if (!isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) {
         cars.add(new Car(cx + 50f, cy + 18f, false));
       }
       if ((h % 5) == 0) {
@@ -1045,6 +1085,7 @@ public class GameView extends View {
     for (int i = 0; i < INV_SLOTS; i++) if (!inventory[i].isEmpty() && inventory[i].type == type) return i;
     return -1;
   }
+
   private void tryQuickHeal() {
     if (health <= 0) return;
     if (fractured) {
@@ -1303,7 +1344,7 @@ public class GameView extends View {
     swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
     shakeTimer = 0f;
     hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
-    survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f; autoSaveTimer = 0f;
+    survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f; autoSaveTimer = 0f; factionSpawnTimer = 8f;
     buildMode = false; demolishMode = false; settingsOpen = false; craftOpen = false; bagOpen = false; chestOpen = false; mapOpen = false;
     hasMoved = false; hasAttacked = false;
     hintFadeTimer = hintDismissed ? 0f : 1.0f;
@@ -1311,6 +1352,7 @@ public class GameView extends View {
     zombies.clear(); animals.clear(); resources.clear(); trashCans.clear(); cars.clear();
     itemDrops.clear(); bullets.clear(); ponds.clear(); berryBushes.clear(); bolts.clear(); floatingTexts.clear();
     plantedTrees.clear(); farmCrops.clear(); choppedTrees.clear(); choppedTreeTimers.clear(); structures.clear();
+    factionManager.factionNpcs.clear();
     buildingManager.buildings.clear();
     generatedSectors.clear();
     lootedBuildings.clear();
@@ -1338,7 +1380,7 @@ public class GameView extends View {
       float rx = random.nextInt(440) - 220, ry = random.nextInt(280) - 140;
       if (Math.hypot(rx, ry) < 28) rx += 40;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))
-          && !overlapsBuilding(rx, ry, 18f) && !GameSettlements.isInsideAnySettlement(rx, ry, 12f))
+          && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f))
         resources.add(new Resource(rx, ry, i % 2));
     }
     for (int i = 0; i < 3; i++) spawnPondAtAngle(125f, 270f);
@@ -1354,7 +1396,7 @@ public class GameView extends View {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
       if (getBiome(x, y) != BIOME_CITY && !isLakeAt(x, y) && !overlapsBuilding(x, y, 30f)
-          && !GameSettlements.isInsideAnySettlement(x, y, 25f)) { ponds.add(new Pond(x, y)); return; }
+          && !isInsideAnySafeZone(x, y, 25f)) { ponds.add(new Pond(x, y)); return; }
     }
   }
 
@@ -1363,7 +1405,7 @@ public class GameView extends View {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
       if (!isSolidImpassable((int) Math.floor(x / GRID_SIZE), (int) Math.floor(y / GRID_SIZE))
-          && !overlapsBuilding(x, y, 16f) && !GameSettlements.isInsideAnySettlement(x, y, 12f)) { berryBushes.add(new BerryBush(x, y)); return; }
+          && !overlapsBuilding(x, y, 16f) && !isInsideAnySafeZone(x, y, 12f)) { berryBushes.add(new BerryBush(x, y)); return; }
     }
   }
 
@@ -1371,7 +1413,7 @@ public class GameView extends View {
     for (int attempt = 0; attempt < 20; attempt++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float zx = px + (float) Math.cos(a) * d, zy = py + (float) Math.sin(a) * d;
-      if (GameSettlements.isInsideAnySettlement(zx, zy, 36f)) continue;
+      if (isInsideAnySafeZone(zx, zy, 36f)) continue;
       int gx = (int) Math.floor(zx / GRID_SIZE), gy = (int) Math.floor(zy / GRID_SIZE);
       if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy)) || overlapsBuilding(zx, zy, 8f)) continue;
       float roll = random.nextFloat();
@@ -1385,7 +1427,7 @@ public class GameView extends View {
     for (int attempt = 0; attempt < 14; attempt++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float ax = px + (float) Math.cos(a) * d, ay = py + (float) Math.sin(a) * d;
-      if (GameSettlements.isInsideAnySettlement(ax, ay, 16f)) continue;
+      if (isInsideAnySafeZone(ax, ay, 16f)) continue;
       int gx = (int) Math.floor(ax / GRID_SIZE), gy = (int) Math.floor(ay / GRID_SIZE);
       if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy)) || overlapsBuilding(ax, ay, 8f)) continue;
       int biome = getBiome(ax, ay);
@@ -1428,7 +1470,7 @@ public class GameView extends View {
   private static final int BIOME_FOREST = 0, BIOME_SNOW = 1, BIOME_DESERT = 2, BIOME_CITY = 3;
 
   private static int getBiome(float wx, float wy) {
-    if (GameSettlements.isInsideAnySettlement(wx, wy, 12f)) return BIOME_FOREST;
+    if (isInsideAnySafeZone(wx, wy, 12f)) return BIOME_FOREST;
     int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
     if (isCitySector((gx + 8) >> 4, (gy + 8) >> 4)) return BIOME_CITY;
     if (Math.hypot(wx, wy) < 150f) return BIOME_FOREST;
@@ -1443,7 +1485,7 @@ public class GameView extends View {
 
   private static boolean isLakeAt(float wx, float wy) {
     if (Math.hypot(wx, wy) < 34f) return false;
-    if (GameSettlements.isInsideAnySettlement(wx, wy, 20f)) return false;
+    if (isInsideAnySafeZone(wx, wy, 20f)) return false;
     int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
     if (isCityTile(gx, gy)) return false;
     float dx = wx + 108f, dy = wy - 64f;
@@ -1486,7 +1528,7 @@ public class GameView extends View {
   private boolean isStreetlampTile(int gx, int gy) {
     if (!isCityTile(gx, gy)) return false;
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
-    if (overlapsBuilding(wx, wy, 16f) || GameSettlements.isInsideAnySettlement(wx, wy, 16f)) return false;
+    if (overlapsBuilding(wx, wy, 16f) || isInsideAnySafeZone(wx, wy, 16f)) return false;
     int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
     return (lx == 5 && ly == 6) || (lx == 8 && ly == 9) || (lx == 5 && ly == 13) || (lx == 8 && ly == 2);
   }
@@ -1494,7 +1536,7 @@ public class GameView extends View {
   private boolean isRubbleTile(int gx, int gy) {
     if (!isCityTile(gx, gy)) return false;
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
-    if (overlapsBuilding(wx, wy, 18f) || GameSettlements.isInsideAnySettlement(wx, wy, 16f)) return false;
+    if (overlapsBuilding(wx, wy, 18f) || isInsideAnySafeZone(wx, wy, 16f)) return false;
     int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
     if (isCityBuildingTile(gx, gy) || isStreetlampTile(gx, gy) || isCityRoad(lx, ly)) return false;
     return (cellHash(gx, gy) % 13) == 0;
@@ -1536,7 +1578,7 @@ public class GameView extends View {
   private static boolean hasTreeAtCell(int tx, int ty, int hash) {
     float wx = treeWorldX(tx, hash), wy = treeWorldY(ty, hash);
     if (Math.hypot(wx, wy) < 26f) return false;
-    if (GameSettlements.isInsideAnySettlement(wx, wy, 14f)) return false;
+    if (isInsideAnySafeZone(wx, wy, 14f)) return false;
     if (isLakeAt(wx, wy) || isLakeAt(wx - 10f, wy) || isLakeAt(wx + 10f, wy)
         || isLakeAt(wx, wy - 10f) || isLakeAt(wx, wy + 10f)) return false;
     int biome = getBiome(wx, wy);
@@ -1587,6 +1629,7 @@ public class GameView extends View {
       saveGameState();
     }
   }
+
   @Override protected void onDraw(Canvas c) {
     super.onDraw(c);
     int w = getWidth(), h = getHeight();
@@ -1884,7 +1927,7 @@ public class GameView extends View {
       int mod = h % 15;
       if (mod > 4) continue;
       float wx = fx * cell + 4f + (h % 16), wy = fy * cell + 4f + ((h >> 4) % 16);
-      if (getBiome(wx, wy) != BIOME_FOREST || isLakeAt(wx, wy) || GameSettlements.isInsideAnySettlement(wx, wy, 8f)) continue;
+      if (getBiome(wx, wy) != BIOME_FOREST || isLakeAt(wx, wy) || isInsideAnySafeZone(wx, wy, 8f)) continue;
       int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
       if (isCityTile(gx, gy) || isForestPath(wx, wy) || overlapsBuilding(wx, wy, 10f)) continue;
       if (farmCrops.containsKey(gridKey(gx, gy))) continue;
@@ -1898,13 +1941,14 @@ public class GameView extends View {
       c.drawBitmap(b, srcRect, dstRect, spritePaint);
     }
   }
+
   private void collectVisibleTrees(float viewW, float viewH) {
     int sX = (int) Math.floor((cameraX - 48) / TREE_CELL), eX = (int) Math.floor((cameraX + viewW + 48) / TREE_CELL);
     int sY = (int) Math.floor((cameraY - 36) / TREE_CELL), eY = (int) Math.floor((cameraY + viewH + 64) / TREE_CELL);
     for (int tx = sX; tx <= eX; tx++) for (int ty = sY; ty <= eY; ty++) {
       int hash = cellHash(tx, ty);
       float wX = treeWorldX(tx, hash), wY = treeWorldY(ty, hash);
-      if (overlapsBuilding(wX, wY, 22f) || GameSettlements.isInsideAnySettlement(wX, wY, 14f)) continue;
+      if (overlapsBuilding(wX, wY, 22f) || isInsideAnySafeZone(wX, wY, 14f)) continue;
       if (!hasTreeAtCell(tx, ty, hash)) {
         if ((hash % 9) == 4 && getBiome(wX, wY) == BIOME_FOREST && !isLakeAt(wX, wY) && !isForestPath(wX, wY) && Math.hypot(wX, wY) > 26f) {
           int gx = (int) Math.floor(wX / GRID_SIZE), gy = (int) Math.floor(wY / GRID_SIZE);
@@ -1970,7 +2014,7 @@ public class GameView extends View {
     for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
       float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
       if (getBiome(wx, wy) != BIOME_CITY && !isCityTile(gx, gy)) continue;
-      if (overlapsBuilding(wx, wy, 16f) || GameSettlements.isInsideAnySettlement(wx, wy, 16f)) continue;
+      if (overlapsBuilding(wx, wy, 16f) || isInsideAnySafeZone(wx, wy, 16f)) continue;
       float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
       if (isStreetlampTile(gx, gy)) addSpriteItem(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 3f, 1.5f, false, false);
       else if (isRubbleTile(gx, gy)) addSpriteItem(rubbleBmp, wY - 2f, sx + 8f, sy + 13f, 6f, 2.2f, false, false);
@@ -2087,6 +2131,16 @@ public class GameView extends View {
       if (npc.downed) it.alpha = 150;
     }
 
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive) continue;
+      float sx = fn.x - cameraX, sy = fn.y - cameraY;
+      if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+      int fr = (fn.type == GameFactions.TYPE_RAIDER) ? (((int) (survivalSeconds * 8f)) % 2) : 0;
+      int style = (fn.type == GameFactions.TYPE_RAIDER) ? 1 : 9;
+      Bitmap bmp = fn.facingRight ? npcRight[style][fr] : npcLeft[style][fr];
+      addSpriteItem(bmp, fn.y, sx, sy, 5f, 2f, fn.hitFlash > 0f, false);
+    }
+
     for (Zombie z : zombies) {
       if (!z.alive) continue;
       float sx = z.x - cameraX, sy = z.y - cameraY;
@@ -2112,6 +2166,26 @@ public class GameView extends View {
       if (sx >= -20 && sx <= viewW + 20 && sy >= -20 && sy <= viewH + 20) {
         uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(6.5f); uiPaint.setColor(0xffff5577);
         c.drawText("♥", sx, sy, uiPaint);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+      }
+    }
+
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive) continue;
+      float sx = fn.x - cameraX, sy = fn.y - cameraY;
+      if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
+      if (fn.type == GameFactions.TYPE_RAIDER) {
+        if (fn.hp < fn.maxHp) {
+          float bw = 12f, ratio = Math.max(0f, Math.min(1f, fn.hp / (float) fn.maxHp));
+          uiPaint.setColor(0xcc1a1012);
+          c.drawRect(sx - bw / 2f, sy - 18f, sx + bw / 2f, sy - 16f, uiPaint);
+          uiPaint.setColor(0xffff4d4d);
+          c.drawRect(sx - bw / 2f, sy - 18f, sx - bw / 2f + bw * ratio, sy - 16f, uiPaint);
+        }
+      } else if (!fn.helped) {
+        uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(6.5f);
+        uiPaint.setColor(0xffffe24d);
+        c.drawText("!", sx, sy - 16f - (float) Math.abs(Math.sin(survivalSeconds * 4f)) * 1.5f, uiPaint);
         uiPaint.setTextAlign(Paint.Align.LEFT);
       }
     }
@@ -2191,6 +2265,14 @@ public class GameView extends View {
       String tag = (talkNpc.roleType == GameSettlements.ROLE_TRADER) ? "Trade [E]"
           : (talkNpc.companionId >= 0 ? "Talk / Recruit [E]" : "Talk [E]");
       drawWorldPromptBadge(c, talkNpc.x - cameraX, talkNpc.y - 17f - cameraY, talkNpc.name + " • " + tag, 0xffa8f59c);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      return;
+    }
+
+    GameFactions.FactionNpc surv = getNearbySurvivor(px, py, 34f);
+    if (surv != null) {
+      drawWorldPromptBadge(c, surv.x - cameraX, surv.y - 24f - cameraY, surv.dialogue, 0xffe8eef7);
+      drawWorldPromptBadge(c, surv.x - cameraX, surv.y - 16f - cameraY, "Survivor • " + (usedKeyboardOrMouse ? "[E] Help" : "Tap HELP"), 0xffffe24d);
       uiPaint.setTextAlign(Paint.Align.LEFT);
       return;
     }
@@ -2583,11 +2665,14 @@ public class GameView extends View {
 
     GameSettlements.Npc activeComp = settlementManager.getActiveCompanion();
     GameSettlements.Settlement localSet = GameSettlements.getSettlementAt(px, py);
+    GameDirector.MegaSettlement megaSet = GameDirector.getExpandedSettlementAt(px, py);
 
     uiPaint.setTextSize(9f * dp);
-    String locTxt = (localSet != null) ? ("Safe: " + localSet.name) : ((getBiome(px, py) == BIOME_SNOW) ? "Snowfall" : (raining ? "Rainstorm" : "Wilds"));
+    String locTxt = (localSet != null) ? ("Safe: " + localSet.name)
+        : (megaSet != null ? ("Safe: " + megaSet.name + " • " + megaSet.subtitle)
+        : ((getBiome(px, py) == BIOME_SNOW) ? "Snowfall" : (raining ? "Rainstorm" : "Wilds")));
     String compTxt = (activeComp != null) ? ("Comp: " + activeComp.name + " (" + GameSettlements.getPerkName(activeComp.companionId) + ")") : ("Hand: " + getWeaponShortLabel() + " [G]");
-    int subCol = (activeComp != null && activeComp.downed) ? 0xffff7a7a : ((localSet != null) ? 0xff7ae070 : (raining ? 0xff8ed2ff : 0xffcfd8e6));
+    int subCol = (activeComp != null && activeComp.downed) ? 0xffff7a7a : ((localSet != null || megaSet != null) ? 0xff7ae070 : (raining ? 0xff8ed2ff : 0xffcfd8e6));
     drawShadowTextCol(c, locTxt + "  |  " + compTxt + (hasFlashlight ? "  |  Light: " + (int) battery + "%" : ""),
         tX, pad + 28f * dp, dp, subCol);
 
@@ -2689,6 +2774,7 @@ public class GameView extends View {
     uiPaint.setTextSize(8f * dp);
     drawShadowText(c, usedKeyboardOrMouse ? "MAP [M]" : "MAP", minimapRect.left + 4f * dp, minimapRect.top + 9.5f * dp, dp);
   }
+
   private void drawFullMapModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0xaa080b10); c.drawRect(0, 0, w, h, uiPaint);
     float mSz = Math.min(w - 48f * dp, h - 28f * dp);
@@ -2746,6 +2832,22 @@ public class GameView extends View {
         c.drawRect(sx - sw, sy - sh, sx + sw, sy + sh, uiPaint);
         uiPaint.setColor(0xff5cb5ff);
         c.drawCircle(sx, sy, 3.0f * dp, uiPaint);
+      }
+    }
+
+    for (GameDirector.MegaSettlement ms : GameDirector.MEGA_SETTLEMENTS) {
+      float dx = ms.cx - px, dy = ms.cy - py;
+      if (Math.abs(dx) <= rng + ms.halfW && Math.abs(dy) <= rng + ms.halfH) {
+        float sx = cx + dx * sc, sy = cy + dy * sc;
+        float sw = ms.halfW * sc, sh = ms.halfH * sc;
+        uiPaint.setColor(0x2847d4ff);
+        c.drawRect(sx - sw, sy - sh, sx + sw, sy + sh, uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1f * dp);
+        uiPaint.setColor(0x9970e4ff);
+        c.drawRect(sx - sw, sy - sh, sx + sw, sy + sh, uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(0xff70e4ff);
+        c.drawCircle(sx, sy, 3.2f * dp, uiPaint);
       }
     }
 
@@ -2820,6 +2922,15 @@ public class GameView extends View {
       }
     }
 
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive) continue;
+      float dx = fn.x - px, dy = fn.y - py;
+      if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
+        uiPaint.setColor(fn.type == GameFactions.TYPE_RAIDER ? 0xffff3838 : (fn.helped ? 0xff7ae08e : 0xffffe24d));
+        c.drawCircle(cx + dx * sc, cy + dy * sc, 2.2f * dp, uiPaint);
+      }
+    }
+
     for (Animal a : animals) if (a.alive) {
       float dx = a.x - px, dy = a.y - py;
       if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
@@ -2877,6 +2988,7 @@ public class GameView extends View {
     }
 
     GameSettlements.Npc talkNpc = getNearbyNpc(px, py, 28f);
+    GameFactions.FactionNpc nearbySurv = getNearbySurvivor(px, py, 34f);
     Car nearbyCar = getNearbyCar(px, py, 28f);
     Structure nearbyChest = getNearbyChest(px, py, 24f);
     TrashCan nearbyTrash = getNearbyTrashCan(px, py, 20f);
@@ -2900,16 +3012,18 @@ public class GameView extends View {
 
     String actionLabel = (drivenCar != null) ? "EXIT CAR"
         : (talkNpc != null ? (talkNpc.roleType == GameSettlements.ROLE_TRADER ? "TRADE [E]" : "TALK [E]")
+        : (nearbySurv != null ? (usedKeyboardOrMouse ? "HELP [E]" : "HELP")
         : (isFishing ? (fishBite ? "CATCH !!" : "REEL IN")
         : (nearbyChest != null ? "CHEST [E]"
         : (nearbyCar != null ? (nearbyCar.working ? "DRIVE [E]" : "FIX CAR")
         : (nearFireCook ? "COOK [E]"
-        : (nearbyTrash != null ? "SEARCH [E]" : "ACT [E]"))))));
+        : (nearbyTrash != null ? "SEARCH [E]" : "ACT [E]")))))));
     int actBg = drivenCar != null ? 0xe62d6635
         : (talkNpc != null ? 0xe6265747
+        : (nearbySurv != null ? 0xe67a641b
         : (isFishing && fishBite ? 0xe6a66e14
         : (nearbyChest != null ? 0xe6735222
-        : (nearFireCook ? 0xe68c4d19 : 0xe6252d3a))));
+        : (nearFireCook ? 0xe68c4d19 : 0xe6252d3a)))));
 
     String wLabel = getWeaponShortLabel();
     drawSmallButton(c, dp, carBtnRect, actionLabel, actBg, 8.2f);
@@ -2945,6 +3059,7 @@ public class GameView extends View {
     }
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
+
   private void drawChestModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
     float mW = Math.min(w - 32f * dp, 480f * dp), mH = Math.min(h - 14f * dp, 296f * dp);
@@ -3207,6 +3322,7 @@ public class GameView extends View {
       c.drawText(line.toString(), x, curY, uiPaint);
     }
   }
+
   private void drawTradeModal(Canvas c, int w, int h, float dp) {
     if (activeTalkNpc == null || activeTalkNpc.trades == null) return;
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
@@ -3572,7 +3688,7 @@ public class GameView extends View {
   private boolean isTillableTile(int gx, int gy) {
     if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy))) return false;
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
-    if (overlapsBuilding(wx, wy, 6f) || GameSettlements.isInsideAnySettlement(wx, wy, 8f)) return false;
+    if (overlapsBuilding(wx, wy, 6f) || isInsideAnySafeZone(wx, wy, 8f)) return false;
     int biome = getBiome(wx, wy);
     if (biome == BIOME_CITY && (isCityRoad((gx + 8) & 15, (gy + 8) & 15) || isCitySidewalk((gx + 8) & 15, (gy + 8) & 15))) return false;
     return true;
@@ -3632,6 +3748,16 @@ public class GameView extends View {
   private GameSettlements.Npc getNearbyNpc(float x, float y, float radius) {
     for (GameSettlements.Npc n : settlementManager.npcs) {
       if (Math.hypot(n.x - x, n.y - y) <= radius) return n;
+    }
+    return null;
+  }
+
+  private GameFactions.FactionNpc getNearbySurvivor(float x, float y, float radius) {
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (fn.alive && fn.type == GameFactions.TYPE_SURVIVOR && !fn.helped
+          && Math.hypot(fn.x - x, fn.y - y) <= radius) {
+        return fn;
+      }
     }
     return null;
   }
@@ -3923,10 +4049,16 @@ public class GameView extends View {
           activeComp.moving = true;
         }
 
+        int ramDmg = (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) ? 6 : 4;
         for (Zombie z : zombies) {
           if (z.alive && Math.hypot(z.x - px, z.y - py) < 18f) {
-            int ramDmg = (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) ? 6 : 4;
             damageZombie(z, ramDmg, moveX * 220f, moveY * 220f);
+            sfxFlags |= 2;
+          }
+        }
+        for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+          if (fn.alive && fn.type == GameFactions.TYPE_RAIDER && Math.hypot(fn.x - px, fn.y - py) < 18f) {
+            damageRaider(fn, ramDmg * 3, moveX * 200f, moveY * 200f);
             sfxFlags |= 2;
           }
         }
@@ -3994,6 +4126,14 @@ public class GameView extends View {
         if (z.alive && Math.hypot(z.x - b.x, (z.y - 6f) - b.y) < 11f) {
           damageZombie(z, 3, b.vx * 0.18f, b.vy * 0.18f);
           bullets.remove(i); hit = true; break;
+        }
+      }
+      if (!hit) {
+        for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+          if (fn.alive && fn.type == GameFactions.TYPE_RAIDER && Math.hypot(fn.x - b.x, (fn.y - 6f) - b.y) < 11f) {
+            damageRaider(fn, 15, b.vx * 0.18f, b.vy * 0.18f);
+            bullets.remove(i); hit = true; break;
+          }
         }
       }
       if (!hit) {
@@ -4094,11 +4234,19 @@ public class GameView extends View {
       } else if (st.type == ST_TOWER) {
         st.fireTimer -= dt;
         if (st.fireTimer <= 0f) {
-          Zombie best = null; float bestD = 122f;
-          for (Zombie z : zombies) if (z.alive) { float d = (float) Math.hypot(z.x - cx, z.y - cy); if (d < bestD) { bestD = d; best = z; } }
-          if (best != null) {
+          float bestX = 0f, bestY = 0f, bestD = 122f;
+          boolean foundTarget = false;
+          for (Zombie z : zombies) if (z.alive) {
+            float d = (float) Math.hypot(z.x - cx, z.y - cy);
+            if (d < bestD) { bestD = d; bestX = z.x; bestY = z.y; foundTarget = true; }
+          }
+          for (GameFactions.FactionNpc fn : factionManager.factionNpcs) if (fn.alive && fn.type == GameFactions.TYPE_RAIDER) {
+            float d = (float) Math.hypot(fn.x - cx, fn.y - cy);
+            if (d < bestD) { bestD = d; bestX = fn.x; bestY = fn.y; foundTarget = true; }
+          }
+          if (foundTarget) {
             st.fireTimer = 1.05f; float d = Math.max(1f, bestD);
-            bolts.add(new TowerBolt(cx, cy - 10f, ((best.x - cx) / d) * 215f, ((best.y - cy) / d) * 215f));
+            bolts.add(new TowerBolt(cx, cy - 10f, ((bestX - cx) / d) * 215f, ((bestY - cy) / d) * 215f));
             sfxFlags |= 1;
           } else st.fireTimer = 0.25f;
         }
@@ -4124,8 +4272,16 @@ public class GameView extends View {
     for (int i = bolts.size() - 1; i >= 0; i--) {
       TowerBolt b = bolts.get(i); b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
       if (b.life <= 0f) { bolts.remove(i); continue; }
+      boolean hit = false;
       for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - b.x, (z.y - 6f) - b.y) < 9f) {
-        damageZombie(z, 1, b.vx * 0.28f, b.vy * 0.28f); sfxFlags |= 2; bolts.remove(i); break;
+        damageZombie(z, 1, b.vx * 0.28f, b.vy * 0.28f); sfxFlags |= 2; bolts.remove(i); hit = true; break;
+      }
+      if (!hit) {
+        for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+          if (fn.alive && fn.type == GameFactions.TYPE_RAIDER && Math.hypot(fn.x - b.x, (fn.y - 6f) - b.y) < 9f) {
+            damageRaider(fn, 8, b.vx * 0.22f, b.vy * 0.22f); sfxFlags |= 2; bolts.remove(i); break;
+          }
+        }
       }
     }
 
@@ -4142,7 +4298,7 @@ public class GameView extends View {
       resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))
-          && !overlapsBuilding(rx, ry, 18f) && !GameSettlements.isInsideAnySettlement(rx, ry, 12f))
+          && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f))
         resources.add(new Resource(rx, ry, random.nextInt(2)));
     }
 
@@ -4160,7 +4316,7 @@ public class GameView extends View {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 170f + random.nextFloat() * 110f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
         if (getBiome(nx, ny) != BIOME_CITY && !isLakeAt(nx, ny) && !overlapsBuilding(nx, ny, 30f)
-            && !GameSettlements.isInsideAnySettlement(nx, ny, 25f)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
+            && !isInsideAnySafeZone(nx, ny, 25f)) { p.x = nx; p.y = ny; p.sipsLeft = 3; }
       } else if (d < 15f && p.sipsLeft > 0 && thirst < 98 && drinkCooldown <= 0f) {
         thirst = Math.min(100, thirst + 25); p.sipsLeft--; if (p.sipsLeft == 0) p.refillTimer = 22f;
         drinkCooldown = 0.85f; sfxFlags |= 8; floatingTexts.add(new FloatingText(px, py - 14f, "+25 Thirst", 0xff5ec2ff));
@@ -4174,7 +4330,7 @@ public class GameView extends View {
         double a = random.nextDouble() * Math.PI * 2.0; float nd = 165f + random.nextFloat() * 115f;
         float nx = px + (float) Math.cos(a) * nd, ny = py + (float) Math.sin(a) * nd;
         if (!isSolidImpassable((int) Math.floor(nx / GRID_SIZE), (int) Math.floor(ny / GRID_SIZE))
-            && !overlapsBuilding(nx, ny, 16f) && !GameSettlements.isInsideAnySettlement(nx, ny, 12f)) { b.x = nx; b.y = ny; b.ripe = true; }
+            && !overlapsBuilding(nx, ny, 16f) && !isInsideAnySafeZone(nx, ny, 12f)) { b.x = nx; b.y = ny; b.ripe = true; }
       } else if (d < 13f && b.ripe) {
         b.ripe = false; b.regrowTimer = 22f;
         if (hunger < 72 || !addItem(ITEM_BERRIES, 1)) {
@@ -4212,6 +4368,41 @@ public class GameView extends View {
 
     updateAnimals(dt);
     updateNpcs(dt);
+
+    if (!isInsideAnySafeZone(px, py, 16f) && (factionSpawnTimer -= dt) <= 0f) {
+      factionSpawnTimer = 18f + random.nextFloat() * 12f;
+      factionManager.spawnFactionEvent(px, py, random);
+    }
+
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive) continue;
+      if (Math.abs(fn.vx) > 0.5f || Math.abs(fn.vy) > 0.5f) {
+        fn.x += fn.vx * dt; resolveFactionNpcCollision(fn);
+        fn.y += fn.vy * dt; resolveFactionNpcCollision(fn);
+        float dec = (float) Math.pow(0.0015, dt); fn.vx *= dec; fn.vy *= dec;
+      }
+      if (fn.type == GameFactions.TYPE_RAIDER) {
+        Structure under = structures.get(gridKey((int) Math.floor(fn.x / GRID_SIZE), (int) Math.floor(fn.y / GRID_SIZE)));
+        if (under != null && under.type == ST_SPIKE && fn.attackCooldown <= 0f) {
+          damageRaider(fn, 6, 0f, 0f);
+        }
+        float dP = (float) Math.hypot(px - fn.x, py - fn.y);
+        if (fn.alive && fn.hitFlash <= 0f && dP <= 18f && fn.attackCooldown <= 0f && !isInsideAnySafeZone(px, py, 0f)) {
+          int dmg = (drivenCar != null) ? 3 : 7;
+          health = Math.max(0, health - dmg);
+          playerHurtFlash = 0.25f; shakeTimer = 0.16f; shakeIntensity = 2.2f; sfxFlags |= 4;
+          floatingTexts.add(new FloatingText(px, py - 15f, "-" + dmg + " HP (Raider)", 0xffff4f4f));
+          if (drivenCar == null && random.nextFloat() < 0.25f) {
+            if (!bleeding) floatingTexts.add(new FloatingText(px, py - 24f, "BLEEDING!", 0xffff3838));
+            bleeding = true;
+          }
+        }
+      }
+    }
+    factionManager.updateFactions(dt, px, py, random);
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (fn.alive) resolveFactionNpcCollision(fn);
+    }
 
     float activeShambleRange = 0f;
     float activeSprintRange = 0f;
@@ -4398,25 +4589,36 @@ public class GameView extends View {
         }
       }
 
-      if (npc.attackCooldown <= 0f && (npc.recruited || GameSettlements.isInsideAnySettlement(npc.x, npc.y, 40f))) {
+      if (npc.attackCooldown <= 0f && (npc.recruited || isInsideAnySafeZone(npc.x, npc.y, 40f))) {
         Zombie bestZ = null;
+        GameFactions.FactionNpc bestR = null;
         float bestD = npc.ranged ? 95f : 24f;
         for (Zombie z : zombies) {
           if (!z.alive) continue;
           float d = (float) Math.hypot(z.x - npc.x, z.y - npc.y);
           if (d < bestD) { bestD = d; bestZ = z; }
         }
-        if (bestZ != null) {
+        for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+          if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+          float d = (float) Math.hypot(fn.x - npc.x, fn.y - npc.y);
+          if (d < bestD) { bestD = d; bestR = fn; bestZ = null; }
+        }
+        if (bestZ != null || bestR != null) {
+          float tx = (bestZ != null) ? bestZ.x : bestR.x;
+          float ty = (bestZ != null) ? bestZ.y : bestR.y;
           npc.attackCooldown = npc.ranged ? 1.25f : 0.75f;
-          npc.facingRight = (bestZ.x >= npc.x);
+          npc.facingRight = (tx >= npc.x);
           if (npc.ranged) {
             float d = Math.max(1f, bestD);
-            float vx = ((bestZ.x - npc.x) / d) * 260f;
-            float vy = ((bestZ.y - npc.y) / d) * 260f;
+            float vx = ((tx - npc.x) / d) * 260f;
+            float vy = ((ty - npc.y) / d) * 260f;
             bullets.add(new Bullet(npc.x, npc.y - 5f, vx, vy));
             sfxFlags |= 1;
-          } else {
+          } else if (bestZ != null) {
             damageZombie(bestZ, npc.baseDamage, npc.facingRight ? 120f : -120f, 0f);
+            sfxFlags |= 2;
+          } else {
+            damageRaider(bestR, npc.baseDamage * 5, npc.facingRight ? 120f : -120f, 0f);
             sfxFlags |= 2;
           }
         }
@@ -4568,7 +4770,74 @@ public class GameView extends View {
       }
     }
   }
-   private void damageAnimal(Animal a, int dmg, float kx, float ky) {
+
+  private void resolveFactionNpcCollision(GameFactions.FactionNpc fn) {
+    float rad = 6.0f;
+    int fgx = (int) Math.floor(fn.x / GRID_SIZE), fgy = (int) Math.floor(fn.y / GRID_SIZE);
+    for (int gx = fgx - 1; gx <= fgx + 1; gx++) for (int gy = fgy - 1; gy <= fgy + 1; gy++) {
+      Structure st = structures.get(gridKey(gx, gy));
+      boolean solidStruct = (st != null && isSolidToZombies(st.type) && !(st.type == ST_GATE && isGateOpen(st)));
+      if (solidStruct || isSolidImpassable(gx, gy)) {
+        float minX = gx * GRID_SIZE, maxX = (gx + 1) * GRID_SIZE, minY = gy * GRID_SIZE, maxY = (gy + 1) * GRID_SIZE;
+        float cx = Math.max(minX, Math.min(fn.x, maxX)), cy = Math.max(minY, Math.min(fn.y, maxY));
+        float dx = fn.x - cx, dy = fn.y - cy, d2 = dx * dx + dy * dy;
+        if (d2 < rad * rad && d2 > 0.0001f) {
+          float d = (float) Math.sqrt(d2);
+          fn.x = cx + (dx / d) * rad;
+          fn.y = cy + (dy / d) * rad;
+        }
+      }
+    }
+  }
+
+  private void damageRaider(GameFactions.FactionNpc fn, int dmg, float kx, float ky) {
+    if (!fn.alive) return;
+    factionManager.damageFactionNpc(fn, dmg, kx, ky);
+    if (!fn.alive) {
+      kills++;
+      if (kills > bestKills) { bestKills = kills; newBestThisRun = true; prefs.edit().putInt("best_kills", bestKills).apply(); }
+      floatingTexts.add(new FloatingText(fn.x, fn.y - 14f, "RAIDER DOWN!", 0xffffd859));
+      float r = random.nextFloat();
+      if (r < 0.40f) itemDrops.add(new ItemDrop(fn.x, fn.y, ITEM_AMMO, 5, 0f));
+      else if (r < 0.70f) itemDrops.add(new ItemDrop(fn.x, fn.y, ITEM_SCRAP, 2, 0f));
+      else itemDrops.add(new ItemDrop(fn.x, fn.y, ITEM_RATION, 1, 0f));
+      if (random.nextFloat() < 0.35f) itemDrops.add(new ItemDrop(fn.x + 4f, fn.y, ITEM_BANDAGE, 1, 0f));
+    } else {
+      floatingTexts.add(new FloatingText(fn.x, fn.y - 14f, "-" + dmg, 0xffff8866));
+    }
+  }
+
+  private void interactWithSurvivor(GameFactions.FactionNpc fn) {
+    if (fn == null || fn.helped) return;
+    String dl = fn.dialogue;
+    if (dl.contains("Water")) {
+      if (!consumeItem(ITEM_WATER, 1)) {
+        floatingTexts.add(new FloatingText(fn.x, fn.y - 16f, "Need Clean Water!", 0xff7ad2ff));
+        return;
+      }
+    } else if (dl.contains("Bandages")) {
+      if (!consumeItem(ITEM_BANDAGE, 1) && !consumeItem(ITEM_RAGS, 1)) {
+        floatingTexts.add(new FloatingText(fn.x, fn.y - 16f, "Need Bandage or Rags!", 0xffff7a7a));
+        return;
+      }
+    } else {
+      for (Zombie z : zombies) {
+        if (z.alive && Math.hypot(z.x - fn.x, z.y - fn.y) < 105f) {
+          floatingTexts.add(new FloatingText(fn.x, fn.y - 16f, "Clear nearby Zombies first!", 0xffffa666));
+          return;
+        }
+      }
+    }
+    fn.helped = true;
+    sfxFlags |= 8;
+    floatingTexts.add(new FloatingText(fn.x, fn.y - 20f, "Thank you! Take this!", 0xff8ce06c));
+    if (fn.rewardItem >= 0 && fn.rewardItem < ITEM_COUNT) {
+      giveOrDropItem(fn.rewardItem, fn.rewardCount, fn.x, fn.y,
+          "+" + fn.rewardCount + " " + ITEM_NAMES[fn.rewardItem], 0xffffd859);
+    }
+  }
+
+  private void damageAnimal(Animal a, int dmg, float kx, float ky) {
     a.hp -= dmg; a.hitFlash = 0.15f; a.fleeing = true; a.stateTimer = 2.0f;
     a.vx = kx; a.vy = ky;
     if (a.hp <= 0) {
@@ -4686,7 +4955,7 @@ public class GameView extends View {
     if (structures.containsKey(gridKey(gx, gy)) || isSolidImpassable(gx, gy)) return false;
     float cx = (gx + 0.5f) * GRID_SIZE, cy = (gy + 0.5f) * GRID_SIZE;
     if (Math.abs(px - cx) < 10f && Math.abs(py - cy) < 10f) return false;
-    if (GameSettlements.isInsideAnySettlement(cx, cy, 10f)) return false;
+    if (isInsideAnySafeZone(cx, cy, 10f)) return false;
     int ctx = (int) Math.floor(cx / TREE_CELL), cty = (int) Math.floor(cy / TREE_CELL);
     for (int tx = ctx - 1; tx <= ctx + 1; tx++) for (int ty = cty - 1; ty <= cty + 1; ty++) {
       int hash = cellHash(tx, ty);
@@ -4864,6 +5133,12 @@ public class GameView extends View {
       return;
     }
 
+    GameFactions.FactionNpc surv = getNearbySurvivor(px, py, 34f);
+    if (surv != null) {
+      interactWithSurvivor(surv);
+      return;
+    }
+
     if (isFishing) {
       triggerFishingAction();
       return;
@@ -4915,7 +5190,6 @@ public class GameView extends View {
       triggerAttack();
     }
   }
-
   private void tryOpenCarTrunk() {
     Car target = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
     if (target == null) {
@@ -5205,6 +5479,7 @@ public class GameView extends View {
 
     stamina = Math.max(0f, stamina - stamDrain);
 
+    int maxHits = (currentWeapon == WEP_SLEDGE ? 3 : 2);
     int hits = 0;
     for (Zombie z : zombies) {
       if (!z.alive) continue;
@@ -5213,7 +5488,19 @@ public class GameView extends View {
         hits++;
         float nx = (d > 0.01f) ? dx / d : (facingRight ? 1f : -1f), ny = (d > 0.01f) ? dy / d : 0f;
         damageZombie(z, dmg, nx * kf, ny * kf);
-        if (hits >= (currentWeapon == WEP_SLEDGE ? 3 : 2)) break;
+        if (hits >= maxHits) break;
+      }
+    }
+    if (hits < maxHits) {
+      for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+        if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+        float dx = fn.x - px, dy = fn.y - py, d = (float) Math.hypot(dx, dy);
+        if (d < rng) {
+          hits++;
+          float nx = (d > 0.01f) ? dx / d : (facingRight ? 1f : -1f), ny = (d > 0.01f) ? dy / d : 0f;
+          damageRaider(fn, dmg * 5, nx * kf, ny * kf);
+          if (hits >= maxHits) break;
+        }
       }
     }
     if (hits > 0) { sfxFlags |= 2; shakeTimer = 0.10f; shakeIntensity = (currentWeapon == WEP_SLEDGE ? 2.5f : 1.5f); return; }
@@ -5845,10 +6132,10 @@ public class GameView extends View {
     } catch (Throwable t) { return; }
 
     final int[][] bass = {
-        {45, 41, 38, 40}, // Track 1: Soft Campfire (Am-F-Dm-Em)
-        {40, 39, 37, 36}, // Track 2: Hollow Wind (Slow, eerie descending chromatic)
-        {43, 38, 41, 36}, // Track 3: Quiet Rain (Dark melancholy)
-        {36, 37, 35, 36}  // Track 4: Dead Signal (Scary, detuned drone)
+        {45, 41, 38, 40},
+        {40, 39, 37, 36},
+        {43, 38, 41, 36},
+        {36, 37, 35, 36}
     };
     final int[][][] arp = {
         {{57, 60, 64, 60}, {53, 57, 60, 57}, {50, 53, 57, 53}, {52, 55, 59, 55}},
@@ -6262,17 +6549,17 @@ public class GameView extends View {
     playerLeft[0] = flip(playerRight[0]); playerLeft[1] = flip(playerRight[1]);
 
     int[][] npcColors = {
-        p(0xff1a1816, 0xff4f3b28, 0xff382718, 0xffe0b38c, 0xff1f2420, 0xff2e5938, 0xff1e3d25, 0xff262c28, 0xff3b291c), // 0 Caleb Ranger
-        p(0xff1a1816, 0xff222226, 0xff17171a, 0xffe8ba94, 0xff1f2126, 0xff8c3b2e, 0xff66251c, 0xff2a2d36, 0xff261b14), // 1 Bricks Linebacker
-        p(0xff1a1816, 0xff6e5436, 0xff523c24, 0xffe2b58d, 0xff1f241a, 0xff4c783c, 0xff345427, 0xff383d34, 0xff453221), // 2 Martha Seed Trader
-        p(0xff1a1816, 0xff7a756e, 0xff59544c, 0xffdab28c, 0xff222120, 0xff5a4e3c, 0xff3d3426, 0xff2b2825, 0xff423120), // 3 Boone Mill Foreman
-        p(0xff1a1816, 0xff211f24, 0xff17151a, 0xffdeb592, 0xff24211a, 0xffc4732b, 0xff8c4d16, 0xff2e2d33, 0xff2b1e16), // 4 Maya Grease Monkey
-        p(0xff1a1816, 0xff36291e, 0xff261c14, 0xffdeb592, 0xff1e2226, 0xff3d6b8c, 0xff264861, 0xff2b3038, 0xff241d18), // 5 Sparky Mechanic
-        p(0xff1a1816, 0xff45382a, 0xff2f251a, 0xffe0b38a, 0xff1f2422, 0xff4b614d, 0xff304232, 0xff2d3330, 0xff291d14), // 6 Big Joe Guard
-        p(0xff1a1816, 0xff4f4c47, 0xff363430, 0xffe2b894, 0xff202428, 0xff3a8cb8, 0xff245f80, 0xff262b30, 0xff292019), // 7 Doc Harrow
-        p(0xff1a1816, 0xff29231f, 0xff1c1714, 0xffe4ba98, 0xff1c1b21, 0xff3b3647, 0xff262230, 0xff24222b, 0xff291f1a), // 8 Sister Elena
-        p(0xff1a1816, 0xff3d2e24, 0xff291d16, 0xffe2b792, 0xff1c2126, 0xfff0f6fc, 0xffb8c8d9, 0xff292d33, 0xff33261d), // 9 Nurse Clara
-        p(0xff1a1816, 0xff8c877e, 0xff666157, 0xffd6b08e, 0xff21201f, 0xff4d5448, 0xff343a30, 0xff2b2d29, 0xff3b2e22)  // 10 Thomas Archivist
+        p(0xff1a1816, 0xff4f3b28, 0xff382718, 0xffe0b38c, 0xff1f2420, 0xff2e5938, 0xff1e3d25, 0xff262c28, 0xff3b291c),
+        p(0xff1a1816, 0xff222226, 0xff17171a, 0xffe8ba94, 0xff1f2126, 0xff8c3b2e, 0xff66251c, 0xff2a2d36, 0xff261b14),
+        p(0xff1a1816, 0xff6e5436, 0xff523c24, 0xffe2b58d, 0xff1f241a, 0xff4c783c, 0xff345427, 0xff383d34, 0xff453221),
+        p(0xff1a1816, 0xff7a756e, 0xff59544c, 0xffdab28c, 0xff222120, 0xff5a4e3c, 0xff3d3426, 0xff2b2825, 0xff423120),
+        p(0xff1a1816, 0xff211f24, 0xff17151a, 0xffdeb592, 0xff24211a, 0xffc4732b, 0xff8c4d16, 0xff2e2d33, 0xff2b1e16),
+        p(0xff1a1816, 0xff36291e, 0xff261c14, 0xffdeb592, 0xff1e2226, 0xff3d6b8c, 0xff264861, 0xff2b3038, 0xff241d18),
+        p(0xff1a1816, 0xff45382a, 0xff2f251a, 0xffe0b38a, 0xff1f2422, 0xff4b614d, 0xff304232, 0xff2d3330, 0xff291d14),
+        p(0xff1a1816, 0xff4f4c47, 0xff363430, 0xffe2b894, 0xff202428, 0xff3a8cb8, 0xff245f80, 0xff262b30, 0xff292019),
+        p(0xff1a1816, 0xff29231f, 0xff1c1714, 0xffe4ba98, 0xff1c1b21, 0xff3b3647, 0xff262230, 0xff24222b, 0xff291f1a),
+        p(0xff1a1816, 0xff3d2e24, 0xff291d16, 0xffe2b792, 0xff1c2126, 0xfff0f6fc, 0xffb8c8d9, 0xff292d33, 0xff33261d),
+        p(0xff1a1816, 0xff8c877e, 0xff666157, 0xffd6b08e, 0xff21201f, 0xff4d5448, 0xff343a30, 0xff2b2d29, 0xff3b2e22)
     };
 
     for (int k = 0; k < 11; k++) {
