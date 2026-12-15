@@ -1,7 +1,6 @@
 package com.survivalcraft.game;
 
 public class GameDirector {
-  // Scale world distances by 4.5x so travel takes ~5 mins on foot
   public static final float WORLD_SCALE = 4.5f;
 
   public static class MegaSettlement {
