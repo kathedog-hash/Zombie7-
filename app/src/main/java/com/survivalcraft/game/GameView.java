@@ -283,7 +283,7 @@ public class GameView extends View {
   }
 
   private static class FarmCrop {
-    int gx, gy, cropType, stage; // cropType: -1 empty tilled, 0 wheat, 1 carrot, 2 potato
+    int gx, gy, cropType, stage;
     float growthTimer;
     boolean watered;
     FarmCrop(int gx, int gy, int cropType, int stage, float growthTimer) {
@@ -447,7 +447,6 @@ public class GameView extends View {
         .putBoolean("hint_dismissed", hintDismissed)
         .apply();
   }
-
   private void saveGameState() {
     if (gameState != STATE_PLAYING) return;
     if (health <= 0) {
@@ -974,7 +973,6 @@ public class GameView extends View {
     for (int i = 0; i < INV_SLOTS; i++) if (!inventory[i].isEmpty() && inventory[i].type == type) return i;
     return -1;
   }
-
   private void tryQuickHeal() {
     if (health <= 0) return;
     if (fractured) {
@@ -2253,7 +2251,6 @@ public class GameView extends View {
     uiPaint.setColor(batLevel >= 3 ? 0xffffd859 : 0xffc2844b); c.drawRect(-0.5f, -9f, 0.8f, -3f, uiPaint);
     c.restore();
   }
-
   private void punchLightCircle(float cx, float cy, float radius, float strength) {
     if (radius <= 1f || radialGlowBmp == null) return;
     int a = (int) (Math.max(0f, Math.min(1f, strength)) * 255f);
@@ -2697,7 +2694,6 @@ public class GameView extends View {
     uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.5f * dp); uiPaint.setColor(0xff495366);
     c.drawRoundRect(targetRect, 5f * dp, 5f * dp, uiPaint); uiPaint.setStyle(Paint.Style.FILL);
   }
-
   private void drawBottomButtons(Canvas c, int w, int h, float dp, float rSafe) {
     float padB = 10f * dp, bH = 30f * dp, y = h - bH - padB;
     float bW = usedKeyboardOrMouse ? 76f * dp : 64f * dp;
@@ -3240,9 +3236,6 @@ public class GameView extends View {
       c.drawRoundRect(tmpR2, 1.5f * dp, 1.5f * dp, uiPaint);
     }
   }
-  Here is **Part 3 of 3** (paste immediately after Part 2 to complete `GameView.java`):
-
-```java
   private boolean isNearLake(float wx, float wy) {
     int pgx = (int) Math.floor(wx / GRID_SIZE), pgy = (int) Math.floor(wy / GRID_SIZE);
     for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
@@ -3492,7 +3485,6 @@ public class GameView extends View {
     checkProceduralSpawns();
     checkBuildingScavenge();
 
-    // Tree regrowth: planted saplings & natural chopped stumps
     for (PlantedTree pt : plantedTrees) {
       if (!pt.grown) {
         pt.growthTimer += dt * (raining ? 1.5f : 1.0f);
@@ -3524,7 +3516,6 @@ public class GameView extends View {
       }
     }
 
-    // Crop farming growth
     for (FarmCrop fc : farmCrops.values()) {
       fc.watered = isNearWaterForCrop(fc.gx, fc.gy);
       if (fc.cropType >= 0 && fc.stage < 3) {
@@ -3534,7 +3525,6 @@ public class GameView extends View {
       }
     }
 
-    // Fishing wait & bite window
     if (isFishing) {
       if (currentWeapon != WEP_ROD || drivenCar != null || Math.hypot(px - bobberX, py - bobberY) > 52f) {
         isFishing = false; fishBite = false;
@@ -4100,7 +4090,6 @@ public class GameView extends View {
       spawnAnimalNearPlayer(95f, 225f);
     }
   }
-
   private void resolveAnimalCollision(Animal a) {
     int atx = (int) Math.floor(a.x / TREE_CELL), aty = (int) Math.floor(a.y / TREE_CELL);
     for (int tx = atx - 1; tx <= atx + 1; tx++) for (int ty = aty - 1; ty <= aty + 1; ty++) {
@@ -4656,7 +4645,6 @@ public class GameView extends View {
 
     if (currentWeapon == WEP_SEEDS || currentWeapon == WEP_WHEAT || currentWeapon == WEP_CARROT || currentWeapon == WEP_POTATO) {
       int foodItem = getHeldItemType();
-      // Feed nearby animal for taming & breeding
       for (Animal a : animals) {
         if (a.alive && !a.isBaby && matchesFavoriteFood(a.type, currentWeapon) && Math.hypot(a.x - px, a.y - py) < 32f) {
           if (a.breedCooldown <= 0f && a.loveTimer <= 0f) {
@@ -4671,7 +4659,6 @@ public class GameView extends View {
           }
         }
       }
-      // Or plant / harvest on farmland
       int[] tg = getPreviewGridTarget();
       int pref = (currentWeapon == WEP_SEEDS) ? 0 : (currentWeapon == WEP_CARROT ? 1 : (currentWeapon == WEP_POTATO ? 2 : -1));
       if (pref >= 0 && tryHarvestOrPlantAt(tg[0], tg[1], pref)) {
@@ -4788,7 +4775,6 @@ public class GameView extends View {
       }
     }
 
-    // Harvest ripe crop if tapping/swinging directly on it
     int[] tg = getPreviewGridTarget();
     FarmCrop fc = farmCrops.get(gridKey(tg[0], tg[1]));
     if (fc != null && fc.cropType >= 0 && fc.stage >= 3) {
@@ -4809,7 +4795,6 @@ public class GameView extends View {
       sfxFlags |= 8;
     }
   }
-
   @Override public boolean onHoverEvent(MotionEvent e) {
     int action = e.getActionMasked();
     if (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE) {
@@ -5284,7 +5269,6 @@ public class GameView extends View {
     }
     try { track.stop(); track.release(); } catch (Throwable ignored) {}
   }
-
   private void buildLightingBitmaps() {
     radialGlowBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
     float rcx = 64f, rcy = 64f, rad = 62f;
@@ -5815,20 +5799,3 @@ public class GameView extends View {
     return b;
   }
 }
-```
-
-### Summary of Everything Added
-1. **Tree Regrowth & Saplings**:
-   - Chopping trees has a **50% chance** to drop `Tree Sapling` alongside Wood, and natural stumps regrow over time (`~180s`, faster in rain).
-   - Holding a Sapling (`HOLD` in Bag or `[G]`) and tapping/pressing Space plants a sapling using `forestTrees[4]`, which grows into a full harvestable tree (`~75s`, faster in rain). You can also craft saplings on Crafting Page 2.
-2. **Lake Fishing**:
-   - Craft a **Fishing Rod** (`3 Wood, 2 Rags`) on Crafting Page 1.
-   - Equip it near any `isLakeAt` lake and tap/Space/E to cast a bobber into the water; wait 3–8 seconds for the `!` bite alert & water ripple, then reel in **Raw Fish** (or bonus Scrap/Battery). Cook Raw Fish at a Campfire (`COOK [E]` or Crafting Page 2).
-3. **Crop Farming**:
-   - Craft a **Wooden Hoe** (`2 Wood, 1 Stone`) to till grass into Farmland (occasionally unearthing **Wheat Seeds**; berry bushes & cottages also drop Seeds, Carrots, and Potatoes).
-   - Plant Seeds, Carrots, or Potatoes on tilled Farmland; crops visually grow through 4 stages (faster near `isLakeAt` water, ponds, rain collectors, or during rain) and harvest into food + extra seeds. Cook Wheat into **Bread** and Potatoes into **Baked Potatoes** at a Campfire.
-4. **Animal Taming, Pens & Ranching**:
-   - Added **Cows** and **Pigs** alongside **Chickens**, **Deer**, **Rabbits**, and **Foxes**.
-   - Hold **Wheat** (Cows/Deer), **Seeds** (Chickens), or **Carrot/Potato** (Pigs/Rabbits) to lure them through open **Player Gates** into fenced **Wall** pens.
-   - Tap/Space near two animals with their favorite food to enter **Love Mode (`♥`)** and spawn a **baby animal** that grows up over time.
-   - Craft a **Metal Bucket** (`3 Scrap`) to milk Cows for **Fresh Milk** (restores Thirst/Hunger and cures Infection), collect **Chicken Eggs** laid in pens, and cook **Raw Meat** into **Cooked Meat** at Campfires. Penned/tamed animals respect Walls & closed Gates and won't despawn.
