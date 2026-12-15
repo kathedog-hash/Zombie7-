@@ -34,10 +34,11 @@ public class GameSettlements {
     }
   }
 
+  // Far from (0,0): Oakhaven ~2 min walk (~7,077u), Rustwater ~2.5 min drive (~18,600u), Belltower ~5 min drive (~36,878u)
   public static final Settlement[] SETTLEMENTS = {
-      new Settlement(SET_OAKHAVEN, "Oakhaven Junction", "Timber & Farm Co-Op", 320f, -280f, 108f, 92f),
-      new Settlement(SET_RUSTWATER, "Rustwater Depot", "Mechanic & Scavenger Outpost", -360f, 240f, 108f, 92f),
-      new Settlement(SET_BELLTOWER, "Belltower Sanctuary", "Clinic & Radio Archive", 380f, 320f, 108f, 92f)
+      new Settlement(SET_OAKHAVEN, "Oakhaven Junction", "Timber & Farm Co-Op", 5200f, -4800f, 152f, 132f),
+      new Settlement(SET_RUSTWATER, "Rustwater Depot", "Mechanic & Scavenger Outpost", -15000f, 11000f, 152f, 132f),
+      new Settlement(SET_BELLTOWER, "Belltower Sanctuary", "Clinic & Radio Archive", 28000f, 24000f, 152f, 132f)
   };
 
   public static class TradeOffer {
@@ -160,41 +161,43 @@ public class GameSettlements {
 
   public void resetNpcs() {
     npcs.clear();
+    Settlement oak = SETTLEMENTS[SET_OAKHAVEN];
+    Settlement rust = SETTLEMENTS[SET_RUSTWATER];
+    Settlement bell = SETTLEMENTS[SET_BELLTOWER];
 
+    // --- OAKHAVEN JUNCTION (6 People) ---
     npcs.add(new Npc(
         0, SET_OAKHAVEN, ROLE_COMPANION, COMP_CALEB, 0,
         "Caleb Vance", "Ex-Park Ranger",
         "Blames himself for failing to evacuate campers when the sirens went off.",
-        290f, -265f, true, 2, GameView.ITEM_COOKED_FISH,
+        oak.cx - 55f, oak.cy + 15f, true, 2, GameView.ITEM_COOKED_FISH,
         "Keep your eyes on the treeline. Even quiet woods aren't empty anymore.",
         "Day 1, the state park radios jammed with emergency codes. By dusk, hikers started stumbling out of the fog.",
-        "I've tracked migrations heading toward Rustwater Depot to the southwest. Keep your map open.",
-        "I still carry the park lodge master key. If we clear 8 dead together, I'll know we can hold this valley.",
-        "Clear the Woods", "Defeat 8 zombies with Caleb following you.",
-        null
+        "I've tracked migrations heading toward Rustwater Depot far to the southwest.",
+        "I still carry the park lodge master key. Clear 8 dead with me and we'll hold this valley.",
+        "Clear the Woods", "Defeat 8 zombies with Caleb following you.", null
     ));
 
     npcs.add(new Npc(
         1, SET_OAKHAVEN, ROLE_COMPANION, COMP_BRICKS, 1,
         "Bricks Miller", "Former Linebacker",
         "Kept an entire elementary school safe until their gym walls gave out.",
-        348f, -260f, false, 3, GameView.ITEM_COOKED_MEAT,
+        oak.cx + 15f, oak.cy + 25f, false, 3, GameView.ITEM_COOKED_MEAT,
         "Hey! Good to see someone still standing. Need heavy lifting or a human shield?",
         "Started at the stadium game. First folks thought it was heatstroke—until someone bit a paramedic.",
-        "Heard mechanics at Rustwater Depot (-360, 240) still keep blue sedans running for food.",
-        "Those kids trusted me to hold the line. Stick with me through 8 fights and I'll carry anything you find.",
-        "Hold the Line", "Survive 8 zombie kills with Bricks at your side.",
-        null
+        "Heard mechanics at Rustwater Depot keep sedans running if you haul them hot food.",
+        "Stick with me through 8 fights and I'll carry anything you find.",
+        "Hold the Line", "Survive 8 zombie kills with Bricks at your side.", null
     ));
 
     npcs.add(new Npc(
         2, SET_OAKHAVEN, ROLE_TRADER, -1, 2,
         "Martha Jenkins", "Co-Op Seed Trader",
         "Runs Oakhaven's greenhouse and livestock pens.",
-        318f, -298f, false, 1, GameView.ITEM_WHEAT,
+        oak.cx + 42f, oak.cy - 18f, false, 1, GameView.ITEM_WHEAT,
         "Welcome to Oakhaven Junction! Bring fish, meat, or grain and I'll set your farm up right.",
         "We felled half the mill's pine logs on Day 3 and walled the road before the city fell.",
-        "Plant crops near lakes or rain barrels—they grow twice as fast. Belltower Sanctuary is southeast (380, 320).",
+        "Plant crops near lakes or rain barrels—they grow twice as fast.",
         "Every seed packet keeps another family fed through winter.",
         "", "",
         new TradeOffer[]{
@@ -211,34 +214,58 @@ public class GameSettlements {
         3, SET_OAKHAVEN, ROLE_TOWNSFOLK, -1, 3,
         "Old Man Boone", "Mill Foreman",
         "Built the timber barricades on Day 3 of the outbreak.",
-        278f, -295f, false, 2, GameView.ITEM_BREAD,
-        "Logs are thick, watchtowers are loaded. Catch your breath by our fire, traveler.",
-        "Saw the highway gridlock from the mill roof. Nobody believed the radio till smoke rose over the skyline.",
-        "Belltower Sanctuary southeast of here (380, 320) still has real antibiotics—if you can afford the barter.",
-        "Don't waste daylight. Chop trees, replant saplings, and wall your camp before nightfall.",
+        oak.cx - 85f, oak.cy - 22f, false, 2, GameView.ITEM_BREAD,
+        "Logs are thick, gardens are growing. Catch your breath by our fire, traveler.",
+        "Saw the highway gridlock from the mill roof before smoke rose over the skyline.",
+        "Belltower Sanctuary way southeast still has real antibiotics if you can afford the barter.",
+        "Craft a Wooden Bed and place it in your base so you always wake up safe.",
         "", "", null
     ));
 
     npcs.add(new Npc(
+        11, SET_OAKHAVEN, ROLE_TOWNSFOLK, -1, 6,
+        "Hannah Cole", "Co-Op Gardener",
+        "Tends the 24-plot wheat, carrot, and potato garden inside Oakhaven.",
+        oak.cx + 75f, oak.cy + 36f, false, 1, GameView.ITEM_CARROT,
+        "Our garden feeds everyone behind these walls. Help yourself to water from the rain barrels.",
+        "We hauled topsoil in wheelbarrows before the bridges went out.",
+        "Always mark settlements with a Waypoint on your map so you don't lose them in the dark.",
+        "Keep a few spare seeds at base—five trees usually give you at least one sapling.",
+        "", "", null
+    ));
+
+    npcs.add(new Npc(
+        12, SET_OAKHAVEN, ROLE_TOWNSFOLK, -1, 5,
+        "Deputy Wade", "Gate Watch",
+        "Watches the south road and keeps the town's spare pickup fueled.",
+        oak.cx - 18f, oak.cy + 78f, true, 2, GameView.ITEM_RATION,
+        "Gates hold against the dead, and we've got cars parked inside if you're heading back out.",
+        "Ran out of squad cars by Day 4, so we salvaged two sedans right into the courtyard.",
+        "Watch out for Raider camps out in the wilds—they're armed.",
+        "Mark your base with a Bed before exploring far.",
+        "", "", null
+    ));
+
+    // --- RUSTWATER DEPOT (5 People) ---
+    npcs.add(new Npc(
         4, SET_RUSTWATER, ROLE_COMPANION, COMP_MAYA, 4,
         "Maya Lin", "Grease Monkey",
-        "Used to tune street cars; searching for her brother who drove east toward the military checkpoint.",
-        -388f, 252f, true, 2, GameView.ITEM_BATTERY,
+        "Used to tune street cars; searching for her brother who drove east.",
+        rust.cx - 58f, rust.cy + 14f, true, 2, GameView.ITEM_BATTERY,
         "Hands off the manifold unless you've got spare batteries or a wrench.",
-        "I was under a pickup lift when the sirens started. My brother took the east highway and never called back.",
-        "Oakhaven Junction (320, -280) has fresh fish and lumber. Good spot if you're building up a base.",
-        "Help me take down 8 infected out on the roads. Maybe one of them dropped my brother's dog tags.",
-        "Road Warrior", "Eliminate 8 zombies with Maya riding or fighting alongside you.",
-        null
+        "I was under a pickup lift when the sirens started. My brother took the east highway.",
+        "Oakhaven Junction northeast has fresh crops and lumber.",
+        "Help me take down 8 infected out on the roads.",
+        "Road Warrior", "Eliminate 8 zombies with Maya riding or fighting alongside you.", null
     ));
 
     npcs.add(new Npc(
         5, SET_RUSTWATER, ROLE_TRADER, -1, 5,
         "Sal 'Sparky' Reyes", "Depot Mechanic & Trader",
         "Keeps the last working vehicles running in exchange for food and fresh water.",
-        -335f, 224f, false, 1, GameView.ITEM_COOKED_MEAT,
+        rust.cx + 30f, rust.cy - 18f, false, 1, GameView.ITEM_COOKED_MEAT,
         "Need juice for a dead sedan, bullets, or a bucket? Bring me hot food or scrap.",
-        "Truckers rolled in on Day 2 with blown tires and empty tanks. We welded steel plates over the rail yard gate.",
+        "Truckers rolled in on Day 2 with blown tires and empty tanks. We welded steel over the gate.",
         "Batteries recharge both flashlights and car engines—press [R] or tap FUEL+ near a working car.",
         "Good steel beats luck every night of the week.",
         "", "",
@@ -256,49 +283,72 @@ public class GameSettlements {
         6, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 6,
         "Big Joe Kowalski", "Depot Gate Guard",
         "Watches the rail yard perimeter and tracks road bounties.",
-        -358f, 272f, true, 2, GameView.ITEM_RATION,
-        "Gate's open for traders. Keep your weapon holstered unless a runner gets through the wire.",
-        "Lost half my rig crew at the county bridge. Only made it here because Maya hotwired an old flatbed.",
-        "There's a walled church clinic called Belltower Sanctuary way east at (380, 320). Watch the dark woods.",
+        rust.cx - 8f, rust.cy + 75f, true, 2, GameView.ITEM_RATION,
+        "Gate's open for traders. Keep your weapon holstered unless a runner gets through.",
+        "Lost half my rig crew at the county bridge. Only made it here because Maya hotwired a flatbed.",
+        "There's a walled church clinic called Belltower Sanctuary far southeast.",
         "If you fix a wrecked car with a Repair Kit, your companion hops right in with you.",
         "", "", null
     ));
 
     npcs.add(new Npc(
+        13, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 1,
+        "Toby 'Wrench' Vance", "Salvage Runner",
+        "Strips highway wrecks for spare headlights, spark plugs, and scrap.",
+        rust.cx + 76f, rust.cy + 34f, false, 2, GameView.ITEM_SCRAP,
+        "You drove all the way out here? Check our garage lot—we keep two cars parked inside.",
+        "We dragged three rusted frames behind these walls before the second wave hit.",
+        "Keep a Car Trunk loaded with spare batteries and food on long drives.",
+        "Every mile matters when night falls.",
+        "", "", null
+    ));
+
+    npcs.add(new Npc(
+        14, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 2,
+        "Nora Chen", "Quartermaster",
+        "Manages Rustwater's tiny courtyard vegetable patch and fuel drums.",
+        rust.cx - 80f, rust.cy - 18f, false, 1, GameView.ITEM_POTATO,
+        "Even mechanics gotta eat. We squeezed a potato patch behind the diner.",
+        "Traded two alternators to Oakhaven for seed sacks last month.",
+        "Don't forget to pin Rustwater on your map before heading out.",
+        "Stay safe on the roads.",
+        "", "", null
+    ));
+
+    // --- BELLTOWER SANCTUARY (5 People) ---
+    npcs.add(new Npc(
         7, SET_BELLTOWER, ROLE_COMPANION, COMP_HARROW, 7,
         "Doc Harrow", "Field Medic",
-        "Worked the ER during the first 48 hours; knows dark secrets about the early quarantine orders.",
-        352f, 336f, true, 2, GameView.ITEM_ALCOHOL,
+        "Worked the ER during the first 48 hours; knows dark secrets about the quarantine.",
+        bell.cx - 56f, bell.cy + 22f, true, 2, GameView.ITEM_ALCOHOL,
         "Show me your hands—any bites or open cuts? Keep clean bandages close.",
-        "The quarantine order wasn't containment. They locked the ER doors from the outside before anyone tested positive.",
-        "If you're bitten or bleeding, fresh cow's milk or antibiotics can stop an infection before it spreads.",
+        "The quarantine order wasn't containment. They locked the ER doors from the outside.",
+        "Fresh cow's milk or antibiotics can stop an infection before it spreads.",
         "Help me clear 8 infected near the roads so we can recover more clinic supplies.",
-        "Triage Run", "Kill 8 zombies while Doc Harrow travels with you.",
-        null
+        "Triage Run", "Kill 8 zombies while Doc Harrow travels with you.", null
     ));
 
     npcs.add(new Npc(
         8, SET_BELLTOWER, ROLE_COMPANION, COMP_ELENA, 8,
         "Sister Elena", "Radio Archivist",
-        "Intercepted the final military broadcast before the grid went dark—and knows where the crash site is.",
-        408f, 336f, true, 2, GameView.ITEM_MILK,
+        "Intercepted the final military broadcast before the grid went dark.",
+        bell.cx + 58f, bell.cy + 22f, true, 2, GameView.ITEM_MILK,
         "Peace be with you. Even in the dark, there are still voices on the shortwave.",
-        "The bells rang for three days straight when the city fell. We brought the wounded inside and stacked stone.",
-        "My crossbow doesn't draw crowds like gunfire. Move quietly and the dead walk right past.",
-        "On Band 4, the final military convoy reported a downed chopper east of the ridge before static took them.",
-        "Silent Watch", "Survive 8 zombie kills with Sister Elena.",
-        null
+        "The bells rang for three days straight when the city fell.",
+        "My crossbow doesn't draw crowds like gunfire. Move quietly and the dead walk past.",
+        "The final military convoy reported a downed chopper east of the ridge.",
+        "Silent Watch", "Survive 8 zombie kills with Sister Elena.", null
     ));
 
     npcs.add(new Npc(
         9, SET_BELLTOWER, ROLE_TRADER, -1, 9,
         "Nurse Clara", "Sanctuary Doctor & Trader",
         "Led the evacuation of the town clinic and rations Belltower's medical supplies.",
-        378f, 298f, false, 1, GameView.ITEM_BREAD,
+        bell.cx - 8f, bell.cy - 18f, false, 1, GameView.ITEM_BREAD,
         "Are you hurt? We trade sterile meds and clean water for farm produce and cooked food.",
         "We hauled every crate of antibiotics out of the county hospital before the power died.",
-        "Don't use dirty rags on a deep cut unless you wipe it with alcohol first—otherwise infection sets in fast.",
-        "Oakhaven Junction (320, -280) grows the grain that keeps our patients alive.",
+        "Don't use dirty rags on a deep cut unless you wipe it with alcohol first.",
+        "Oakhaven Junction grows the grain that keeps our patients alive.",
         "", "",
         new TradeOffer[]{
             new TradeOffer(GameView.ITEM_WHEAT, 2, GameView.ITEM_BANDAGE, 2, "2 Wheat -> 2 Sterile Bandages"),
@@ -313,25 +363,43 @@ public class GameSettlements {
     npcs.add(new Npc(
         10, SET_BELLTOWER, ROLE_TOWNSFOLK, -1, 10,
         "Archivist Thomas", "Retired Radio Operator",
-        "Collects pre-outbreak notes, weather logs, and encrypted military frequencies.",
-        348f, 304f, false, 1, GameView.ITEM_COOKED_FISH,
+        "Collects pre-outbreak notes, weather logs, and encrypted frequencies.",
+        bell.cx - 76f, bell.cy - 14f, false, 1, GameView.ITEM_COOKED_FISH,
         "Static on every channel tonight... except one repeating beacon every hour.",
-        "We've archived 42 survivor tapes. Nearly all of them warn about staying outdoors after dusk.",
-        "Rustwater Depot (-360, 240) has spare batteries if your flashlight or radio runs dry.",
-        "Record what you see out there. Someone has to remember how the world looked before.",
+        "We've archived 42 survivor tapes warning about staying outdoors after dusk.",
+        "Rustwater Depot has spare batteries if your flashlight or car runs dry.",
+        "Record what you see out there.",
+        "", "", null
+    ));
+
+    npcs.add(new Npc(
+        15, SET_BELLTOWER, ROLE_TOWNSFOLK, -1, 0,
+        "Brother Jude", "Sanctuary Ambulance Driver",
+        "Drove survivors out of the metro zone and keeps the sanctuary vehicles fueled.",
+        bell.cx + 28f, bell.cy + 72f, true, 2, GameView.ITEM_WATER,
+        "Long drive out here, friend. Rest inside the walls and check our herb garden.",
+        "We blocked the highway off-ramp and walled the courtyard in stone.",
+        "Sleep in a Wooden Bed if you want to wake up safe at dawn.",
+        "Godspeed out on those roads.",
         "", "", null
     ));
   }
 
   public void populateSettlementBuildings(GameBuildings mgr) {
-    mgr.buildings.add(new GameBuildings.Building(244f, -356f, 88f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_GRASS, "Oakhaven Mill"));
-    mgr.buildings.add(new GameBuildings.Building(338f, -356f, 76f, 62f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Co-Op Lodge"));
+    Settlement oak = SETTLEMENTS[SET_OAKHAVEN];
+    mgr.buildings.add(new GameBuildings.Building(oak.cx - 122f, oak.cy - 102f, 82f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_GRASS, "Oakhaven Mill"));
+    mgr.buildings.add(new GameBuildings.Building(oak.cx - 28f,  oak.cy - 102f, 80f, 62f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Co-Op Lodge"));
+    mgr.buildings.add(new GameBuildings.Building(oak.cx + 62f,  oak.cy - 102f, 68f, 62f, GameBuildings.TYPE_DINER, GameBuildings.BIOME_GRASS, "Seed Barn"));
 
-    mgr.buildings.add(new GameBuildings.Building(-442f, 162f, 88f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_CITY, "Rustwater Garage"));
-    mgr.buildings.add(new GameBuildings.Building(-336f, 162f, 80f, 62f, GameBuildings.TYPE_DINER, GameBuildings.BIOME_CITY, "Rail Diner"));
+    Settlement rust = SETTLEMENTS[SET_RUSTWATER];
+    mgr.buildings.add(new GameBuildings.Building(rust.cx - 122f, rust.cy - 102f, 88f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_CITY, "Rustwater Garage"));
+    mgr.buildings.add(new GameBuildings.Building(rust.cx - 22f,  rust.cy - 102f, 80f, 62f, GameBuildings.TYPE_DINER, GameBuildings.BIOME_CITY, "Rail Diner"));
+    mgr.buildings.add(new GameBuildings.Building(rust.cx + 66f,  rust.cy - 102f, 66f, 62f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_CITY, "Bunkhouse"));
 
-    mgr.buildings.add(new GameBuildings.Building(302f, 242f, 84f, 64f, GameBuildings.TYPE_CLINIC, GameBuildings.BIOME_GRASS, "Belltower Clinic"));
-    mgr.buildings.add(new GameBuildings.Building(396f, 242f, 78f, 64f, GameBuildings.TYPE_PHARMACY, GameBuildings.BIOME_GRASS, "Old Sanctuary"));
+    Settlement bell = SETTLEMENTS[SET_BELLTOWER];
+    mgr.buildings.add(new GameBuildings.Building(bell.cx - 122f, bell.cy - 102f, 84f, 64f, GameBuildings.TYPE_CLINIC, GameBuildings.BIOME_GRASS, "Belltower Clinic"));
+    mgr.buildings.add(new GameBuildings.Building(bell.cx - 28f,  bell.cy - 102f, 78f, 64f, GameBuildings.TYPE_PHARMACY, GameBuildings.BIOME_GRASS, "Old Sanctuary"));
+    mgr.buildings.add(new GameBuildings.Building(bell.cx + 60f,  bell.cy - 102f, 70f, 64f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Radio Hall"));
   }
 
   public ArrayList<int[]> getSettlementStructureSpecs() {
@@ -356,9 +424,11 @@ public class GameSettlements {
           list.add(new int[]{gx, gy, type});
         }
       }
-      list.add(new int[]{midGx, midGy, 3});
+      list.add(new int[]{midGx, midGy, 3});         // Campfire
+      list.add(new int[]{midGx - 2, midGy, 7});     // Storage Chest
+      list.add(new int[]{midGx - 4, midGy + 2, 6}); // Rain Collector
       if (s.id == SET_OAKHAVEN) {
-        list.add(new int[]{midGx - 3, midGy + 2, 6});
+        list.add(new int[]{midGx + 5, midGy + 4, 6}); // Extra Rain Collector for garden
       }
     }
     return list;
@@ -366,14 +436,50 @@ public class GameSettlements {
 
   public ArrayList<int[]> getOakhavenFarmSpecs() {
     ArrayList<int[]> farms = new ArrayList<>();
-    int baseGx = (int) Math.floor(320f / 16f) + 2;
-    int baseGy = (int) Math.floor(-280f / 16f) + 1;
+    // Oakhaven large 6x4 garden
+    Settlement oak = SETTLEMENTS[SET_OAKHAVEN];
+    int oakGx = (int) Math.floor(oak.cx / 16f) + 1;
+    int oakGy = (int) Math.floor(oak.cy / 16f) + 1;
+    for (int ox = 0; ox < 6; ox++) {
+      for (int oy = 0; oy < 4; oy++) {
+        farms.add(new int[]{oakGx + ox, oakGy + oy, (ox + oy) % 3});
+      }
+    }
+    // Rustwater small 3x2 potato/carrot patch
+    Settlement rust = SETTLEMENTS[SET_RUSTWATER];
+    int rustGx = (int) Math.floor(rust.cx / 16f) - 6;
+    int rustGy = (int) Math.floor(rust.cy / 16f) + 2;
     for (int ox = 0; ox < 3; ox++) {
       for (int oy = 0; oy < 2; oy++) {
-        farms.add(new int[]{baseGx + ox, baseGy + oy, (ox + oy) % 3});
+        farms.add(new int[]{rustGx + ox, rustGy + oy, (ox % 2 == 0) ? 2 : 1});
+      }
+    }
+    // Belltower 4x2 herb/food garden
+    Settlement bell = SETTLEMENTS[SET_BELLTOWER];
+    int bellGx = (int) Math.floor(bell.cx / 16f) + 2;
+    int bellGy = (int) Math.floor(bell.cy / 16f) + 1;
+    for (int ox = 0; ox < 4; ox++) {
+      for (int oy = 0; oy < 2; oy++) {
+        farms.add(new int[]{bellGx + ox, bellGy + oy, (ox + oy) % 3});
       }
     }
     return farms;
+  }
+
+  public ArrayList<float[]> getSettlementCarSpecs() {
+    ArrayList<float[]> carList = new ArrayList<>();
+    Settlement oak = SETTLEMENTS[SET_OAKHAVEN];
+    carList.add(new float[]{oak.cx - 64f, oak.cy + 62f, 1f});
+    carList.add(new float[]{oak.cx - 104f, oak.cy + 62f, 0f});
+
+    Settlement rust = SETTLEMENTS[SET_RUSTWATER];
+    carList.add(new float[]{rust.cx + 36f, rust.cy + 64f, 1f});
+    carList.add(new float[]{rust.cx - 42f, rust.cy + 64f, 1f});
+    carList.add(new float[]{rust.cx + 84f, rust.cy + 64f, 0f});
+
+    Settlement bell = SETTLEMENTS[SET_BELLTOWER];
+    carList.add(new float[]{bell.cx - 56f, bell.cy + 64f, 1f});
+    return carList;
   }
 
   public String getDialogueBody(Npc npc, int branch, float dayTime, boolean raining) {
