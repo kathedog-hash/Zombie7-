@@ -9,7 +9,7 @@ public class GameFactions {
 
   public static class FactionNpc {
     public float x, y, vx, vy, speed, attackCooldown, hitFlash, wanderTimer, wx, wy;
-    public int type, hp, maxHp, state; // 0 = idle/wander, 1 = chase/hostile, 2 = begging/helpless
+    public int type, hp, maxHp, state;
     public boolean alive = true, facingRight = true, helped = false;
     public String dialogue = "";
     public int rewardItem = -1, rewardCount = 1;
@@ -56,7 +56,6 @@ public class GameFactions {
       if (dP > 650f) { factionNpcs.remove(i); continue; }
 
       if (n.type == TYPE_RAIDER) {
-        // Raiders hunt player or nearby zombies
         if (dP < 220f) {
           n.state = 1;
           float dx = px - n.x, dy = py - n.y, d = Math.max(1f, dP);
@@ -66,10 +65,8 @@ public class GameFactions {
             n.y += (dy / d) * n.speed * dt;
           } else if (n.attackCooldown <= 0f) {
             n.attackCooldown = 1.2f;
-            // Player damage dealt by raider handled in GameView
           }
         } else {
-          // Wander or fight zombies
           n.wanderTimer -= dt;
           if (n.wanderTimer <= 0f) {
             n.wanderTimer = 3f + rnd.nextFloat() * 4f;
@@ -85,7 +82,6 @@ public class GameFactions {
           }
         }
       } else {
-        // Stranded Survivor in need of help
         if (dP < 160f && !n.helped) {
           float dx = px - n.x, dy = py - n.y, d = Math.max(1f, dP);
           n.facingRight = dx >= 0f;
@@ -93,8 +89,8 @@ public class GameFactions {
       }
     }
   }
-}
-public void damageFactionNpc(FactionNpc n, int dmg, float kx, float ky) {
+
+  public void damageFactionNpc(FactionNpc n, int dmg, float kx, float ky) {
     n.hp -= dmg;
     n.hitFlash = 0.15f;
     n.vx = kx; n.vy = ky;
