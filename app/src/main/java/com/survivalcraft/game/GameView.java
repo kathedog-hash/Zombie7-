@@ -11,10 +11,8 @@ import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
-import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -30,8 +28,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class GameView extends View {
   private static final float VIRTUAL_HEIGHT = 270f, SWING_DURATION = 0.22f, GRID_SIZE = 16f;
@@ -44,7 +46,9 @@ public class GameView extends View {
   public static float ZOMBIE_SHAMBLE_RANGE = 176f; // ~11 tiles detection
   public static float ZOMBIE_SPRINT_RANGE  = 48f;  // ~3 tiles close-range sprint/lunge
   public static float ZOMBIE_LUNGE_TIME    = 1.5f; // Duration of sprint before tiring
-  public static float ZOMBIE_RECOVERY_TIME = 2.0f; // Cooldown spent recovering at shamble speed  private static final int TREE_CELL = 28;
+  public static float ZOMBIE_RECOVERY_TIME = 2.0f; // Cooldown spent recovering at shamble speed
+
+  private static final int TREE_CELL = 28;
   private static final int STATE_MENU = 0, STATE_PLAYING = 1;
   private static final int ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4, ST_TOWER = 5, ST_COLLECTOR = 6, ST_CHEST = 7;
   private static final int AN_DEER = 0, AN_RABBIT = 1, AN_FOX = 2, AN_CHICKEN = 3;
@@ -92,6 +96,7 @@ public class GameView extends View {
   private final GameBuildings buildingManager = new GameBuildings();
   private final HashSet<Long> generatedSectors = new HashSet<>();
   private final HashSet<GameBuildings.Building> lootedBuildings = new HashSet<>();
+  private final HashSet<String> lootedBuildingKeys = new HashSet<>();
   private final Paint spritePaint = new Paint(), fadePaint = new Paint(), flashPaint = new Paint(), hurtPaint = new Paint();
   private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG), shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint lightPunchPaint = new Paint(Paint.ANTI_ALIAS_FLAG), lightDrawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -114,7 +119,7 @@ public class GameView extends View {
   private Bitmap iconHeart, iconHunger, iconThirst, iconStamina, iconGear;
   private Bitmap moodleBleed, moodleInfect, moodleExhaust, moodleCold, moodleFracture, moodleEncumb;
 
-  private Bitmap lightBmp;
+  private Bitmap lightBmp, radialGlowBmp, coneGlowBmp;
   private Canvas lightCanvas;
   private int lightBmpW = 0, lightBmpH = 0;
 
@@ -129,15 +134,18 @@ public class GameView extends View {
   private boolean hasMoved = false, hasAttacked = false, hintDismissed = false;
   private float hintFadeTimer = 1.0f;
 
-  private boolean settingsOpen = false, craftOpen = false, bagOpen = false, chestOpen = false, buildMode = false;
+  private boolean settingsOpen = false, craftOpen = false, bagOpen = false, chestOpen = false, mapOpen = false;
+  private boolean buildMode = false, demolishMode = false;
   private int selectedStructure = ST_WOOD, draggingSlider = 0, selectedInvSlot = 0, selectedChestSlot = 0;
+  private boolean chestLastFocusedChest = true;
   private Structure openChestStructure = null;
+  private boolean hasSavedRun = false;
 
-  private final RectF playBtnRect = new RectF(), restartBtnRect = new RectF(), settingsBtnRect = new RectF();
-  private final RectF lightBtnRect = new RectF(), bagBtnRect = new RectF(), buildBtnRect = new RectF(), craftBtnRect = new RectF();
+  private final RectF playBtnRect = new RectF(), continueBtnRect = new RectF(), restartBtnRect = new RectF(), settingsBtnRect = new RectF();
+  private final RectF lightBtnRect = new RectF(), bagBtnRect = new RectF(), buildBtnRect = new RectF(), demolishBtnRect = new RectF(), craftBtnRect = new RectF();
   private final RectF gunBtnRect = new RectF(), carBtnRect = new RectF(), minimapRect = new RectF(), hintRect = new RectF();
+  private final RectF quickHealRect = new RectF(), quickEatRect = new RectF(), quickDrinkRect = new RectF();
   private final Path minimapClip = new Path();
-  private final Path lightConePath = new Path();
   private final RectF[] buildSlotRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
   private final RectF modalRect = new RectF(), modalCloseRect = new RectF();
   private final RectF musicSliderRect = new RectF(), sfxSliderRect = new RectF(), muteToggleRect = new RectF();
@@ -145,11 +153,16 @@ public class GameView extends View {
   private final RectF[] craftItemRects = new RectF[16];
   private final RectF[] invSlotRects = new RectF[INV_SLOTS];
   private final RectF[] chestSlotRects = new RectF[INV_SLOTS];
-  private final RectF invUseRect = new RectF(), invDropOneRect = new RectF(), invDropAllRect = new RectF();
-  private final RectF chestStoreRect = new RectF(), chestTakeRect = new RectF();
+  private final RectF invUseRect = new RectF(), invDropOneRect = new RectF(), invDropAllRect = new RectF(), invSortRect = new RectF();
+  private final RectF chestTakeOneRect = new RectF(), chestTakeAllRect = new RectF(), chestStoreOneRect = new RectF();
+  private final RectF chestStoreAllRect = new RectF(), chestQuickStackRect = new RectF(), chestSortRect = new RectF();
+
+  // Scratch RectFs to avoid per-frame allocations in onDraw
+  private final RectF tmpR1 = new RectF(), tmpR2 = new RectF(), tmpR3 = new RectF(), arcRect = new RectF();
+  private final Rect srcGlowRect = new Rect(0, 0, 128, 128), srcConeRect = new Rect(0, 0, 128, 128);
 
   private int movePointerId = -1;
-  private float joyX = 0f, joyY = 0f;
+  private float joyX = 0f, joyY = 0f, joyOriginX = 0f, joyOriginY = 0f;
   private boolean touchMoving = false, moving = false;
 
   private final boolean isChromebook;
@@ -157,6 +170,10 @@ public class GameView extends View {
   private boolean kbUp = false, kbDown = false, kbLeft = false, kbRight = false, kbShift = false;
   private boolean mouseAiming = false;
   private float mouseScreenX = 0f, mouseScreenY = 0f;
+
+  private long lastSlotTapTime = 0L;
+  private int lastSlotTapIdx = -1;
+  private boolean lastSlotTapWasChest = false;
 
   private volatile int health = 100;
   private int hunger = 100, thirst = 100, wood = 0, stone = 0, scrap = 0, kills = 0, bestKills = 0;
@@ -185,7 +202,7 @@ public class GameView extends View {
   private final float[] rainX = new float[90], rainY = new float[90], rainLen = new float[90];
 
   private float hungerDrainTimer = 0f, thirstDrainTimer = 0f, starveDrainTimer = 0f;
-  private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f;
+  private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f;
   private long lastFrameNs = 0L;
 
   private volatile boolean musicMuted = false, autoCycle = true, viewVisible = true, audioRunning = false;
@@ -242,11 +259,12 @@ public class GameView extends View {
     boolean alive = true, facingRight = true, alert = false;
     Zombie(float x, float y, int v, float anim) {
       this.x = x; this.y = y; this.variant = v; this.animOffset = anim;
-      if (v == 1) { hp = 1; speed = 1.15f; damage = 6; }       // Fast runner variant modifier
-      else if (v == 2) { hp = 4; speed = 0.80f; damage = 13; }  // Tank variant modifier
+      if (v == 1) { hp = 1; speed = 1.15f; damage = 6; }
+      else if (v == 2) { hp = 4; speed = 0.80f; damage = 13; }
       else { hp = 2; speed = 1.0f; damage = 8; }
     }
   }
+
   private static class Animal {
     float x, y, vx, vy, speed, animOffset, stateTimer, dirX, dirY, hopPhase, hitFlash;
     int type, hp;
@@ -302,7 +320,7 @@ public class GameView extends View {
         || c.getResources().getConfiguration().keyboard == Configuration.KEYBOARD_QWERTY;
     usedKeyboardOrMouse = isChromebook;
     prefs = c.getSharedPreferences("survivalcraft_prefs", Context.MODE_PRIVATE);
-    bestKills = prefs.getInt("best_kills", 0);
+    loadSettingsPrefs();
 
     for (int i = 0; i < INV_SLOTS; i++) {
       inventory[i] = new InvSlot();
@@ -321,13 +339,218 @@ public class GameView extends View {
     flashPaint.setFilterBitmap(false); flashPaint.setColorFilter(new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.SRC_ATOP));
     hurtPaint.setFilterBitmap(false); hurtPaint.setColorFilter(new PorterDuffColorFilter(0xffff3b3b, PorterDuff.Mode.SRC_ATOP));
     lightPunchPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+    lightPunchPaint.setFilterBitmap(true);
     lightDrawPaint.setFilterBitmap(true);
     shadowPaint.setColor(0x4a0b1c08);
     uiPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
     buildTiles();
     buildSprites();
+    buildLightingBitmaps();
     resetWorld();
+    hasSavedRun = prefs.contains("saved_run_v1");
+  }
+
+  private void loadSettingsPrefs() {
+    bestKills = prefs.getInt("best_kills", 0);
+    musicVolume = prefs.getFloat("music_vol", 0.70f);
+    sfxVolume = prefs.getFloat("sfx_vol", 0.80f);
+    musicMuted = prefs.getBoolean("music_muted", false);
+    currentTrack = prefs.getInt("current_track", 0) % TRACK_NAMES.length;
+    autoCycle = prefs.getBoolean("auto_cycle", true);
+    hintDismissed = prefs.getBoolean("hint_dismissed", false);
+    if (hintDismissed) hintFadeTimer = 0f;
+  }
+
+  private void saveSettingsPrefs() {
+    prefs.edit()
+        .putFloat("music_vol", musicVolume)
+        .putFloat("sfx_vol", sfxVolume)
+        .putBoolean("music_muted", musicMuted)
+        .putInt("current_track", currentTrack)
+        .putBoolean("auto_cycle", autoCycle)
+        .putBoolean("hint_dismissed", hintDismissed)
+        .apply();
+  }
+
+  private void saveGameState() {
+    if (gameState != STATE_PLAYING) return;
+    if (health <= 0) {
+      clearSavedRun();
+      return;
+    }
+    try {
+      JSONObject root = new JSONObject();
+      root.put("px", px); root.put("py", py);
+      root.put("health", health); root.put("hunger", hunger); root.put("thirst", thirst);
+      root.put("stamina", stamina); root.put("kills", kills);
+      root.put("batDamage", batDamage); root.put("batLevel", batLevel);
+      root.put("reachLevel", reachLevel); root.put("packLevel", packLevel);
+      root.put("maxWeight", maxWeight);
+      root.put("baseCoreX", baseCoreX); root.put("baseCoreY", baseCoreY);
+      root.put("hasBasePlaced", hasBasePlaced);
+      root.put("bleeding", bleeding); root.put("infected", infected); root.put("fractured", fractured);
+      root.put("infectionProgress", infectionProgress);
+      root.put("disinfectedTimer", disinfectedTimer);
+      root.put("antibioticImmunityTimer", antibioticImmunityTimer);
+      root.put("healingRegenTimer", healingRegenTimer);
+      root.put("wetness", wetness); root.put("coldLevel", coldLevel);
+      root.put("hasFlashlight", hasFlashlight); root.put("flashlightOn", flashlightOn);
+      root.put("battery", battery); root.put("currentWeapon", currentWeapon);
+      root.put("dayTime", dayTime); root.put("dayCount", dayCount);
+      root.put("survivalSeconds", survivalSeconds);
+      root.put("raining", raining); root.put("rainIntensity", rainIntensity);
+      root.put("weatherTimer", weatherTimer);
+
+      JSONArray invArr = new JSONArray();
+      for (int i = 0; i < INV_SLOTS; i++) {
+        JSONObject s = new JSONObject();
+        s.put("t", inventory[i].type); s.put("c", inventory[i].count);
+        invArr.put(s);
+      }
+      root.put("inv", invArr);
+
+      JSONArray stArr = new JSONArray();
+      for (Structure st : structures.values()) {
+        JSONObject o = new JSONObject();
+        o.put("gx", st.gx); o.put("gy", st.gy); o.put("type", st.type);
+        o.put("wl", st.waterLevel);
+        if (st.type == ST_CHEST && st.chestSlots != null) {
+          JSONArray csArr = new JSONArray();
+          for (int i = 0; i < INV_SLOTS; i++) {
+            JSONObject cs = new JSONObject();
+            cs.put("t", st.chestSlots[i].type); cs.put("c", st.chestSlots[i].count);
+            csArr.put(cs);
+          }
+          o.put("chest", csArr);
+        }
+        stArr.put(o);
+      }
+      root.put("structures", stArr);
+
+      JSONArray carArr = new JSONArray();
+      for (Car c : cars) {
+        JSONObject o = new JSONObject();
+        o.put("x", c.x); o.put("y", c.y); o.put("w", c.working); o.put("f", c.fuel);
+        carArr.put(o);
+      }
+      root.put("cars", carArr);
+
+      JSONArray lbArr = new JSONArray();
+      for (String k : lootedBuildingKeys) lbArr.put(k);
+      root.put("looted", lbArr);
+
+      prefs.edit().putString("saved_run_v1", root.toString()).apply();
+      hasSavedRun = true;
+    } catch (Throwable ignored) {}
+  }
+
+  private boolean loadGameState() {
+    String raw = prefs.getString("saved_run_v1", null);
+    if (raw == null) return false;
+    try {
+      JSONObject root = new JSONObject(raw);
+      resetWorld();
+      px = (float) root.optDouble("px", 0.0);
+      py = (float) root.optDouble("py", 0.0);
+      health = root.optInt("health", 100);
+      hunger = root.optInt("hunger", 100);
+      thirst = root.optInt("thirst", 100);
+      stamina = (float) root.optDouble("stamina", 100.0);
+      kills = root.optInt("kills", 0);
+      batDamage = root.optInt("batDamage", 1);
+      batLevel = root.optInt("batLevel", 1);
+      reachLevel = root.optInt("reachLevel", 1);
+      packLevel = root.optInt("packLevel", 1);
+      maxWeight = (float) root.optDouble("maxWeight", 22.0);
+      baseCoreX = (float) root.optDouble("baseCoreX", 0.0);
+      baseCoreY = (float) root.optDouble("baseCoreY", 0.0);
+      hasBasePlaced = root.optBoolean("hasBasePlaced", false);
+      bleeding = root.optBoolean("bleeding", false);
+      infected = root.optBoolean("infected", false);
+      fractured = root.optBoolean("fractured", false);
+      infectionProgress = (float) root.optDouble("infectionProgress", 0.0);
+      disinfectedTimer = (float) root.optDouble("disinfectedTimer", 0.0);
+      antibioticImmunityTimer = (float) root.optDouble("antibioticImmunityTimer", 0.0);
+      healingRegenTimer = (float) root.optDouble("healingRegenTimer", 0.0);
+      wetness = (float) root.optDouble("wetness", 0.0);
+      coldLevel = (float) root.optDouble("coldLevel", 0.0);
+      hasFlashlight = root.optBoolean("hasFlashlight", false);
+      flashlightOn = root.optBoolean("flashlightOn", false);
+      battery = (float) root.optDouble("battery", 100.0);
+      currentWeapon = root.optInt("currentWeapon", WEP_BAT);
+      dayTime = (float) root.optDouble("dayTime", 0.20);
+      dayCount = root.optInt("dayCount", 1);
+      survivalSeconds = (float) root.optDouble("survivalSeconds", 0.0);
+      raining = root.optBoolean("raining", false);
+      rainIntensity = (float) root.optDouble("rainIntensity", 0.0);
+      weatherTimer = (float) root.optDouble("weatherTimer", 220.0);
+
+      JSONArray invArr = root.optJSONArray("inv");
+      if (invArr != null) {
+        for (int i = 0; i < INV_SLOTS && i < invArr.length(); i++) {
+          JSONObject s = invArr.getJSONObject(i);
+          inventory[i].type = s.optInt("t", -1);
+          inventory[i].count = s.optInt("c", 0);
+        }
+      }
+      syncResources();
+
+      structures.clear();
+      JSONArray stArr = root.optJSONArray("structures");
+      if (stArr != null) {
+        for (int i = 0; i < stArr.length(); i++) {
+          JSONObject o = stArr.getJSONObject(i);
+          Structure st = new Structure(o.getInt("gx"), o.getInt("gy"), o.getInt("type"));
+          st.waterLevel = (float) o.optDouble("wl", 0.0);
+          if (st.type == ST_CHEST && st.chestSlots != null) {
+            JSONArray csArr = o.optJSONArray("chest");
+            if (csArr != null) {
+              for (int j = 0; j < INV_SLOTS && j < csArr.length(); j++) {
+                JSONObject cs = csArr.getJSONObject(j);
+                st.chestSlots[j].type = cs.optInt("t", -1);
+                st.chestSlots[j].count = cs.optInt("c", 0);
+              }
+            }
+          }
+          structures.put(gridKey(st.gx, st.gy), st);
+        }
+      }
+
+      JSONArray lbArr = root.optJSONArray("looted");
+      lootedBuildingKeys.clear();
+      if (lbArr != null) {
+        for (int i = 0; i < lbArr.length(); i++) lootedBuildingKeys.add(lbArr.getString(i));
+      }
+
+      checkProceduralSpawns();
+      for (GameBuildings.Building b : buildingManager.buildings) {
+        if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
+      }
+
+      JSONArray carArr = root.optJSONArray("cars");
+      if (carArr != null && carArr.length() > 0) {
+        cars.clear();
+        for (int i = 0; i < carArr.length(); i++) {
+          JSONObject o = carArr.getJSONObject(i);
+          Car c = new Car((float) o.getDouble("x"), (float) o.getDouble("y"), o.optBoolean("w", false));
+          c.fuel = (float) o.optDouble("f", 100.0);
+          cars.add(c);
+        }
+      }
+      return health > 0;
+    } catch (Throwable t) {
+      return false;
+    }
+  }
+
+  private void clearSavedRun() {
+    prefs.edit().remove("saved_run_v1").apply();
+    hasSavedRun = false;
+  }
+
+  private static String buildingKey(GameBuildings.Building b) {
+    return ((int) Math.round(b.x)) + "_" + ((int) Math.round(b.y));
   }
 
   private float getRightSafeMargin(float dp) {
@@ -407,7 +630,9 @@ public class GameView extends View {
 
   private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
     if (!overlapsLakeRect(bx, by, bw, bh)) {
-      buildingManager.buildings.add(new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name));
+      GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
+      buildingManager.buildings.add(b);
+      if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
     }
   }
 
@@ -535,6 +760,28 @@ public class GameView extends View {
     return true;
   }
 
+  private void sortAndMergeSlots(InvSlot[] slots) {
+    if (slots == null) return;
+    int[] counts = new int[ITEM_COUNT];
+    for (InvSlot s : slots) {
+      if (!s.isEmpty() && s.type >= 0 && s.type < ITEM_COUNT) counts[s.type] += s.count;
+      s.clear();
+    }
+    int idx = 0;
+    for (int t = 0; t < ITEM_COUNT && idx < slots.length; t++) {
+      int rem = counts[t];
+      while (rem > 0 && idx < slots.length) {
+        int put = Math.min(rem, ITEM_MAX_STACK[t]);
+        slots[idx].type = t;
+        slots[idx].count = put;
+        rem -= put;
+        idx++;
+      }
+    }
+    syncResources();
+    sfxFlags |= 8;
+  }
+
   private void giveOrDropItem(int type, int count, float wx, float wy, String popup, int col) {
     if (addItem(type, count)) {
       sfxFlags |= 8;
@@ -543,6 +790,57 @@ public class GameView extends View {
       itemDrops.add(new ItemDrop(wx, wy, type, count, 1.5f));
       floatingTexts.add(new FloatingText(wx, wy - 12f, "Bag Full!", 0xffff7a7a));
     }
+  }
+
+  private int findFirstItemSlot(int type) {
+    for (int i = 0; i < INV_SLOTS; i++) if (!inventory[i].isEmpty() && inventory[i].type == type) return i;
+    return -1;
+  }
+
+  private void tryQuickHeal() {
+    if (health <= 0) return;
+    if (fractured) {
+      int idx = findFirstItemSlot(ITEM_SPLINT);
+      if (idx >= 0) { useInventorySlot(idx); return; }
+    }
+    if (bleeding) {
+      int idx = findFirstItemSlot(ITEM_BANDAGE);
+      if (idx < 0) idx = findFirstItemSlot(ITEM_RAGS);
+      if (idx >= 0) { useInventorySlot(idx); return; }
+    }
+    if (infected) {
+      if (infectionProgress < 45f) {
+        int idx = findFirstItemSlot(ITEM_ALCOHOL);
+        if (idx >= 0) { useInventorySlot(idx); return; }
+      }
+      int idx = findFirstItemSlot(ITEM_ANTIBIOTICS);
+      if (idx >= 0) { useInventorySlot(idx); return; }
+      int alc = findFirstItemSlot(ITEM_ALCOHOL);
+      if (alc >= 0) { useInventorySlot(alc); return; }
+    }
+    if (health < 95) {
+      int idx = findFirstItemSlot(ITEM_BANDAGE);
+      if (idx >= 0) { useInventorySlot(idx); return; }
+    }
+    floatingTexts.add(new FloatingText(px, py - 16f, "No Needed Meds!", 0xffffa0a0));
+  }
+
+  private void tryQuickEat() {
+    if (health <= 0) return;
+    if (hunger >= 98) { floatingTexts.add(new FloatingText(px, py - 16f, "Not Hungry!", 0xffd5dde8)); return; }
+    int bIdx = findFirstItemSlot(ITEM_BERRIES);
+    int rIdx = findFirstItemSlot(ITEM_RATION);
+    int useIdx = (hunger <= 70 && rIdx >= 0) ? rIdx : (bIdx >= 0 ? bIdx : rIdx);
+    if (useIdx >= 0) useInventorySlot(useIdx);
+    else floatingTexts.add(new FloatingText(px, py - 16f, "No Food!", 0xffffa0a0));
+  }
+
+  private void tryQuickDrink() {
+    if (health <= 0) return;
+    if (thirst >= 98) { floatingTexts.add(new FloatingText(px, py - 16f, "Not Thirsty!", 0xffd5dde8)); return; }
+    int wIdx = findFirstItemSlot(ITEM_WATER);
+    if (wIdx >= 0) useInventorySlot(wIdx);
+    else floatingTexts.add(new FloatingText(px, py - 16f, "No Water!", 0xffffa0a0));
   }
 
   private void useInventorySlot(int idx) {
@@ -670,7 +968,7 @@ public class GameView extends View {
     raining = false; rainIntensity = 0f; weatherTimer = 220f;
 
     for (InvSlot s : inventory) s.clear();
-    selectedInvSlot = 0;
+    selectedInvSlot = 0; selectedChestSlot = 0;
     addItem(ITEM_RAGS, 2);
     addItem(ITEM_ALCOHOL, 1);
     addItem(ITEM_WATER, 1);
@@ -682,9 +980,10 @@ public class GameView extends View {
     swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
     shakeTimer = 0f;
     hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
-    survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f;
-    buildMode = false; settingsOpen = false; craftOpen = false; bagOpen = false; chestOpen = false;
-    hasMoved = false; hasAttacked = false; hintFadeTimer = 1.0f; hintDismissed = false;
+    survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f; autoSaveTimer = 0f;
+    buildMode = false; demolishMode = false; settingsOpen = false; craftOpen = false; bagOpen = false; chestOpen = false; mapOpen = false;
+    hasMoved = false; hasAttacked = false;
+    hintFadeTimer = hintDismissed ? 0f : 1.0f;
 
     zombies.clear(); animals.clear(); resources.clear(); trashCans.clear(); cars.clear();
     itemDrops.clear(); bullets.clear(); ponds.clear(); berryBushes.clear(); bolts.clear(); floatingTexts.clear();
@@ -692,6 +991,7 @@ public class GameView extends View {
     buildingManager.buildings.clear();
     generatedSectors.clear();
     lootedBuildings.clear();
+    lootedBuildingKeys.clear();
     checkProceduralSpawns();
 
     cars.add(new Car(35f, 25f, true));
@@ -912,12 +1212,30 @@ public class GameView extends View {
     startAudio();
   }
 
-  @Override protected void onDetachedFromWindow() { stopAudio(); super.onDetachedFromWindow(); }
-  @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(v); viewVisible = (v == VISIBLE); }
+  @Override protected void onDetachedFromWindow() {
+    saveGameState();
+    saveSettingsPrefs();
+    stopAudio();
+    super.onDetachedFromWindow();
+  }
+
+  @Override protected void onWindowVisibilityChanged(int v) {
+    super.onWindowVisibilityChanged(v);
+    viewVisible = (v == VISIBLE);
+    if (!viewVisible) {
+      saveGameState();
+      saveSettingsPrefs();
+    }
+  }
+
   @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
     super.onWindowFocusChanged(hasWindowFocus);
-    if (!hasWindowFocus) clearInputState();
+    if (!hasWindowFocus) {
+      clearInputState();
+      saveGameState();
+    }
   }
+
   @Override protected void onDraw(Canvas c) {
     super.onDraw(c);
     int w = getWidth(), h = getHeight();
@@ -946,7 +1264,7 @@ public class GameView extends View {
       drawStartScreen(c, w, h, dp, rSafe);
       if (settingsOpen) drawSettingsModal(c, w, h, dp);
     } else {
-      if (!settingsOpen && !craftOpen && !bagOpen && !chestOpen) updateGame(dt);
+      if (!settingsOpen && !craftOpen && !bagOpen && !chestOpen && !mapOpen) updateGame(dt);
 
       float sx = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
       float sy = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
@@ -961,6 +1279,7 @@ public class GameView extends View {
       drawBullets(c);
       drawBolts(c);
       if (buildMode && health > 0) drawBuildPreview(c);
+      drawWorldPrompts(c);
       drawFloatingTexts(c);
       c.restore();
 
@@ -974,9 +1293,11 @@ public class GameView extends View {
       drawMinimap(c, w, dp, rSafe);
       drawBottomButtons(c, w, h, dp, rSafe);
       if (buildMode && health > 0) drawBuildToolbar(c, h, dp);
+      if (touchMoving && health > 0) drawJoystick(c, dp);
 
       if (health <= 0) drawGameOverOverlay(c, w, h, dp);
       else if (settingsOpen) drawSettingsModal(c, w, h, dp);
+      else if (mapOpen) drawFullMapModal(c, w, h, dp);
       else if (craftOpen) drawCraftModal(c, w, h, dp);
       else if (chestOpen) drawChestModal(c, w, h, dp);
       else if (bagOpen) drawBackpackModal(c, w, h, dp);
@@ -1153,7 +1474,10 @@ public class GameView extends View {
         }
         continue;
       }
-      if (choppedTrees.containsKey(gridKey(tx, ty))) continue;
+      if (choppedTrees.containsKey(gridKey(tx, ty))) {
+        addSpriteItem(stumpBmp, wY, wX - cameraX, wY - cameraY, 5.5f, 2.2f, false, false);
+        continue;
+      }
       int biome = getBiome(wX, wY);
       Bitmap bmp;
       if (biome == BIOME_SNOW) bmp = snowPineBmp;
@@ -1219,7 +1543,8 @@ public class GameView extends View {
     for (TrashCan tc : trashCans) {
       float sx = tc.x - cameraX, sy = tc.y - cameraY;
       if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24) {
-        addSpriteItem(trashCanBmp, tc.y, sx, sy, 4.5f, 1.8f, false, false);
+        DrawItem it = addSpriteItem(trashCanBmp, tc.y, sx, sy, 4.5f, 1.8f, false, false);
+        if (tc.searched) it.alpha = 165;
       }
     }
 
@@ -1289,7 +1614,7 @@ public class GameView extends View {
       if (!z.alive) continue;
       float sx = z.x - cameraX, sy = z.y - cameraY;
       if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
-      float spdM = z.alert ? (z.variant == 1 ? 2.1f : 1.5f) : 0.65f;
+      float spdM = z.alert ? (z.isSprinting ? 2.4f : (z.variant == 1 ? 1.8f : 1.3f)) : 0.65f;
       int fr = ((int) (survivalSeconds * 6f * spdM + z.animOffset)) % 2;
       addSpriteItem(z.facingRight ? zombieRight[z.variant][fr] : zombieLeft[z.variant][fr],
           z.y, sx, sy, z.variant == 2 ? 6f : 5f, 2f, z.hitFlash > 0f, false);
@@ -1355,11 +1680,72 @@ public class GameView extends View {
   private void drawBuildPreview(Canvas c) {
     int[] t = getPreviewGridTarget();
     float sx = t[0] * GRID_SIZE - cameraX, sy = t[1] * GRID_SIZE - cameraY;
+    if (demolishMode) {
+      boolean hasSt = structures.containsKey(gridKey(t[0], t[1]));
+      uiPaint.setColor(hasSt ? 0x66ffaa33 : 0x33ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
+      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
+      uiPaint.setColor(hasSt ? 0xffffcc44 : 0xffff6666); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
+      uiPaint.setStyle(Paint.Style.FILL);
+      return;
+    }
     boolean ok = isPlacementValid(t[0], t[1]) && wood >= COST_W[selectedStructure] && stone >= COST_S[selectedStructure];
     uiPaint.setColor(ok ? 0x5544ff55 : 0x55ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
     uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
     uiPaint.setColor(ok ? 0xff77ff77 : 0xffff6666); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
     uiPaint.setStyle(Paint.Style.FILL);
+  }
+
+  private void drawWorldPrompts(Canvas c) {
+    if (health <= 0 || drivenCar != null || buildMode) return;
+    uiPaint.setTextAlign(Paint.Align.CENTER);
+    uiPaint.setTextSize(5.5f);
+
+    Structure chest = getNearbyChest(px, py, 24f);
+    if (chest != null) {
+      drawWorldPromptBadge(c, (chest.gx + 0.5f) * GRID_SIZE - cameraX, chest.gy * GRID_SIZE - 4f - cameraY,
+          usedKeyboardOrMouse ? "[E] Open Crate" : "Tap CAR/CHEST", 0xffffd266);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      return;
+    }
+
+    Car car = getNearbyCar(px, py, 26f);
+    if (car != null) {
+      String txt = car.working
+          ? (usedKeyboardOrMouse ? "[E] Drive Car" : "Tap DRIVE")
+          : "Need Repair Kit (5M, 2Bat)";
+      drawWorldPromptBadge(c, car.x - cameraX, car.y - 16f - cameraY, txt, car.working ? 0xff7eff98 : 0xffffa666);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      return;
+    }
+
+    TrashCan tc = getNearbyTrashCan(px, py, 20f);
+    if (tc != null) {
+      drawWorldPromptBadge(c, tc.x - cameraX, tc.y - 13f - cameraY,
+          usedKeyboardOrMouse ? "[E] Search Trash" : "Tap/Hit to Search", 0xffcfd8e6);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      return;
+    }
+
+    for (Structure st : structures.values()) {
+      if (st.type == ST_COLLECTOR) {
+        float cx = (st.gx + 0.5f) * GRID_SIZE, cy = (st.gy + 0.5f) * GRID_SIZE;
+        if (Math.hypot(px - cx, py - cy) < 28f) {
+          drawWorldPromptBadge(c, cx - cameraX, st.gy * GRID_SIZE - 4f - cameraY,
+              "Water: " + (int) st.waterLevel + "%", 0xff7ad2ff);
+          break;
+        }
+      }
+    }
+    uiPaint.setTextAlign(Paint.Align.LEFT);
+  }
+
+  private void drawWorldPromptBadge(Canvas c, float sx, float sy, String txt, int col) {
+    float tw = uiPaint.measureText(txt);
+    tmpR1.set(sx - tw / 2f - 3f, sy - 6.5f, sx + tw / 2f + 3f, sy + 2f);
+    uiPaint.setColor(0xbb10151c);
+    c.drawRoundRect(tmpR1, 2f, 2f, uiPaint);
+    uiPaint.setColor(col);
+    c.drawText(txt, sx, sy, uiPaint);
   }
 
   private void drawFloatingTexts(Canvas c) {
@@ -1427,42 +1813,42 @@ public class GameView extends View {
       float prog = 1f - (swingTimer / SWING_DURATION), r = 13f + (reachLevel - 1) * 3f;
       uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(2.6f);
       uiPaint.setColor(((int) ((1f - prog) * 180f) << 24) | 0xfff5d4);
-      c.drawArc(new RectF(x - r, y - r, x + r, y + r), facingRight ? -80f : 100f,
+      arcRect.set(x - r, y - r, x + r, y + r);
+      c.drawArc(arcRect, facingRight ? -80f : 100f,
           (facingRight ? 155f : -155f) * Math.min(1f, prog * 1.4f), false, uiPaint);
       uiPaint.setStyle(Paint.Style.FILL);
     }
     c.save();
     float ang = (swingTimer > 0f) ? (facingRight ? (-95f + (1f - swingTimer / SWING_DURATION) * 170f) : (275f - (1f - swingTimer / SWING_DURATION) * 170f)) : (facingRight ? -35f : 215f);
     c.translate(x, y); c.rotate(ang);
-    uiPaint.setColor(0xff23160c); c.drawRoundRect(new RectF(-1.5f, -10.5f, 2.5f, 1.5f), 1.5f, 1.5f, uiPaint);
-    uiPaint.setColor(batLevel >= 2 ? 0xff7e8a99 : 0xff9c6334); c.drawRoundRect(new RectF(-0.8f, -9.8f, 1.8f, 0.8f), 1f, 1f, uiPaint);
+    uiPaint.setColor(0xff23160c);
+    tmpR1.set(-1.5f, -10.5f, 2.5f, 1.5f); c.drawRoundRect(tmpR1, 1.5f, 1.5f, uiPaint);
+    uiPaint.setColor(batLevel >= 2 ? 0xff7e8a99 : 0xff9c6334);
+    tmpR1.set(-0.8f, -9.8f, 1.8f, 0.8f); c.drawRoundRect(tmpR1, 1f, 1f, uiPaint);
     uiPaint.setColor(batLevel >= 3 ? 0xffffd859 : 0xffc2844b); c.drawRect(-0.5f, -9f, 0.8f, -3f, uiPaint);
     c.restore();
   }
 
   private void punchLightCircle(float cx, float cy, float radius, float strength) {
-    if (radius <= 1f) return;
+    if (radius <= 1f || radialGlowBmp == null) return;
     int a = (int) (Math.max(0f, Math.min(1f, strength)) * 255f);
-    lightPunchPaint.setShader(new RadialGradient(cx, cy, radius,
-        new int[]{(a << 24) | 0xffffff, ((int) (a * 0.55f) << 24) | 0xffffff, 0x00ffffff},
-        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-    lightCanvas.drawCircle(cx, cy, radius, lightPunchPaint);
+    lightPunchPaint.setAlpha(a);
+    dstRect.set(cx - radius, cy - radius, cx + radius, cy + radius);
+    lightCanvas.drawBitmap(radialGlowBmp, srcGlowRect, dstRect, lightPunchPaint);
   }
 
   private void punchLightCone(float ox, float oy, float dirX, float dirY, float length, float spreadRad, float strength) {
-    float baseAng = (float) Math.atan2(dirY, dirX);
-    float a1 = baseAng - spreadRad, a2 = baseAng + spreadRad;
-    lightConePath.reset();
-    lightConePath.moveTo(ox, oy);
-    lightConePath.lineTo(ox + (float) Math.cos(a1) * length, oy + (float) Math.sin(a1) * length);
-    lightConePath.lineTo(ox + (float) Math.cos(baseAng) * length * 1.08f, oy + (float) Math.sin(baseAng) * length * 1.08f);
-    lightConePath.lineTo(ox + (float) Math.cos(a2) * length, oy + (float) Math.sin(a2) * length);
-    lightConePath.close();
+    if (coneGlowBmp == null || length <= 1f) return;
+    float baseDeg = (float) Math.toDegrees(Math.atan2(dirY, dirX));
+    float halfH = (float) Math.tan(Math.min(1.1f, spreadRad)) * length * 1.15f;
     int a = (int) (Math.max(0f, Math.min(1f, strength)) * 255f);
-    lightPunchPaint.setShader(new RadialGradient(ox, oy, length,
-        new int[]{(a << 24) | 0xffffff, ((int) (a * 0.72f) << 24) | 0xffffff, 0x00ffffff},
-        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-    lightCanvas.drawPath(lightConePath, lightPunchPaint);
+    lightPunchPaint.setAlpha(a);
+    lightCanvas.save();
+    lightCanvas.translate(ox, oy);
+    lightCanvas.rotate(baseDeg);
+    dstRect.set(0f, -halfH, length, halfH);
+    lightCanvas.drawBitmap(coneGlowBmp, srcConeRect, dstRect, lightPunchPaint);
+    lightCanvas.restore();
   }
 
   private void drawDayNightOverlay(Canvas c, int w, int h, float worldScale, float viewW, float viewH) {
@@ -1557,11 +1943,29 @@ public class GameView extends View {
 
   private void drawHud(Canvas c, float dp) {
     float pad = 10f * dp, pW = 198f * dp, pH = 98f * dp;
-    drawPanelBox(c, dp, new RectF(pad, pad, pad + pW, pad + pH), 0xe629303d, 0xff495366, 5f);
+    tmpR1.set(pad, pad, pad + pW, pad + pH);
+    drawPanelBox(c, dp, tmpR1, 0xe629303d, 0xff495366, 5f);
     drawStatusBar(c, dp, "HEALTH",  iconHeart,   health,        0xffd84343, 0xffed6f6f, pad + 10f * dp, pad + 19f * dp);
     drawStatusBar(c, dp, "HUNGER",  iconHunger,  hunger,        0xffe0a332, 0xfff5c458, pad + 10f * dp, pad + 42f * dp);
     drawStatusBar(c, dp, "THIRST",  iconThirst,  thirst,        0xff3b8de5, 0xff6cb1f5, pad + 10f * dp, pad + 65f * dp);
     drawStatusBar(c, dp, "STAMINA", iconStamina, (int) stamina, 0xff44b85e, 0xff7ae08e, pad + 10f * dp, pad + 88f * dp);
+
+    // Quick-Use Hotbar directly below the status panel
+    float qY = pad + pH + 6f * dp, qH = 22f * dp, qW = 63f * dp, qGap = 4.5f * dp;
+    int medCnt = getItemCount(ITEM_BANDAGE) + getItemCount(ITEM_RAGS) + getItemCount(ITEM_ALCOHOL) + getItemCount(ITEM_ANTIBIOTICS) + getItemCount(ITEM_SPLINT);
+    int foodCnt = getItemCount(ITEM_BERRIES) + getItemCount(ITEM_RATION);
+    int waterCnt = getItemCount(ITEM_WATER);
+    boolean needHeal = bleeding || infected || fractured || health < 70;
+    boolean needFood = hunger < 50;
+    boolean needWater = thirst < 50;
+
+    quickHealRect.set(pad, qY, pad + qW, qY + qH);
+    quickEatRect.set(quickHealRect.right + qGap, qY, quickHealRect.right + qGap + qW, qY + qH);
+    quickDrinkRect.set(quickEatRect.right + qGap, qY, quickEatRect.right + qGap + qW, qY + qH);
+
+    drawSmallButton(c, dp, quickHealRect, "HEAL:" + medCnt, needHeal ? 0xe682272d : 0xe629303d, 8f);
+    drawSmallButton(c, dp, quickEatRect, "EAT:" + foodCnt, needFood ? 0xe67a561e : 0xe629303d, 8f);
+    drawSmallButton(c, dp, quickDrinkRect, "H2O:" + waterCnt, needWater ? 0xe61e4b7a : 0xe629303d, 8f);
 
     int w = getWidth();
     float midX = w / 2f;
@@ -1590,8 +1994,8 @@ public class GameView extends View {
     String clockTxt = String.format(Locale.US, "DAY %d  •  %s  %02d:%02d", dayCount, phaseName, mRem, sRem);
     uiPaint.setTextSize(11f * dp);
     float ctw = uiPaint.measureText(clockTxt);
-    RectF cBox = new RectF(midX - ctw / 2f - 10f * dp, pad, midX + ctw / 2f + 10f * dp, pad + 24f * dp);
-    drawPanelBox(c, dp, cBox, isNight ? 0xe61b2438 : (isDusk ? 0xe63d231b : 0xe6243b2a), isNight ? 0xff4a6f9e : (isDusk ? 0xffbf6a3b : 0xff5fb375), 5f);
+    tmpR1.set(midX - ctw / 2f - 10f * dp, pad, midX + ctw / 2f + 10f * dp, pad + 24f * dp);
+    drawPanelBox(c, dp, tmpR1, isNight ? 0xe61b2438 : (isDusk ? 0xe63d231b : 0xe6243b2a), isNight ? 0xff4a6f9e : (isDusk ? 0xffbf6a3b : 0xff5fb375), 5f);
     uiPaint.setTextAlign(Paint.Align.CENTER);
     drawShadowTextCol(c, clockTxt, midX, pad + 16f * dp, dp, isNight ? 0xff9ec8f5 : (isDusk ? 0xffffb07a : 0xffa8f59c));
     uiPaint.setTextAlign(Paint.Align.LEFT);
@@ -1599,12 +2003,14 @@ public class GameView extends View {
     float tX = pad + pW + 12f * dp;
     uiPaint.setTextSize(10.5f * dp);
     String wStr = String.format(Locale.US, "Wt: %.1f/%.0fkg", getTotalWeight(), maxWeight);
-    drawShadowTextCol(c, wStr + "  •  W:" + wood + " S:" + stone + " M:" + scrap,
+    drawShadowTextCol(c, wStr + "  •  W:" + wood + " S:" + stone + " M:" + scrap + "  •  K:" + kills,
         tX, pad + 14f * dp, dp, isOverencumbered() ? 0xffff7a7a : 0xffffffff);
 
     uiPaint.setTextSize(9f * dp);
     String weaTxt = raining ? "Rainstorm" : "Clear";
-    String wName = (currentWeapon == WEP_SPEAR) ? "Spear" : (currentWeapon == WEP_SLEDGE ? "Sledge" : (currentWeapon == WEP_PISTOL ? "Pistol" : "Bat"));
+    String wName = (currentWeapon == WEP_SPEAR) ? "Spear"
+        : (currentWeapon == WEP_SLEDGE ? "Sledge"
+        : (currentWeapon == WEP_PISTOL ? ("Pistol(" + getItemCount(ITEM_AMMO) + ")") : "Bat"));
     String carTxt = (drivenCar != null) ? String.format(Locale.US, "Car: %d%% Fuel", (int) drivenCar.fuel) : ("Weapon: " + wName + " [G]");
     drawShadowTextCol(c, weaTxt + "  |  " + carTxt + (hasFlashlight ? "  |  Light: " + (int) battery + "%" : ""),
         tX, pad + 28f * dp, dp, raining ? 0xff8ed2ff : 0xffcfd8e6);
@@ -1615,7 +2021,11 @@ public class GameView extends View {
       mX += mSz + mGap;
     }
     if (infected) {
-      drawMoodleBadge(c, dp, mX, mY, mSz, moodleInfect, "INFECT", 0xff285923, 0xff7ee85a);
+      drawMoodleBadge(c, dp, mX, mY, mSz, moodleInfect, "INF " + (int) infectionProgress + "%", 0xff285923, 0xff7ee85a);
+      mX += mSz + mGap;
+    }
+    if (healingRegenTimer > 0f && !bleeding) {
+      drawMoodleBadge(c, dp, mX, mY, mSz, iconHeart, "REGEN " + (int) Math.ceil(healingRegenTimer) + "s", 0xff23522b, 0xff7ae08e);
       mX += mSz + mGap;
     }
     if (stamina < 25f) {
@@ -1623,7 +2033,7 @@ public class GameView extends View {
       mX += mSz + mGap;
     }
     if (wetness >= 30f || coldLevel >= 35f) {
-      drawMoodleBadge(c, dp, mX, mY, mSz, moodleCold, wetness >= 30f ? "WET/COLD" : "COLD", 0xff1e456e, 0xff6bc7ff);
+      drawMoodleBadge(c, dp, mX, mY, mSz, moodleCold, "COLD " + (int) Math.max(wetness, coldLevel) + "%", 0xff1e456e, 0xff6bc7ff);
       mX += mSz + mGap;
     }
     if (fractured) {
@@ -1639,8 +2049,8 @@ public class GameView extends View {
       int ha = (int) (hintFadeTimer * 255f);
       uiPaint.setTextSize(9f * dp);
       String txt = usedKeyboardOrMouse
-          ? "WASD:Move Shift:Sprint E:Drive/Chest G:SwitchWeapon I:Bag L:Light B:Build C:Craft [✕]"
-          : "Tap Chests to store loot • Press Weapon to switch • Drive or fix cars! [✕]";
+          ? "WASD:Move Shift:Sprint E:Interact/Drive G:Weapon H:Heal I:Bag M:Map B:Build [✕]"
+          : "Tap Minimap to expand • Heal/Eat/Drink quick-bar on top-left • Salvage safely removes walls [✕]";
       hintRect.set(tX - 4f * dp, pad + 78f * dp, tX + uiPaint.measureText(txt) + 6f * dp, pad + 96f * dp);
       uiPaint.setColor((ha << 24) & 0xbb000000); c.drawText(txt, tX + 1f * dp, pad + 90f * dp, uiPaint);
       uiPaint.setColor((ha << 24) | 0x00eef3fa); c.drawText(txt, tX, pad + 89f * dp, uiPaint);
@@ -1648,21 +2058,35 @@ public class GameView extends View {
   }
 
   private void drawMoodleBadge(Canvas c, float dp, float x, float y, float sz, Bitmap icon, String lbl, int bg, int border) {
-    RectF r = new RectF(x, y, x + sz, y + sz);
-    drawPanelBox(c, dp, r, bg, border, 5f);
+    tmpR1.set(x, y, x + sz, y + sz);
+    drawPanelBox(c, dp, tmpR1, bg, border, 5f);
     float icSz = sz * 0.62f;
     srcRect.set(0, 0, icon.getWidth(), icon.getHeight());
-    dstRect.set(r.centerX() - icSz / 2f, r.centerY() - icSz / 2f, r.centerX() + icSz / 2f, r.centerY() + icSz / 2f);
+    dstRect.set(tmpR1.centerX() - icSz / 2f, tmpR1.centerY() - icSz / 2f, tmpR1.centerX() + icSz / 2f, tmpR1.centerY() + icSz / 2f);
     c.drawBitmap(icon, srcRect, dstRect, spritePaint);
     uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(6.5f * dp);
-    drawShadowTextCol(c, lbl, r.centerX(), r.bottom + 8.5f * dp, dp, border);
+    drawShadowTextCol(c, lbl, tmpR1.centerX(), tmpR1.bottom + 8.5f * dp, dp, border);
     uiPaint.setTextAlign(Paint.Align.LEFT);
+  }
+
+  private void drawJoystick(Canvas c, float dp) {
+    float maxR = 46f * dp;
+    uiPaint.setColor(0x33ffffff);
+    c.drawCircle(joyOriginX, joyOriginY, maxR, uiPaint);
+    uiPaint.setStyle(Paint.Style.STROKE);
+    uiPaint.setStrokeWidth(1.5f * dp);
+    uiPaint.setColor(0x55a8f59c);
+    c.drawCircle(joyOriginX, joyOriginY, maxR * 0.90f, uiPaint); // Sprint threshold ring
+    uiPaint.setStyle(Paint.Style.FILL);
+    float kx = joyOriginX + joyX * maxR, ky = joyOriginY + joyY * maxR;
+    uiPaint.setColor(Math.hypot(joyX, joyY) > 0.90f ? 0xaa8ce06c : 0x88ffffff);
+    c.drawCircle(kx, ky, 16f * dp, uiPaint);
   }
 
   private void drawMinimap(Canvas c, int w, float dp, float rSafe) {
     float sz = 82f * dp, mL = w - sz - rSafe, mT = 10f * dp;
     minimapRect.set(mL, mT, mL + sz, mT + sz);
-    drawPanelBox(c, dp, minimapRect, 0xeb1b3016, 0xff495366, 5f);
+    drawMapContents(c, dp, minimapRect, 260f, true);
     drawSettingsButton(c, dp, mL - 36f * dp, mT, 30f * dp, 28f * dp);
 
     if (hasFlashlight) {
@@ -1672,14 +2096,33 @@ public class GameView extends View {
     } else {
       lightBtnRect.set(0, 0, 0, 0);
     }
+    uiPaint.setTextSize(8f * dp);
+    drawShadowText(c, usedKeyboardOrMouse ? "MAP [M]" : "MAP", minimapRect.left + 4f * dp, minimapRect.top + 9.5f * dp, dp);
+  }
 
-    minimapClip.reset(); minimapClip.addRoundRect(minimapRect, 5f * dp, 5f * dp, Path.Direction.CW);
+  private void drawFullMapModal(Canvas c, int w, int h, float dp) {
+    uiPaint.setColor(0xaa080b10); c.drawRect(0, 0, w, h, uiPaint);
+    float mSz = Math.min(w - 48f * dp, h - 28f * dp);
+    float mL = (w - mSz) / 2f, mT = (h - mSz) / 2f;
+    modalRect.set(mL, mT, mL + mSz, mT + mSz);
+    drawMapContents(c, dp, modalRect, 780f, false);
+    modalCloseRect.set(mL + mSz - 32f * dp, mT + 8f * dp, mL + mSz - 8f * dp, mT + 32f * dp);
+    drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12f);
+    uiPaint.setTextSize(12f * dp);
+    drawShadowTextCol(c, "WORLD MAP  (Green=Base  Red=Unlooted  Gray=Looted)", mL + 10f * dp, mT + 18f * dp, dp, 0xffd5dde8);
+  }
+
+  private void drawMapContents(Canvas c, float dp, RectF targetRect, float rng, boolean mini) {
+    drawPanelBox(c, dp, targetRect, 0xeb1b3016, 0xff495366, 5f);
+    minimapClip.reset(); minimapClip.addRoundRect(targetRect, 5f * dp, 5f * dp, Path.Direction.CW);
     c.save(); c.clipPath(minimapClip);
-    float rng = 260f, cx = minimapRect.centerX(), cy = minimapRect.centerY(), sc = (sz / 2f) / rng;
+    float sz = targetRect.width();
+    float cx = targetRect.centerX(), cy = targetRect.centerY(), sc = (sz / 2f) / rng;
+    int stepG = mini ? 1 : 2;
     int gsX = (int) Math.floor((px - rng) / GRID_SIZE), geX = (int) Math.floor((px + rng) / GRID_SIZE);
     int gsY = (int) Math.floor((py - rng) / GRID_SIZE), geY = (int) Math.floor((py + rng) / GRID_SIZE);
-    float gs = Math.max(1.2f * dp, GRID_SIZE * sc);
-    for (int gx = gsX; gx <= geX; gx++) for (int gy = gsY; gy <= geY; gy++) {
+    float gs = Math.max(1.2f * dp, GRID_SIZE * stepG * sc);
+    for (int gx = gsX; gx <= geX; gx += stepG) for (int gy = gsY; gy <= geY; gy += stepG) {
       float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
       int biome = getBiome(wx, wy);
       if (isLakeTile(gx, gy)) {
@@ -1697,28 +2140,36 @@ public class GameView extends View {
         uiPaint.setColor(0xff5e482e);
         float mx = cx + (wx - px) * sc, my = cy + (wy - py) * sc;
         c.drawRect(mx - gs * 0.5f, my - gs * 0.5f, mx + gs * 0.5f, my + gs * 0.5f, uiPaint);
+      } else if (!mini && biome != BIOME_FOREST) {
+        uiPaint.setColor(biome == BIOME_SNOW ? 0x33dce8f5 : 0x33d9c382);
+        float mx = cx + (wx - px) * sc, my = cy + (wy - py) * sc;
+        c.drawRect(mx - gs * 0.55f, my - gs * 0.55f, mx + gs * 0.55f, my + gs * 0.55f, uiPaint);
       }
     }
-    uiPaint.setColor(0x20ffffff); c.drawLine(cx, minimapRect.top, cx, minimapRect.bottom, uiPaint); c.drawLine(minimapRect.left, cy, minimapRect.right, cy, uiPaint);
+    uiPaint.setColor(0x20ffffff); c.drawLine(cx, targetRect.top, cx, targetRect.bottom, uiPaint); c.drawLine(targetRect.left, cy, targetRect.right, cy, uiPaint);
 
     for (GameBuildings.Building b : buildingManager.buildings) {
       float dx = (b.x + b.w / 2f) - px, dy = (b.y + b.h / 2f) - py;
       if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
-        uiPaint.setColor(b.biome == GameBuildings.BIOME_DESERT ? 0xffc86a3d : (b.biome == GameBuildings.BIOME_SNOW ? 0xff4d6d8f : 0xffa83232));
+        boolean looted = lootedBuildings.contains(b);
+        if (looted) uiPaint.setColor(0xff6b7280);
+        else uiPaint.setColor(b.biome == GameBuildings.BIOME_DESERT ? 0xffc86a3d : (b.biome == GameBuildings.BIOME_SNOW ? 0xff4d6d8f : 0xffa83232));
         float bwSc = Math.max(2.5f * dp, (b.w / 2f) * sc), bhSc = Math.max(2f * dp, (b.h / 2f) * sc);
         c.drawRect(cx + dx * sc - bwSc, cy + dy * sc - bhSc, cx + dx * sc + bwSc, cy + dy * sc + bhSc, uiPaint);
       }
     }
 
-    int sX = (int) Math.floor((px - rng) / TREE_CELL), eX = (int) Math.floor((px + rng) / TREE_CELL);
-    int sY = (int) Math.floor((py - rng) / TREE_CELL), eY = (int) Math.floor((py + rng) / TREE_CELL);
-    uiPaint.setColor(0xff3e8234);
-    for (int tx = sX; tx <= eX; tx++) for (int ty = sY; ty <= eY; ty++) {
-      int hash = cellHash(tx, ty);
-      if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.containsKey(gridKey(tx, ty))) continue;
-      float wx = treeWorldX(tx, hash), wy = treeWorldY(ty, hash);
-      if (overlapsBuilding(wx, wy, 22f)) continue;
-      c.drawCircle(cx + (wx - px) * sc, cy + (wy - py) * sc, 1.3f * dp, uiPaint);
+    if (mini) {
+      int sX = (int) Math.floor((px - rng) / TREE_CELL), eX = (int) Math.floor((px + rng) / TREE_CELL);
+      int sY = (int) Math.floor((py - rng) / TREE_CELL), eY = (int) Math.floor((py + rng) / TREE_CELL);
+      uiPaint.setColor(0xff3e8234);
+      for (int tx = sX; tx <= eX; tx++) for (int ty = sY; ty <= eY; ty++) {
+        int hash = cellHash(tx, ty);
+        if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.containsKey(gridKey(tx, ty))) continue;
+        float wx = treeWorldX(tx, hash), wy = treeWorldY(ty, hash);
+        if (overlapsBuilding(wx, wy, 22f)) continue;
+        c.drawCircle(cx + (wx - px) * sc, cy + (wy - py) * sc, 1.3f * dp, uiPaint);
+      }
     }
 
     for (Structure st : structures.values()) {
@@ -1726,6 +2177,14 @@ public class GameView extends View {
       if (Math.abs(dx) > rng || Math.abs(dy) > rng) continue;
       uiPaint.setColor(st.type == ST_FIRE ? 0xffffd24d : (st.type == ST_CHEST ? 0xffffbb33 : (st.type == ST_COLLECTOR ? 0xff4ec7ff : (st.type == ST_GATE ? 0xff80ffea : (st.type == ST_TOWER ? 0xffff77ff : 0xffc78a4e)))));
       float hs = 1.7f * dp; c.drawRect(cx + dx * sc - hs, cy + dy * sc - hs, cx + dx * sc + hs, cy + dy * sc + hs, uiPaint);
+    }
+
+    if (hasBasePlaced) {
+      float bdx = baseCoreX - px, bdy = baseCoreY - py;
+      if (Math.abs(bdx) <= rng && Math.abs(bdy) <= rng) {
+        uiPaint.setColor(0xff5eff82);
+        c.drawCircle(cx + bdx * sc, cy + bdy * sc, 3.2f * dp, uiPaint);
+      }
     }
 
     for (Car car : cars) {
@@ -1752,8 +2211,7 @@ public class GameView extends View {
     c.restore();
 
     uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.5f * dp); uiPaint.setColor(0xff495366);
-    c.drawRoundRect(minimapRect, 5f * dp, 5f * dp, uiPaint); uiPaint.setStyle(Paint.Style.FILL);
-    uiPaint.setTextSize(8f * dp); drawShadowText(c, "MAP", minimapRect.left + 4f * dp, minimapRect.top + 9.5f * dp, dp);
+    c.drawRoundRect(targetRect, 5f * dp, 5f * dp, uiPaint); uiPaint.setStyle(Paint.Style.FILL);
   }
 
   private void drawBottomButtons(Canvas c, int w, int h, float dp, float rSafe) {
@@ -1761,7 +2219,7 @@ public class GameView extends View {
     float bW = usedKeyboardOrMouse ? 76f * dp : 64f * dp;
     float cW = usedKeyboardOrMouse ? 68f * dp : 58f * dp;
     float gW = usedKeyboardOrMouse ? 62f * dp : 54f * dp;
-    float wW = usedKeyboardOrMouse ? 66f * dp : 56f * dp;
+    float wW = usedKeyboardOrMouse ? 74f * dp : 64f * dp;
     float vW = usedKeyboardOrMouse ? 68f * dp : 58f * dp;
 
     buildBtnRect.set(w - rSafe - bW, y, w - rSafe, y + bH);
@@ -1770,14 +2228,27 @@ public class GameView extends View {
     gunBtnRect.set(bagBtnRect.left - 5f * dp - wW, y, bagBtnRect.left - 5f * dp, y + bH);
     carBtnRect.set(gunBtnRect.left - 5f * dp - vW, y, gunBtnRect.left - 5f * dp, y + bH);
 
+    if (buildMode && health > 0) {
+      demolishBtnRect.set(buildBtnRect.left, y - 28f * dp, buildBtnRect.right, y - 4f * dp);
+      drawSmallButton(c, dp, demolishBtnRect, demolishMode ? "SALVAGE:ON" : "SALVAGE", demolishMode ? 0xe68c3232 : 0xe629303d, 8f);
+    } else {
+      demolishBtnRect.set(0, 0, 0, 0);
+    }
+
     Car nearbyCar = getNearbyCar(px, py, 26f);
     Structure nearbyChest = getNearbyChest(px, py, 24f);
+    TrashCan nearbyTrash = getNearbyTrashCan(px, py, 20f);
 
-    String actionLabel = (drivenCar != null) ? "EXIT CAR" : (nearbyChest != null ? "CHEST [E]" : (nearbyCar != null ? (nearbyCar.working ? "DRIVE [E]" : "FIX CAR") : "CAR"));
-    String wName = (currentWeapon == WEP_SPEAR) ? "SPEAR" : (currentWeapon == WEP_SLEDGE ? "SLEDGE" : (currentWeapon == WEP_PISTOL ? "PISTOL" : "BAT"));
+    String actionLabel = (drivenCar != null) ? "EXIT CAR"
+        : (nearbyChest != null ? "CHEST [E]"
+        : (nearbyCar != null ? (nearbyCar.working ? "DRIVE [E]" : "FIX CAR")
+        : (nearbyTrash != null ? "SEARCH [E]" : "CAR")));
+    String wName = (currentWeapon == WEP_SPEAR) ? "SPEAR"
+        : (currentWeapon == WEP_SLEDGE ? "SLEDGE"
+        : (currentWeapon == WEP_PISTOL ? ("GUN(" + getItemCount(ITEM_AMMO) + ")") : "BAT"));
 
-    drawSmallButton(c, dp, carBtnRect, actionLabel, drivenCar != null ? 0xe62d6635 : (nearbyChest != null ? 0xe6735222 : 0xe6252d3a), 8.5f);
-    drawSmallButton(c, dp, gunBtnRect, wName + " [G]", 0xe65c4928, 9f);
+    drawSmallButton(c, dp, carBtnRect, actionLabel, drivenCar != null ? 0xe62d6635 : (nearbyChest != null ? 0xe6735222 : 0xe6252d3a), 8.2f);
+    drawSmallButton(c, dp, gunBtnRect, usedKeyboardOrMouse ? (wName + " [G]") : wName, 0xe65c4928, 8.2f);
     drawSmallButton(c, dp, bagBtnRect, usedKeyboardOrMouse ? "BAG [I]" : "BAG", isOverencumbered() ? 0xe66e2c2c : 0xe6293d38, 9.5f);
     drawSmallButton(c, dp, craftBtnRect, usedKeyboardOrMouse ? "CRAFT [C]" : "CRAFT", 0xe63b3324, 9.5f);
     drawSmallButton(c, dp, buildBtnRect, buildMode ? "BUILD:ON" : (usedKeyboardOrMouse ? "BUILD [B]" : "BUILD"), buildMode ? 0xe6367538 : 0xe629303d, 9.5f);
@@ -1793,7 +2264,7 @@ public class GameView extends View {
     for (int i = 0; i < 8; i++) {
       float sx = startX + i * (sW + 4f * dp);
       buildSlotRects[i].set(sx, topY, sx + sW, topY + sH);
-      boolean sel = (selectedStructure == i), afford = wood >= COST_W[i] && stone >= COST_S[i];
+      boolean sel = (!demolishMode && selectedStructure == i), afford = wood >= COST_W[i] && stone >= COST_S[i];
       drawPanelBox(c, dp, buildSlotRects[i], sel ? 0xf0315233 : 0xe6222833, sel ? 0xff7ae070 : (afford ? 0xff4e596e : 0xff6e3838), 5f);
       float icSz = 15f * dp;
       srcRect.set(0, 0, icons[i].getWidth(), icons[i].getHeight());
@@ -1812,33 +2283,56 @@ public class GameView extends View {
 
   private void drawChestModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
-    float mW = Math.min(w - 48f * dp, 440f * dp), mH = Math.min(h - 20f * dp, 286f * dp);
+    float mW = Math.min(w - 32f * dp, 480f * dp), mH = Math.min(h - 14f * dp, 296f * dp);
     float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
 
-    uiPaint.setTextSize(15f * dp); drawShadowTextCol(c, "STORAGE CRATE", mL + 16f * dp, mT + 24f * dp, dp, 0xffffc44d);
-    modalCloseRect.set(mL + mW - 36f * dp, mT + 10f * dp, mL + mW - 10f * dp, mT + 34f * dp);
-    drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 13f);
+    uiPaint.setTextSize(14.5f * dp); drawShadowTextCol(c, "STORAGE CRATE", mL + 14f * dp, mT + 22f * dp, dp, 0xffffc44d);
+    uiPaint.setTextSize(9.5f * dp);
+    drawShadowTextCol(c, String.format(Locale.US, "Bag Wt: %.1f/%.0fkg  (Double-tap moves stack)", getTotalWeight(), maxWeight),
+        mL + 135f * dp, mT + 21f * dp, dp, isOverencumbered() ? 0xffff7a7a : 0xffb8c7db);
+    modalCloseRect.set(mL + mW - 34f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 31f * dp);
+    drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12.5f);
 
-    float halfW = (mW - 38f * dp) / 2f;
-    float gridT = mT + 38f * dp;
-    drawSubGrid(c, dp, mL + 14f * dp, gridT, halfW, "Chest Slots", openChestStructure != null ? openChestStructure.chestSlots : null, chestSlotRects, selectedChestSlot, true);
-    drawSubGrid(c, dp, mL + 24f * dp + halfW, gridT, halfW, "Backpack (Player)", inventory, invSlotRects, selectedInvSlot, false);
+    float halfW = (mW - 36f * dp) / 2f;
+    float gridT = mT + 32f * dp;
+    InvSlot[] chestSlots = (openChestStructure != null) ? openChestStructure.chestSlots : null;
+    drawSubGrid(c, dp, mL + 13f * dp, gridT, halfW, "Chest (20)", chestSlots, chestSlotRects, selectedChestSlot);
+    drawSubGrid(c, dp, mL + 23f * dp + halfW, gridT, halfW, "Backpack (20)", inventory, invSlotRects, selectedInvSlot);
 
-    float bH = 26f * dp, bY = mT + mH - bH - 10f * dp;
-    chestTakeRect.set(mL + 14f * dp, bY, mL + 14f * dp + halfW, bY + bH);
-    chestStoreRect.set(mL + 24f * dp + halfW, bY, mL + 24f * dp + halfW * 2f, bY + bH);
-    drawSmallButton(c, dp, chestTakeRect, "TAKE TO BAG", 0xff2f5438, 10f);
-    drawSmallButton(c, dp, chestStoreRect, "STORE IN CRATE", 0xff524029, 10f);
+    InvSlot focused = chestLastFocusedChest
+        ? ((chestSlots != null && selectedChestSlot >= 0 && selectedChestSlot < INV_SLOTS) ? chestSlots[selectedChestSlot] : null)
+        : ((selectedInvSlot >= 0 && selectedInvSlot < INV_SLOTS) ? inventory[selectedInvSlot] : null);
+    float infoY = mT + mH - 42f * dp;
+    if (focused != null && !focused.isEmpty()) {
+      uiPaint.setTextSize(9.5f * dp);
+      drawShadowTextCol(c, ITEM_NAMES[focused.type] + " — " + ITEM_DESCS[focused.type], mL + 14f * dp, infoY, dp, 0xffe8c266);
+    }
+
+    float bH = 24f * dp, bY = mT + mH - bH - 9f * dp, gap = 4f * dp;
+    float bw = (mW - 28f * dp - gap * 5f) / 6f;
+    chestTakeOneRect.set(mL + 14f * dp, bY, mL + 14f * dp + bw, bY + bH);
+    chestTakeAllRect.set(chestTakeOneRect.right + gap, bY, chestTakeOneRect.right + gap + bw, bY + bH);
+    chestStoreOneRect.set(chestTakeAllRect.right + gap, bY, chestTakeAllRect.right + gap + bw, bY + bH);
+    chestStoreAllRect.set(chestStoreOneRect.right + gap, bY, chestStoreOneRect.right + gap + bw, bY + bH);
+    chestQuickStackRect.set(chestStoreAllRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
+    chestSortRect.set(chestQuickStackRect.right + gap, bY, chestQuickStackRect.right + gap + bw, bY + bH);
+
+    drawSmallButton(c, dp, chestTakeOneRect, "TAKE 1", 0xff2f5438, 8.2f);
+    drawSmallButton(c, dp, chestTakeAllRect, "TAKE ALL", 0xff366e3d, 8.2f);
+    drawSmallButton(c, dp, chestStoreOneRect, "STORE 1", 0xff524029, 8.2f);
+    drawSmallButton(c, dp, chestStoreAllRect, "STORE ALL", 0xff6b502b, 8.2f);
+    drawSmallButton(c, dp, chestQuickStackRect, "Q-STACK", 0xff2d4a66, 8.2f);
+    drawSmallButton(c, dp, chestSortRect, "SORT", 0xff384152, 8.2f);
   }
 
-  private void drawSubGrid(Canvas c, float dp, float left, float top, float width, String title, InvSlot[] slots, RectF[] rects, int selIdx, boolean isChest) {
+  private void drawSubGrid(Canvas c, float dp, float left, float top, float width, String title, InvSlot[] slots, RectF[] rects, int selIdx) {
     uiPaint.setTextSize(9.5f * dp);
-    drawShadowTextCol(c, title, left + 2f * dp, top + 10f * dp, dp, 0xffcfd8e6);
-    float gT = top + 14f * dp, gap = 3.5f * dp;
-    int cols = 4, rows = 4;
-    float slotSz = (width - gap * (cols - 1)) / cols;
+    drawShadowTextCol(c, title, left + 2f * dp, top + 9f * dp, dp, 0xffcfd8e6);
+    float gT = top + 13f * dp, gap = 3f * dp;
+    int cols = INV_COLS, rows = INV_ROWS;
+    float slotSz = Math.min(36f * dp, (width - gap * (cols - 1)) / cols);
 
     for (int r = 0; r < rows; r++) {
       for (int col = 0; col < cols; col++) {
@@ -1851,13 +2345,13 @@ public class GameView extends View {
         drawPanelBox(c, dp, rects[i], sel ? 0xff3b4c5c : 0xff1a2029, sel ? 0xff8ce06c : 0xff3b4454, 4f);
         if (sl != null && !sl.isEmpty()) {
           Bitmap ic = itemIcons[sl.type];
-          float icSz = slotSz * 0.55f;
+          float icSz = slotSz * 0.54f;
           srcRect.set(0, 0, ic.getWidth(), ic.getHeight());
-          dstRect.set(rects[i].centerX() - icSz / 2f, sy + 3f * dp, rects[i].centerX() + icSz / 2f, sy + 3f * dp + icSz);
+          dstRect.set(rects[i].centerX() - icSz / 2f, sy + 2.5f * dp, rects[i].centerX() + icSz / 2f, sy + 2.5f * dp + icSz);
           c.drawBitmap(ic, srcRect, dstRect, spritePaint);
 
-          uiPaint.setTextAlign(Paint.Align.RIGHT); uiPaint.setTextSize(7.5f * dp);
-          drawShadowTextCol(c, "x" + sl.count, sx + slotSz - 2f * dp, sy + slotSz - 2.5f * dp, dp, 0xffffffff);
+          uiPaint.setTextAlign(Paint.Align.RIGHT); uiPaint.setTextSize(7.2f * dp);
+          drawShadowTextCol(c, "x" + sl.count, sx + slotSz - 2f * dp, sy + slotSz - 2f * dp, dp, 0xffffffff);
           uiPaint.setTextAlign(Paint.Align.LEFT);
         }
       }
@@ -1866,7 +2360,7 @@ public class GameView extends View {
 
   private void drawBackpackModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
-    float mW = Math.min(w - 48f * dp, 410f * dp), mH = Math.min(h - 20f * dp, 286f * dp);
+    float mW = Math.min(w - 48f * dp, 420f * dp), mH = Math.min(h - 20f * dp, 286f * dp);
     float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
@@ -1878,15 +2372,16 @@ public class GameView extends View {
     float totW = getTotalWeight();
     boolean over = isOverencumbered();
     uiPaint.setTextSize(11f * dp);
-    String wtLabel = String.format(Locale.US, "Weight: %.1f / %.0f kg%s", totW, maxWeight, over ? "  [OVERENCUMBERED]" : "");
-    drawShadowTextCol(c, wtLabel, mL + 122f * dp, mT + 24f * dp, dp, over ? 0xffff6666 : (totW > maxWeight * 0.8f ? 0xffffc458 : 0xffcfd8e6));
+    String wtLabel = String.format(Locale.US, "Weight: %.1f / %.0f kg%s", totW, maxWeight, over ? "  [OVER]" : "");
+    drawShadowTextCol(c, wtLabel, mL + 114f * dp, mT + 24f * dp, dp, over ? 0xffff6666 : (totW > maxWeight * 0.8f ? 0xffffc458 : 0xffcfd8e6));
 
-    RectF wb = new RectF(mL + 16f * dp, mT + 34f * dp, mL + mW - 16f * dp, mT + 42f * dp);
-    uiPaint.setColor(0xff141820); c.drawRoundRect(wb, 3f * dp, 3f * dp, uiPaint);
+    tmpR1.set(mL + 16f * dp, mT + 34f * dp, mL + mW - 16f * dp, mT + 42f * dp);
+    uiPaint.setColor(0xff141820); c.drawRoundRect(tmpR1, 3f * dp, 3f * dp, uiPaint);
     float fillRatio = Math.min(1f, totW / maxWeight);
     if (fillRatio > 0.01f) {
       uiPaint.setColor(over ? 0xffd94141 : (totW > maxWeight * 0.8f ? 0xffe09f32 : 0xff48ad58));
-      c.drawRoundRect(new RectF(wb.left, wb.top, wb.left + wb.width() * fillRatio, wb.bottom), 3f * dp, 3f * dp, uiPaint);
+      tmpR2.set(tmpR1.left, tmpR1.top, tmpR1.left + tmpR1.width() * fillRatio, tmpR1.bottom);
+      c.drawRoundRect(tmpR2, 3f * dp, 3f * dp, uiPaint);
     }
 
     float gridT = mT + 49f * dp, gap = 5f * dp;
@@ -1918,6 +2413,9 @@ public class GameView extends View {
 
     float footT = gridT + INV_ROWS * (slotSz + gap) + 4f * dp;
     InvSlot sel = (selectedInvSlot >= 0 && selectedInvSlot < INV_SLOTS) ? inventory[selectedInvSlot] : null;
+    float bH = 26f * dp, bY = mT + mH - bH - 10f * dp;
+    invSortRect.set(mL + mW - 86f * dp, bY, mL + mW - 16f * dp, bY + bH);
+
     if (sel != null && !sel.isEmpty()) {
       uiPaint.setTextSize(11.5f * dp);
       drawShadowTextCol(c, String.format(Locale.US, "%s (%.2f kg ea)", ITEM_NAMES[sel.type], ITEM_WEIGHTS[sel.type]),
@@ -1925,20 +2423,20 @@ public class GameView extends View {
       uiPaint.setTextSize(9f * dp);
       drawShadowTextCol(c, ITEM_DESCS[sel.type], mL + 16f * dp, footT + 24f * dp, dp, 0xffb8c7db);
 
-      float bH = 26f * dp, bY = mT + mH - bH - 10f * dp;
       boolean usable = (sel.type != ITEM_WOOD && sel.type != ITEM_STONE && sel.type != ITEM_SCRAP && sel.type != ITEM_AMMO && sel.type != ITEM_REPAIRKIT);
-      invUseRect.set(mL + 16f * dp, bY, mL + 106f * dp, bY + bH);
-      invDropOneRect.set(mL + 114f * dp, bY, mL + 196f * dp, bY + bH);
-      invDropAllRect.set(mL + 204f * dp, bY, mL + 294f * dp, bY + bH);
+      invUseRect.set(mL + 16f * dp, bY, mL + 98f * dp, bY + bH);
+      invDropOneRect.set(mL + 104f * dp, bY, mL + 178f * dp, bY + bH);
+      invDropAllRect.set(mL + 184f * dp, bY, mL + 264f * dp, bY + bH);
 
-      drawSmallButton(c, dp, invUseRect, "USE", usable ? 0xff366e3d : 0xff272c36, 10.5f);
-      drawSmallButton(c, dp, invDropOneRect, "DROP 1", 0xff59422b, 10f);
-      drawSmallButton(c, dp, invDropAllRect, "DROP ALL", 0xff6e3236, 10f);
+      drawSmallButton(c, dp, invUseRect, "USE", usable ? 0xff366e3d : 0xff272c36, 10f);
+      drawSmallButton(c, dp, invDropOneRect, "DROP 1", 0xff59422b, 9.5f);
+      drawSmallButton(c, dp, invDropAllRect, "DROP ALL", 0xff6e3236, 9.5f);
     } else {
       invUseRect.set(0, 0, 0, 0); invDropOneRect.set(0, 0, 0, 0); invDropAllRect.set(0, 0, 0, 0);
-      uiPaint.setTextSize(10.5f * dp);
-      drawShadowTextCol(c, "Tap an item slot to inspect, use, or drop weight.", mL + 16f * dp, footT + 16f * dp, dp, 0xff8e9aad);
+      uiPaint.setTextSize(10f * dp);
+      drawShadowTextCol(c, "Tap slot to inspect • Double-tap slot to quick-use.", mL + 16f * dp, footT + 16f * dp, dp, 0xff8e9aad);
     }
+    drawSmallButton(c, dp, invSortRect, "SORT", 0xff324157, 10f);
   }
 
   private void drawStartScreen(Canvas c, int w, int h, float dp, float rSafe) {
@@ -1946,7 +2444,8 @@ public class GameView extends View {
     drawSettingsButton(c, dp, w - rSafe - 36f * dp, 12f * dp, 36f * dp, 32f * dp);
     float cW = Math.min(w - rSafe - 40f * dp, 430f * dp), cH = Math.min(h - 32f * dp, 265f * dp);
     float cL = (w - rSafe * 0.4f - cW) / 2f, cT = (h - cH) / 2f;
-    drawPanelBox(c, dp, new RectF(cL, cT, cL + cW, cT + cH), 0xe8242b36, 0xff4c586e, 9f);
+    tmpR1.set(cL, cT, cL + cW, cT + cH);
+    drawPanelBox(c, dp, tmpR1, 0xe8242b36, 0xff4c586e, 9f);
     uiPaint.setTextAlign(Paint.Align.CENTER);
     float midX = cL + cW / 2f;
     uiPaint.setTextSize(26f * dp); drawShadowTextCol(c, "SURVIVALCRAFT", midX, cT + 42f * dp, dp, 0xff8ce06c);
@@ -1965,13 +2464,23 @@ public class GameView extends View {
     uiPaint.setTextSize(9.5f * dp);
     drawShadowTextCol(c,
         usedKeyboardOrMouse
-            ? "WASD:Move • Shift:Sprint • E:Drive/Chest • G:Switch Weapon • I:Bag • B:Build"
-            : "Build Crates to store extra weight! Base Compass guides you back home.",
+            ? "WASD:Move • Shift:Sprint • E:Interact • G:Weapon • H:Heal • I:Bag • M:Map • B:Build"
+            : "Build Crates to store extra weight! Floating joystick & quick-heal bar included.",
         midX, cT + 148f * dp, dp, 0xffd5dde8);
 
-    float bW = 180f * dp, bH = 44f * dp;
-    playBtnRect.set(midX - bW / 2f, cT + cH - bH - 20f * dp, midX + bW / 2f, cT + cH - 20f * dp);
-    drawGreenButton(c, dp, playBtnRect, "PLAY", 18f);
+    float bH = 44f * dp, bY = cT + cH - bH - 20f * dp;
+    if (hasSavedRun) {
+      float bW = 148f * dp, gap = 12f * dp;
+      continueBtnRect.set(midX - bW - gap / 2f, bY, midX - gap / 2f, bY + bH);
+      playBtnRect.set(midX + gap / 2f, bY, midX + gap / 2f + bW, bY + bH);
+      drawGreenButton(c, dp, continueBtnRect, "CONTINUE", 15f);
+      drawSmallButton(c, dp, playBtnRect, "NEW GAME", 0xff424a59, 14f);
+    } else {
+      continueBtnRect.set(0, 0, 0, 0);
+      float bW = 180f * dp;
+      playBtnRect.set(midX - bW / 2f, bY, midX + bW / 2f, bY + bH);
+      drawGreenButton(c, dp, playBtnRect, "PLAY", 18f);
+    }
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
 
@@ -1979,7 +2488,8 @@ public class GameView extends View {
     uiPaint.setColor(0x9a0b0d12); c.drawRect(0, 0, w, h, uiPaint);
     float cW = Math.min(w - 64f * dp, 350f * dp), cH = Math.min(h - 32f * dp, 226f * dp);
     float cL = (w - cW) / 2f, cT = (h - cH) / 2f;
-    drawPanelBox(c, dp, new RectF(cL, cT, cL + cW, cT + cH), 0xf0242a35, 0xff5e4348, 9f);
+    tmpR1.set(cL, cT, cL + cW, cT + cH);
+    drawPanelBox(c, dp, tmpR1, 0xf0242a35, 0xff5e4348, 9f);
     uiPaint.setTextAlign(Paint.Align.CENTER);
     uiPaint.setTextSize(26f * dp); drawShadowTextCol(c, "GAME OVER", w / 2f, cT + 38f * dp, dp, 0xfff05b5b);
     int s = (int) survivalSeconds;
@@ -2022,17 +2532,17 @@ public class GameView extends View {
     drawSmallButton(c, dp, trackPrevRect, "◀", 0xff323b4a, 13f);
     drawSmallButton(c, dp, trackNextRect, "▶", 0xff323b4a, 13f);
 
-    RectF tBox = new RectF(trackPrevRect.right + 8f * dp, mT + 150f * dp, trackNextRect.left - 8f * dp, mT + 180f * dp);
-    drawPanelBox(c, dp, tBox, 0xff181d26, 0xff3e485c, 5f);
+    tmpR1.set(trackPrevRect.right + 8f * dp, mT + 150f * dp, trackNextRect.left - 8f * dp, mT + 180f * dp);
+    drawPanelBox(c, dp, tmpR1, 0xff181d26, 0xff3e485c, 5f);
     uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(12.5f * dp);
-    drawShadowTextCol(c, TRACK_NAMES[currentTrack], tBox.centerX(), tBox.centerY() + 4.5f * dp, dp, 0xff9be687);
+    drawShadowTextCol(c, TRACK_NAMES[currentTrack], tmpR1.centerX(), tmpR1.centerY() + 4.5f * dp, dp, 0xff9be687);
     uiPaint.setTextAlign(Paint.Align.LEFT);
 
     autoCycleRect.set(rowX, mT + 194f * dp, mL + mW - 16f * dp, mT + 224f * dp);
     drawSmallButton(c, dp, autoCycleRect, "Auto-Cycle Tracks: " + (autoCycle ? "ON" : "OFF"), autoCycle ? 0xff2f593b : 0xff323a48, 12f);
 
     uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(10.5f * dp);
-    drawShadowTextCol(c, "Active gameplay is paused while this menu is open", modalRect.centerX(), mT + mH - 14f * dp, dp, 0xff9aa7ba);
+    drawShadowTextCol(c, "Active gameplay is paused & auto-saved while open", modalRect.centerX(), mT + mH - 14f * dp, dp, 0xff9aa7ba);
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
 
@@ -2096,16 +2606,23 @@ public class GameView extends View {
 
   private void drawSlider(Canvas c, float dp, RectF r, float val, int col) {
     float cy = r.centerY();
-    uiPaint.setColor(0xff141820); c.drawRoundRect(new RectF(r.left, cy - 4f * dp, r.right, cy + 4f * dp), 4f * dp, 4f * dp, uiPaint);
+    uiPaint.setColor(0xff141820);
+    tmpR2.set(r.left, cy - 4f * dp, r.right, cy + 4f * dp);
+    c.drawRoundRect(tmpR2, 4f * dp, 4f * dp, uiPaint);
     float fR = r.left + r.width() * Math.max(0f, Math.min(1f, val));
-    if (fR > r.left + 2f * dp) { uiPaint.setColor(col); c.drawRoundRect(new RectF(r.left, cy - 3.5f * dp, fR, cy + 3.5f * dp), 3.5f * dp, 3.5f * dp, uiPaint); }
+    if (fR > r.left + 2f * dp) {
+      uiPaint.setColor(col);
+      tmpR2.set(r.left, cy - 3.5f * dp, fR, cy + 3.5f * dp);
+      c.drawRoundRect(tmpR2, 3.5f * dp, 3.5f * dp, uiPaint);
+    }
     uiPaint.setColor(0xffffffff); c.drawCircle(fR, cy, 7.5f * dp, uiPaint);
     uiPaint.setColor(col); c.drawCircle(fR, cy, 4.5f * dp, uiPaint);
   }
 
   private void drawPanelBox(Canvas c, float dp, RectF r, int fill, int stroke, float rad) {
     uiPaint.setColor(0xff12161d);
-    c.drawRoundRect(new RectF(r.left - 2f * dp, r.top - 2f * dp, r.right + 2f * dp, r.bottom + 2f * dp), (rad + 1f) * dp, (rad + 1f) * dp, uiPaint);
+    tmpR3.set(r.left - 2f * dp, r.top - 2f * dp, r.right + 2f * dp, r.bottom + 2f * dp);
+    c.drawRoundRect(tmpR3, (rad + 1f) * dp, (rad + 1f) * dp, uiPaint);
     uiPaint.setColor(fill); c.drawRoundRect(r, rad * dp, rad * dp, uiPaint);
     uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.5f * dp); uiPaint.setColor(stroke);
     c.drawRoundRect(r, rad * dp, rad * dp, uiPaint); uiPaint.setStyle(Paint.Style.FILL);
@@ -2113,10 +2630,12 @@ public class GameView extends View {
 
   private void drawGreenButton(Canvas c, float dp, RectF r, String label, float textDp) {
     uiPaint.setColor(0xff142611);
-    c.drawRoundRect(new RectF(r.left - 2f * dp, r.top - 2f * dp, r.right + 2f * dp, r.bottom + 2f * dp), 8f * dp, 8f * dp, uiPaint);
+    tmpR2.set(r.left - 2f * dp, r.top - 2f * dp, r.right + 2f * dp, r.bottom + 2f * dp);
+    c.drawRoundRect(tmpR2, 8f * dp, 8f * dp, uiPaint);
     uiPaint.setColor(0xff42943b); c.drawRoundRect(r, 7f * dp, 7f * dp, uiPaint);
     uiPaint.setColor(0xff67c45a);
-    c.drawRoundRect(new RectF(r.left + 3f * dp, r.top + 3f * dp, r.right - 3f * dp, r.top + 11f * dp), 4f * dp, 4f * dp, uiPaint);
+    tmpR2.set(r.left + 3f * dp, r.top + 3f * dp, r.right - 3f * dp, r.top + 11f * dp);
+    c.drawRoundRect(tmpR2, 4f * dp, 4f * dp, uiPaint);
     uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(textDp * dp);
     drawShadowText(c, label, r.centerX(), r.centerY() + (textDp * 0.36f) * dp, dp);
   }
@@ -2152,15 +2671,22 @@ public class GameView extends View {
     dstRect.set(icX, icY, icX + icSz, icY + icSz);
     c.drawBitmap(ic, srcRect, dstRect, spritePaint);
     float bX = icX + icSz + 5f * dp, bW = 106f * dp, bT = y - 9f * dp, bB = y + 1.5f * dp;
-    uiPaint.setColor(0xff141820); c.drawRoundRect(new RectF(bX - 1f * dp, bT - 1f * dp, bX + bW + 1f * dp, bB + 1f * dp), 3f * dp, 3f * dp, uiPaint);
-    uiPaint.setColor(0xff2c3340); c.drawRoundRect(new RectF(bX, bT, bX + bW, bB), 2.5f * dp, 2.5f * dp, uiPaint);
+    uiPaint.setColor(0xff141820);
+    tmpR2.set(bX - 1f * dp, bT - 1f * dp, bX + bW + 1f * dp, bB + 1f * dp);
+    c.drawRoundRect(tmpR2, 3f * dp, 3f * dp, uiPaint);
+    uiPaint.setColor(0xff2c3340);
+    tmpR2.set(bX, bT, bX + bW, bB);
+    c.drawRoundRect(tmpR2, 2.5f * dp, 2.5f * dp, uiPaint);
     float fW = bW * Math.max(0f, Math.min(100, val)) / 100f;
     if (fW > 1f) {
-      uiPaint.setColor(col); c.drawRoundRect(new RectF(bX, bT, bX + fW, bB), 2.5f * dp, 2.5f * dp, uiPaint);
-      uiPaint.setColor(hi); c.drawRoundRect(new RectF(bX + 1f * dp, bT + 1f * dp, bX + fW - 1f * dp, bT + 3.0f * dp), 1.5f * dp, 1.5f * dp, uiPaint);
+      uiPaint.setColor(col);
+      tmpR2.set(bX, bT, bX + fW, bB);
+      c.drawRoundRect(tmpR2, 2.5f * dp, 2.5f * dp, uiPaint);
+      uiPaint.setColor(hi);
+      tmpR2.set(bX + 1f * dp, bT + 1f * dp, bX + fW - 1f * dp, bT + 3.0f * dp);
+      c.drawRoundRect(tmpR2, 1.5f * dp, 1.5f * dp, uiPaint);
     }
   }
-
   private boolean isNearLake(float wx, float wy) {
     int pgx = (int) Math.floor(wx / GRID_SIZE), pgy = (int) Math.floor(wy / GRID_SIZE);
     for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
@@ -2189,11 +2715,19 @@ public class GameView extends View {
     return null;
   }
 
+  private TrashCan getNearbyTrashCan(float x, float y, float radius) {
+    for (TrashCan tc : trashCans) {
+      if (!tc.searched && Math.hypot(tc.x - x, tc.y - y) <= radius) return tc;
+    }
+    return null;
+  }
+
   private void checkBuildingScavenge() {
     for (GameBuildings.Building b : buildingManager.buildings) {
       if (lootedBuildings.contains(b)) continue;
       if (px >= b.x + 12f && px <= b.x + b.w - 12f && py >= b.y + 12f && py <= b.y + b.h - 12f) {
         lootedBuildings.add(b);
+        lootedBuildingKeys.add(buildingKey(b));
         float cx = b.x + b.w / 2f, cy = b.y + b.h / 2f;
         if (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY) {
           giveOrDropItem(ITEM_BANDAGE, 1, cx - 8f, cy, "+1 Sterile Bandage", 0xff7ae070);
@@ -2259,6 +2793,20 @@ public class GameView extends View {
     if (shakeTimer > 0f) shakeTimer = Math.max(0f, shakeTimer - dt);
     if (gunShootCooldown > 0f) gunShootCooldown = Math.max(0f, gunShootCooldown - dt);
     if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
+
+    // Tree stump respawn timer
+    Iterator<Map.Entry<Long, Float>> treeIt = choppedTrees.entrySet().iterator();
+    while (treeIt.hasNext()) {
+      Map.Entry<Long, Float> entry = treeIt.next();
+      float rem = entry.getValue() - dt;
+      if (rem <= 0f) treeIt.remove();
+      else entry.setValue(rem);
+    }
+
+    if ((autoSaveTimer += dt) >= 20.0f) {
+      autoSaveTimer = 0f;
+      saveGameState();
+    }
 
     for (int i = floatingTexts.size() - 1; i >= 0; i--) {
       FloatingText ft = floatingTexts.get(i); ft.y -= 14f * dt; ft.timer -= dt;
@@ -2592,7 +3140,6 @@ public class GameView extends View {
     updateAnimals(dt);
 
     int aliveCount = 0;
-    int aliveCount = 0;
     for (int i = zombies.size() - 1; i >= 0; i--) {
       Zombie z = zombies.get(i);
       if (!z.alive) { zombies.remove(i); continue; }
@@ -2602,12 +3149,9 @@ public class GameView extends View {
       if (z.hitFlash > 0f) z.hitFlash -= dt;
 
       float distToPlayer = (float) Math.hypot(px - z.x, py - z.y);
-
-      // Flashlight boosts detection distance, darkness reduces it
       float lightMod = (hasFlashlight && flashlightOn) ? 1.25f : ((dayTime >= 0.65f || dayTime < 0.08f) ? 0.75f : 1.0f);
       float effectiveShambleRange = ZOMBIE_SHAMBLE_RANGE * lightMod;
 
-      // 1. Alert check (Spots player within medium range, or hears attacks)
       if (!z.alert) {
         if (distToPlayer < effectiveShambleRange || (swingTimer > 0f && distToPlayer < effectiveShambleRange * 1.2f)) {
           z.alert = true;
@@ -2620,13 +3164,11 @@ public class GameView extends View {
         }
       }
 
-      // Knockback physics
       if (Math.abs(z.vx) > 0.5f || Math.abs(z.vy) > 0.5f) {
         z.x += z.vx * dt; resolveZombieCollision(z); z.y += z.vy * dt; resolveZombieCollision(z);
         float dec = (float) Math.pow(0.0015, dt); z.vx *= dec; z.vy *= dec;
       }
 
-      // Spike trap collision
       Structure under = structures.get(gridKey((int) Math.floor(z.x / GRID_SIZE), (int) Math.floor(z.y / GRID_SIZE)));
       boolean onSpikes = (under != null && under.type == ST_SPIKE);
       if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
@@ -2637,7 +3179,6 @@ public class GameView extends View {
 
         if (z.hitFlash <= 0f) {
           if (d > 11.5f) {
-            // Update lunge and recovery timers
             if (z.recoveryTimer > 0f) {
               z.recoveryTimer -= dt;
             }
@@ -2646,17 +3187,15 @@ public class GameView extends View {
               z.lungeTimer -= dt;
               if (z.lungeTimer <= 0f) {
                 z.isSprinting = false;
-                z.recoveryTimer = ZOMBIE_RECOVERY_TIME; // enter tired recovery
+                z.recoveryTimer = ZOMBIE_RECOVERY_TIME;
               }
             } else if (distToPlayer <= ZOMBIE_SPRINT_RANGE && z.recoveryTimer <= 0f) {
-              // 3. Sprint/Lunge State: Player is close and recovery is complete
               z.isSprinting = true;
               z.lungeTimer = ZOMBIE_LUNGE_TIME;
             }
 
-            // Choose speed based on state
             float currentMoveSpeed = z.isSprinting ? ZOMBIE_SPRINT_SPEED : ZOMBIE_SHAMBLE_SPEED;
-            currentMoveSpeed *= z.speed; // Variant multiplier (speedy/tank)
+            currentMoveSpeed *= z.speed;
             if (onSpikes) currentMoveSpeed *= 0.5f;
 
             z.x += (dx / d) * currentMoveSpeed * dt; resolveZombieCollision(z);
@@ -2679,7 +3218,6 @@ public class GameView extends View {
           }
         }
       } else {
-        // 1. Idle/Wander State: Wander at slow pace (~20% player speed)
         z.wanderTimer -= dt;
         if (z.wanderTimer <= 0f) {
           z.wanderTimer = 3f + random.nextFloat() * 4f;
@@ -2692,69 +3230,6 @@ public class GameView extends View {
           float wanderSpeed = ZOMBIE_WANDER_SPEED * z.speed;
           z.x += (wdx / wd) * wanderSpeed * dt; resolveZombieCollision(z);
           z.y += (wdy / wd) * wanderSpeed * dt; resolveZombieCollision(z);
-        }
-      }
-      if (distToPlayer > 360f) z.alive = false;
-    }      Zombie z = zombies.get(i);
-      if (!z.alive) { zombies.remove(i); continue; }
-      aliveCount++;
-      if (z.attackCooldown > 0f) z.attackCooldown -= dt;
-      if (z.spikeCooldown > 0f) z.spikeCooldown -= dt;
-      if (z.hitFlash > 0f) z.hitFlash -= dt;
-
-      float distToPlayer = (float) Math.hypot(px - z.x, py - z.y);
-      float detectRng = (hasFlashlight && flashlightOn) ? 145f : ((dayTime >= 0.65f || dayTime < 0.08f) ? 85f : 110f);
-      if (!z.alert) {
-        if (distToPlayer < detectRng || (swingTimer > 0f && distToPlayer < 160f)) z.alert = true;
-      } else {
-        if (distToPlayer > 240f) z.alert = false;
-      }
-
-      if (Math.abs(z.vx) > 0.5f || Math.abs(z.vy) > 0.5f) {
-        z.x += z.vx * dt; resolveZombieCollision(z); z.y += z.vy * dt; resolveZombieCollision(z);
-        float dec = (float) Math.pow(0.0015, dt); z.vx *= dec; z.vy *= dec;
-      }
-
-      Structure under = structures.get(gridKey((int) Math.floor(z.x / GRID_SIZE), (int) Math.floor(z.y / GRID_SIZE)));
-      boolean onSpikes = (under != null && under.type == ST_SPIKE);
-      if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
-
-      if (z.alert) {
-        float dx = px - z.x, dy = py - z.y, d = Math.max(1f, distToPlayer);
-        if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
-        if (z.hitFlash <= 0f) {
-          if (d > 11.5f) {
-            float spd = ((d < 175f) ? z.speed : 10f) * (onSpikes ? 0.5f : 1f);
-            z.x += (dx / d) * spd * dt; resolveZombieCollision(z); z.y += (dy / d) * spd * dt; resolveZombieCollision(z);
-          } else if (z.attackCooldown <= 0f) {
-            int dmg = (drivenCar != null) ? Math.max(1, z.damage / 2) : z.damage;
-            health = Math.max(0, health - dmg); z.attackCooldown = 1.05f;
-            playerHurtFlash = 0.25f; shakeTimer = 0.16f; shakeIntensity = 2.4f; sfxFlags |= 4;
-            floatingTexts.add(new FloatingText(px, py - 15f, "-" + dmg + " HP", 0xffff4f4f));
-            if (drivenCar == null) {
-              if (random.nextFloat() < (z.variant == 2 ? 0.65f : 0.42f)) {
-                if (!bleeding) floatingTexts.add(new FloatingText(px, py - 24f, "BLEEDING!", 0xffff3838));
-                bleeding = true;
-              }
-              if (random.nextFloat() < (z.variant == 2 ? 0.28f : 0.10f)) {
-                if (!fractured) floatingTexts.add(new FloatingText(px, py - 32f, "FRACTURE!", 0xfff59d56));
-                fractured = true;
-              }
-            }
-          }
-        }
-      } else {
-        z.wanderTimer -= dt;
-        if (z.wanderTimer <= 0f) {
-          z.wanderTimer = 3f + random.nextFloat() * 4f;
-          double ang = random.nextDouble() * Math.PI * 2.0;
-          z.wx = z.x + (float) Math.cos(ang) * 35f; z.wy = z.y + (float) Math.sin(ang) * 35f;
-        }
-        float wdx = z.wx - z.x, wdy = z.wy - z.y, wd = (float) Math.hypot(wdx, wdy);
-        if (wd > 4f) {
-          if (Math.abs(wdx) > 1f) z.facingRight = wdx >= 0;
-          z.x += (wdx / wd) * (z.speed * 0.35f) * dt; resolveZombieCollision(z);
-          z.y += (wdy / wd) * (z.speed * 0.35f) * dt; resolveZombieCollision(z);
         }
       }
       if (distToPlayer > 360f) z.alive = false;
@@ -2939,34 +3414,51 @@ public class GameView extends View {
     int tGx = (int) Math.floor(wX / GRID_SIZE), tGy = (int) Math.floor(wY / GRID_SIZE);
     long tKey = gridKey(tGx, tGy);
     Structure ex = structures.get(tKey);
-    if (ex != null) {
-      int rw = COST_W[ex.type], rs = COST_S[ex.type];
-      if (rw > 0) giveOrDropItem(ITEM_WOOD, rw, wX, wY, null, 0);
-      if (rs > 0) giveOrDropItem(ITEM_STONE, rs, wX, wY, null, 0);
-      if (ex.type == ST_CHEST && ex.chestSlots != null) {
-        for (InvSlot cs : ex.chestSlots) {
-          if (!cs.isEmpty()) itemDrops.add(new ItemDrop(wX, wY, cs.type, cs.count, 0f));
+
+    if (demolishMode) {
+      if (ex != null) {
+        int rw = COST_W[ex.type], rs = COST_S[ex.type];
+        if (rw > 0) giveOrDropItem(ITEM_WOOD, rw, wX, wY, null, 0);
+        if (rs > 0) giveOrDropItem(ITEM_STONE, rs, wX, wY, null, 0);
+        if (ex.type == ST_CHEST && ex.chestSlots != null) {
+          for (InvSlot cs : ex.chestSlots) {
+            if (!cs.isEmpty()) itemDrops.add(new ItemDrop(wX, wY, cs.type, cs.count, 0f));
+          }
         }
+        structures.remove(tKey); sfxFlags |= 8;
+        floatingTexts.add(new FloatingText(wX, wY - 8f, "Salvaged +" + rw + "W +" + rs + "S", 0xffb3f0a8));
+      } else {
+        floatingTexts.add(new FloatingText(wX, wY - 8f, "No Structure Here", 0xffffa0a0));
       }
-      structures.remove(tKey); sfxFlags |= 8;
-      floatingTexts.add(new FloatingText(wX, wY - 8f, "Refund +" + rw + "W +" + rs + "S", 0xffb3f0a8));
       return;
     }
-    int[] tg = getPreviewGridTarget();
+
+    int targetGx = tGx, targetGy = tGy;
+    float distTap = (float) Math.hypot((targetGx + 0.5f) * GRID_SIZE - px, (targetGy + 0.5f) * GRID_SIZE - py);
+    if (distTap > 40f) {
+      int[] tg = getPreviewGridTarget();
+      targetGx = tg[0]; targetGy = tg[1];
+    }
+
+    if (structures.containsKey(gridKey(targetGx, targetGy))) {
+      floatingTexts.add(new FloatingText(px, py - 15f, "Toggle Salvage to Remove", 0xffffbb55));
+      return;
+    }
+
     int cw = COST_W[selectedStructure], cs = COST_S[selectedStructure];
-    if (!isPlacementValid(tg[0], tg[1])) { floatingTexts.add(new FloatingText(px, py - 15f, "Blocked!", 0xffff6666)); return; }
+    if (!isPlacementValid(targetGx, targetGy)) { floatingTexts.add(new FloatingText(px, py - 15f, "Blocked!", 0xffff6666)); return; }
     if (wood < cw || stone < cs) { floatingTexts.add(new FloatingText(px, py - 15f, "Need " + cw + "W " + cs + "S", 0xffff6666)); return; }
     if (cw > 0) consumeItem(ITEM_WOOD, cw);
     if (cs > 0) consumeItem(ITEM_STONE, cs);
 
-    structures.put(gridKey(tg[0], tg[1]), new Structure(tg[0], tg[1], selectedStructure));
+    structures.put(gridKey(targetGx, targetGy), new Structure(targetGx, targetGy, selectedStructure));
     if (!hasBasePlaced || selectedStructure == ST_FIRE || selectedStructure == ST_CHEST) {
-      baseCoreX = (tg[0] + 0.5f) * GRID_SIZE;
-      baseCoreY = (tg[1] + 0.5f) * GRID_SIZE;
+      baseCoreX = (targetGx + 0.5f) * GRID_SIZE;
+      baseCoreY = (targetGy + 0.5f) * GRID_SIZE;
       hasBasePlaced = true;
     }
     sfxFlags |= 8; shakeTimer = 0.08f; shakeIntensity = 1.0f;
-    floatingTexts.add(new FloatingText((tg[0] + 0.5f) * GRID_SIZE, tg[1] * GRID_SIZE - 4f, ST_NAMES[selectedStructure], 0xff9ef58e));
+    floatingTexts.add(new FloatingText((targetGx + 0.5f) * GRID_SIZE, targetGy * GRID_SIZE - 4f, ST_NAMES[selectedStructure], 0xff9ef58e));
   }
 
   private void tryCraftUpgrade(int i) {
@@ -3029,37 +3521,44 @@ public class GameView extends View {
     if (chest != null) {
       openChestStructure = chest;
       chestOpen = true;
+      chestLastFocusedChest = true;
       clearInputState();
       return;
     }
 
     Car c = getNearbyCar(px, py, 28f);
-    if (c == null) return;
-
-    if (c.working) {
-      drivenCar = c;
-      px = c.x; py = c.y;
-      floatingTexts.add(new FloatingText(px, py - 15f, "Driving Car!", 0xff5eff82));
-    } else {
-      if (consumeItem(ITEM_REPAIRKIT, 1)) {
-        c.working = true;
-        c.fuel = 100f;
-        sfxFlags |= 8;
-        floatingTexts.add(new FloatingText(c.x, c.y - 15f, "Car Repaired!", 0xff5eff82));
+    if (c != null) {
+      if (c.working) {
+        drivenCar = c;
+        px = c.x; py = c.y;
+        floatingTexts.add(new FloatingText(px, py - 15f, "Driving Car!", 0xff5eff82));
       } else {
-        floatingTexts.add(new FloatingText(c.x, c.y - 15f, "Need Car Repair Kit!", 0xffff7a7a));
+        if (consumeItem(ITEM_REPAIRKIT, 1)) {
+          c.working = true;
+          c.fuel = 100f;
+          sfxFlags |= 8;
+          floatingTexts.add(new FloatingText(c.x, c.y - 15f, "Car Repaired!", 0xff5eff82));
+        } else {
+          floatingTexts.add(new FloatingText(c.x, c.y - 15f, "Need Car Repair Kit!", 0xffff7a7a));
+        }
       }
+      return;
+    }
+
+    TrashCan tc = getNearbyTrashCan(px, py, 24f);
+    if (tc != null) {
+      checkTrashCanLoot(tc.x, tc.y);
     }
   }
 
-  private void transferToChest() {
+  private void transferToChest(boolean all) {
     if (openChestStructure == null || openChestStructure.chestSlots == null) return;
     if (selectedInvSlot < 0 || selectedInvSlot >= INV_SLOTS) return;
     InvSlot s = inventory[selectedInvSlot];
     if (s.isEmpty()) return;
 
     int type = s.type;
-    int amt = Math.min(s.count, (kbShift ? s.count : 1));
+    int amt = all ? s.count : 1;
     if (addItemToChest(openChestStructure, type, amt)) {
       s.count -= amt;
       if (s.count <= 0) s.clear();
@@ -3070,14 +3569,14 @@ public class GameView extends View {
     }
   }
 
-  private void transferFromChest() {
+  private void transferFromChest(boolean all) {
     if (openChestStructure == null || openChestStructure.chestSlots == null) return;
     if (selectedChestSlot < 0 || selectedChestSlot >= INV_SLOTS) return;
     InvSlot cs = openChestStructure.chestSlots[selectedChestSlot];
     if (cs.isEmpty()) return;
 
     int type = cs.type;
-    int amt = Math.min(cs.count, (kbShift ? cs.count : 1));
+    int amt = all ? cs.count : 1;
     if (addItem(type, amt)) {
       cs.count -= amt;
       if (cs.count <= 0) cs.clear();
@@ -3085,6 +3584,31 @@ public class GameView extends View {
       sfxFlags |= 8;
     } else {
       floatingTexts.add(new FloatingText(px, py - 15f, "Bag Full!", 0xffff7a7a));
+    }
+  }
+
+  private void quickStackToChest() {
+    if (openChestStructure == null || openChestStructure.chestSlots == null) return;
+    HashSet<Integer> present = new HashSet<>();
+    for (InvSlot cs : openChestStructure.chestSlots) {
+      if (!cs.isEmpty()) present.add(cs.type);
+    }
+    int moved = 0;
+    for (InvSlot s : inventory) {
+      if (!s.isEmpty() && present.contains(s.type)) {
+        int amt = s.count;
+        if (addItemToChest(openChestStructure, s.type, amt)) {
+          s.clear();
+          moved += amt;
+        }
+      }
+    }
+    if (moved > 0) {
+      syncResources();
+      sfxFlags |= 8;
+      floatingTexts.add(new FloatingText(px, py - 15f, "Quick-Stacked!", 0xff7ae070));
+    } else {
+      floatingTexts.add(new FloatingText(px, py - 15f, "No Matching Items", 0xffd5dde8));
     }
   }
 
@@ -3156,7 +3680,6 @@ public class GameView extends View {
       }
     }
 
-    // Mine ground stones (now breakable!)
     for (int i = resources.size() - 1; i >= 0; i--) {
       Resource r = resources.get(i);
       if (r.type == 1 && Math.hypot(r.x - px, r.y - py) < 22f) {
@@ -3167,7 +3690,6 @@ public class GameView extends View {
       }
     }
 
-    // Chop trees
     int ptx = (int) Math.floor(px / TREE_CELL), pty = (int) Math.floor(py / TREE_CELL);
     for (int tx = ptx - 1; tx <= ptx + 1; tx++) for (int ty = pty - 1; ty <= pty + 1; ty++) {
       int hash = cellHash(tx, ty);
@@ -3177,7 +3699,7 @@ public class GameView extends View {
       float trX = treeWorldX(tx, hash), trY = treeWorldY(ty, hash);
       if (overlapsBuilding(trX, trY, 22f)) continue;
       if (Math.hypot(trX - px, trY - py) < 25f) {
-        choppedTrees.put(key, 25f); sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.1f;
+        choppedTrees.put(key, 90f); sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.1f;
         giveOrDropItem(ITEM_WOOD, 1, trX, trY, "+1 Wood", 0xffe6ba7a);
         return;
       }
@@ -3203,7 +3725,7 @@ public class GameView extends View {
     if (action == MotionEvent.ACTION_HOVER_ENTER || action == MotionEvent.ACTION_HOVER_MOVE) {
       mouseScreenX = e.getX(); mouseScreenY = e.getY();
       usedKeyboardOrMouse = true;
-      if (gameState == STATE_PLAYING && !settingsOpen && !craftOpen && !bagOpen && !chestOpen && health > 0) mouseAiming = true;
+      if (gameState == STATE_PLAYING && !settingsOpen && !craftOpen && !bagOpen && !chestOpen && !mapOpen && health > 0) mouseAiming = true;
       return true;
     }
     return super.onHoverEvent(e);
@@ -3212,7 +3734,7 @@ public class GameView extends View {
   @Override public boolean onGenericMotionEvent(MotionEvent e) {
     if ((e.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0 && e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
       float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
-      if (v != 0f && gameState == STATE_PLAYING && !settingsOpen && !craftOpen && !bagOpen && !chestOpen && health > 0 && buildMode) {
+      if (v != 0f && gameState == STATE_PLAYING && !settingsOpen && !craftOpen && !bagOpen && !chestOpen && !mapOpen && health > 0 && buildMode) {
         selectedStructure = (selectedStructure + (v < 0f ? 1 : 7)) % 8;
         return true;
       }
@@ -3232,7 +3754,8 @@ public class GameView extends View {
       if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_ESCAPE
           || keyCode == KeyEvent.KEYCODE_P || keyCode == KeyEvent.KEYCODE_B || keyCode == KeyEvent.KEYCODE_C
           || keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_TAB || keyCode == KeyEvent.KEYCODE_L
-          || keyCode == KeyEvent.KEYCODE_G || keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_F) {
+          || keyCode == KeyEvent.KEYCODE_G || keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_F
+          || keyCode == KeyEvent.KEYCODE_M || keyCode == KeyEvent.KEYCODE_H) {
         return true;
       }
       return super.onKeyDown(keyCode, event);
@@ -3240,6 +3763,7 @@ public class GameView extends View {
 
     if (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_P) {
       if (settingsOpen) settingsOpen = false;
+      else if (mapOpen) mapOpen = false;
       else if (craftOpen) craftOpen = false;
       else if (chestOpen) chestOpen = false;
       else if (bagOpen) bagOpen = false;
@@ -3252,9 +3776,18 @@ public class GameView extends View {
 
     if (settingsOpen) return super.onKeyDown(keyCode, event);
 
+    if (mapOpen) {
+      if (keyCode == KeyEvent.KEYCODE_M || keyCode == KeyEvent.KEYCODE_ESCAPE) { mapOpen = false; return true; }
+      return true;
+    }
+
     if (chestOpen) {
       if (keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_I) { chestOpen = false; return true; }
-      if (keyCode == KeyEvent.KEYCODE_ENTER) { transferFromChest(); return true; }
+      if (keyCode == KeyEvent.KEYCODE_ENTER) {
+        if (chestLastFocusedChest) transferFromChest(kbShift);
+        else transferToChest(kbShift);
+        return true;
+      }
       return super.onKeyDown(keyCode, event);
     }
 
@@ -3272,7 +3805,12 @@ public class GameView extends View {
     }
 
     if (gameState == STATE_MENU) {
-      if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER) { resetWorld(); gameState = STATE_PLAYING; return true; }
+      if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER) {
+        if (hasSavedRun) loadGameState();
+        else resetWorld();
+        gameState = STATE_PLAYING;
+        return true;
+      }
       return super.onKeyDown(keyCode, event);
     }
 
@@ -3296,15 +3834,16 @@ public class GameView extends View {
       return true;
     }
 
-    if (keyCode == KeyEvent.KEYCODE_B) { buildMode = !buildMode; return true; }
+    if (keyCode == KeyEvent.KEYCODE_H) { tryQuickHeal(); return true; }
+    if (keyCode == KeyEvent.KEYCODE_M) { mapOpen = !mapOpen; return true; }
+    if (keyCode == KeyEvent.KEYCODE_B) { buildMode = !buildMode; if (!buildMode) demolishMode = false; return true; }
     if (keyCode == KeyEvent.KEYCODE_C) { craftOpen = true; clearInputState(); return true; }
     if (keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_TAB) { bagOpen = true; clearInputState(); return true; }
     if (keyCode == KeyEvent.KEYCODE_L) { toggleFlashlight(); return true; }
-    if (keyCode == KeyEvent.KEYCODE_H) { hintDismissed = true; return true; }
 
     if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_8) {
       selectedStructure = keyCode - KeyEvent.KEYCODE_1;
-      buildMode = true;
+      buildMode = true; demolishMode = false;
       return true;
     }
 
@@ -3350,23 +3889,59 @@ public class GameView extends View {
         else if (trackPrevRect.contains(tx, ty)) currentTrack = (currentTrack + TRACK_NAMES.length - 1) % TRACK_NAMES.length;
         else if (trackNextRect.contains(tx, ty)) currentTrack = (currentTrack + 1) % TRACK_NAMES.length;
         else if (autoCycleRect.contains(tx, ty)) autoCycle = !autoCycle;
-        else if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) settingsOpen = false;
+        else if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
+          settingsOpen = false;
+          saveSettingsPrefs();
+        }
       } else if (action == MotionEvent.ACTION_MOVE) {
         if (draggingSlider == 1) musicVolume = clamp01((e.getX() - musicSliderRect.left) / musicSliderRect.width());
         else if (draggingSlider == 2) sfxVolume = clamp01((e.getX() - sfxSliderRect.left) / sfxSliderRect.width());
-      } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) draggingSlider = 0;
+      } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+        draggingSlider = 0;
+        saveSettingsPrefs();
+      }
+      return true;
+    }
+
+    if (mapOpen) {
+      if (action == MotionEvent.ACTION_DOWN) {
+        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) mapOpen = false;
+      }
       return true;
     }
 
     if (chestOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { chestOpen = false; return true; }
-        for (int i = 0; i < 16; i++) {
-          if (chestSlotRects[i].contains(tx, ty)) { selectedChestSlot = i; return true; }
-          if (invSlotRects[i].contains(tx, ty)) { selectedInvSlot = i; return true; }
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < INV_SLOTS; i++) {
+          if (chestSlotRects[i].contains(tx, ty)) {
+            selectedChestSlot = i; chestLastFocusedChest = true;
+            if (lastSlotTapIdx == i && lastSlotTapWasChest && (now - lastSlotTapTime) < 320L) {
+              transferFromChest(true);
+            }
+            lastSlotTapIdx = i; lastSlotTapWasChest = true; lastSlotTapTime = now;
+            return true;
+          }
+          if (invSlotRects[i].contains(tx, ty)) {
+            selectedInvSlot = i; chestLastFocusedChest = false;
+            if (lastSlotTapIdx == i && !lastSlotTapWasChest && (now - lastSlotTapTime) < 320L) {
+              transferToChest(true);
+            }
+            lastSlotTapIdx = i; lastSlotTapWasChest = false; lastSlotTapTime = now;
+            return true;
+          }
         }
-        if (chestTakeRect.contains(tx, ty)) { transferFromChest(); return true; }
-        if (chestStoreRect.contains(tx, ty)) { transferToChest(); return true; }
+        if (chestTakeOneRect.contains(tx, ty)) { transferFromChest(false); return true; }
+        if (chestTakeAllRect.contains(tx, ty)) { transferFromChest(true); return true; }
+        if (chestStoreOneRect.contains(tx, ty)) { transferToChest(false); return true; }
+        if (chestStoreAllRect.contains(tx, ty)) { transferToChest(true); return true; }
+        if (chestQuickStackRect.contains(tx, ty)) { quickStackToChest(); return true; }
+        if (chestSortRect.contains(tx, ty)) {
+          if (openChestStructure != null) sortAndMergeSlots(openChestStructure.chestSlots);
+          sortAndMergeSlots(inventory);
+          return true;
+        }
       }
       return true;
     }
@@ -3374,12 +3949,21 @@ public class GameView extends View {
     if (bagOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { bagOpen = false; return true; }
+        long now = System.currentTimeMillis();
         for (int i = 0; i < INV_SLOTS; i++) {
-          if (invSlotRects[i].contains(tx, ty)) { selectedInvSlot = i; return true; }
+          if (invSlotRects[i].contains(tx, ty)) {
+            selectedInvSlot = i;
+            if (lastSlotTapIdx == i && !lastSlotTapWasChest && (now - lastSlotTapTime) < 320L) {
+              useInventorySlot(selectedInvSlot);
+            }
+            lastSlotTapIdx = i; lastSlotTapWasChest = false; lastSlotTapTime = now;
+            return true;
+          }
         }
         if (invUseRect.contains(tx, ty)) { useInventorySlot(selectedInvSlot); return true; }
         if (invDropOneRect.contains(tx, ty)) { dropInventorySlot(selectedInvSlot, false); return true; }
         if (invDropAllRect.contains(tx, ty)) { dropInventorySlot(selectedInvSlot, true); return true; }
+        if (invSortRect.contains(tx, ty)) { sortAndMergeSlots(inventory); return true; }
       }
       return true;
     }
@@ -3395,7 +3979,14 @@ public class GameView extends View {
     if (gameState == STATE_MENU) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (settingsBtnRect.contains(tx, ty)) settingsOpen = true;
-        else if (playBtnRect.contains(tx, ty)) { resetWorld(); gameState = STATE_PLAYING; }
+        else if (continueBtnRect.contains(tx, ty) && hasSavedRun) {
+          if (loadGameState()) gameState = STATE_PLAYING;
+          else { resetWorld(); gameState = STATE_PLAYING; }
+        } else if (playBtnRect.contains(tx, ty)) {
+          clearSavedRun();
+          resetWorld();
+          gameState = STATE_PLAYING;
+        }
       }
       return true;
     }
@@ -3410,23 +4001,40 @@ public class GameView extends View {
 
     if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
       if (settingsBtnRect.contains(tx, ty)) { settingsOpen = true; clearInputState(); return true; }
+      if (minimapRect.contains(tx, ty)) { mapOpen = true; clearInputState(); return true; }
       if (lightBtnRect.contains(tx, ty)) { toggleFlashlight(); return true; }
+      if (quickHealRect.contains(tx, ty)) { tryQuickHeal(); return true; }
+      if (quickEatRect.contains(tx, ty)) { tryQuickEat(); return true; }
+      if (quickDrinkRect.contains(tx, ty)) { tryQuickDrink(); return true; }
       if (carBtnRect.contains(tx, ty)) { handleCarInteract(); return true; }
       if (gunBtnRect.contains(tx, ty)) { cycleNextWeapon(); return true; }
       if (bagBtnRect.contains(tx, ty)) { bagOpen = true; clearInputState(); return true; }
       if (craftBtnRect.contains(tx, ty)) { craftOpen = true; clearInputState(); return true; }
-      if (buildBtnRect.contains(tx, ty)) { buildMode = !buildMode; return true; }
-      if (hintFadeTimer > 0f && hintRect.contains(tx, ty)) { hintDismissed = true; return true; }
-      if (buildMode) for (int i = 0; i < 8; i++) if (buildSlotRects[i].contains(tx, ty)) { selectedStructure = i; return true; }
+      if (demolishBtnRect.contains(tx, ty)) { demolishMode = !demolishMode; return true; }
+      if (buildBtnRect.contains(tx, ty)) {
+        buildMode = !buildMode;
+        if (!buildMode) demolishMode = false;
+        return true;
+      }
+      if (hintFadeTimer > 0f && hintRect.contains(tx, ty)) { hintDismissed = true; saveSettingsPrefs(); return true; }
+      if (buildMode) {
+        for (int i = 0; i < 8; i++) {
+          if (buildSlotRects[i].contains(tx, ty)) {
+            selectedStructure = i; demolishMode = false; return true;
+          }
+        }
+      }
+
+      float wS = getHeight() / VIRTUAL_HEIGHT;
+      float wX = cameraX + tx / wS, wY = cameraY + ty / wS;
 
       if (isMouse) {
         if ((e.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0) {
           buildMode = !buildMode;
+          if (!buildMode) demolishMode = false;
           return true;
         }
         mouseAiming = true;
-        float wS = getHeight() / VIRTUAL_HEIGHT;
-        float wX = cameraX + tx / wS, wY = cameraY + ty / wS;
         updateAimTowardWorld(wX, wY);
         if (buildMode) handleBuildTap(wX, wY);
         else triggerAttack();
@@ -3434,10 +4042,17 @@ public class GameView extends View {
       }
 
       if (tx < getWidth() * 0.45f) {
-        if (movePointerId == -1) { movePointerId = pid; updateJoystick(tx, ty); touchMoving = true; }
-      } else if (buildMode) {
-        float wS = getHeight() / VIRTUAL_HEIGHT; handleBuildTap(cameraX + tx / wS, cameraY + ty / wS);
-      } else triggerAttack();
+        if (movePointerId == -1) {
+          movePointerId = pid;
+          joyOriginX = tx; joyOriginY = ty;
+          joyX = 0f; joyY = 0f;
+          touchMoving = true;
+        }
+      } else {
+        updateAimTowardWorld(wX, wY);
+        if (buildMode) handleBuildTap(wX, wY);
+        else triggerAttack();
+      }
       return true;
     }
 
@@ -3461,10 +4076,15 @@ public class GameView extends View {
   private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
 
   private void updateJoystick(float x, float y) {
-    joyX = (x - getWidth() * 0.22f) / (getWidth() * 0.18f);
-    joyY = (y - getHeight() * 0.55f) / (getHeight() * 0.35f);
-    float len = (float) Math.hypot(joyX, joyY);
-    if (len > 1f) { joyX /= len; joyY /= len; }
+    float dp = getResources().getDisplayMetrics().density;
+    float maxR = 46f * dp;
+    float dx = x - joyOriginX, dy = y - joyOriginY;
+    float len = (float) Math.hypot(dx, dy);
+    if (len < 1f) { joyX = 0f; joyY = 0f; return; }
+    joyX = dx / Math.max(maxR, len);
+    joyY = dy / Math.max(maxR, len);
+    float l = (float) Math.hypot(joyX, joyY);
+    if (l > 1f) { joyX /= l; joyY /= l; }
   }
 
   private void startAudio() {
@@ -3558,6 +4178,46 @@ public class GameView extends View {
       try { track.write(buf, 0, buf.length); } catch (Throwable t) { break; }
     }
     try { track.stop(); track.release(); } catch (Throwable ignored) {}
+  }
+
+  private void buildLightingBitmaps() {
+    radialGlowBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
+    float rcx = 64f, rcy = 64f, rad = 62f;
+    for (int y = 0; y < 128; y++) {
+      for (int x = 0; x < 128; x++) {
+        float d = (float) Math.hypot(x - rcx, y - rcy) / rad;
+        if (d >= 1f) {
+          radialGlowBmp.setPixel(x, y, 0x00ffffff);
+        } else {
+          float a = (float) Math.pow(1f - d, 1.45);
+          int alpha = (int) (a * 255f);
+          radialGlowBmp.setPixel(x, y, (alpha << 24) | 0x00ffffff);
+        }
+      }
+    }
+
+    coneGlowBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
+    for (int y = 0; y < 128; y++) {
+      float ny = (y - 64f) / 64f;
+      for (int x = 0; x < 128; x++) {
+        float nx = x / 127f;
+        if (nx <= 0.02f) {
+          coneGlowBmp.setPixel(x, y, 0x00ffffff);
+          continue;
+        }
+        float allowedHalfY = nx * 0.95f;
+        if (Math.abs(ny) > allowedHalfY) {
+          coneGlowBmp.setPixel(x, y, 0x00ffffff);
+        } else {
+          float dCenter = Math.abs(ny) / allowedHalfY;
+          float fadeX = 1f - nx;
+          float fadeY = 1f - dCenter * dCenter;
+          float a = Math.max(0f, fadeX * fadeY);
+          int alpha = (int) (Math.pow(a, 1.15) * 255f);
+          coneGlowBmp.setPixel(x, y, (alpha << 24) | 0x00ffffff);
+        }
+      }
+    }
   }
 
   private void buildTiles() {
@@ -3752,7 +4412,6 @@ public class GameView extends View {
     ruinWallBmp = s("kkkkkGkkkkGkkkkk/kLLLLGgLLGgLLLLk/kLLMMGGMMGGMMLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMk..kMMk..kMMk/kMMk..kMMk..kMMk/kDDk..kDDk..kDDk/kkkkkkkkkkkkkkkk/kMMMMGMkkMGMMMMk/kDDMMGGMMGGMMDDk/kDDDDGGGGGGDDDDk/kDDDDDDGGDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kMDLGg", p(0xff22252b, 0xff6e747d, 0xff4f545c, 0xff9198a3, 0xff3b6932, 0xff579144));
     rubbleBmp = s("....kkkk....../..kkLLLLkk..../.kLLMMBBMMkk../kLMMMMBBMMMMk./kMMMDDDDDDMMDk/kDDDDDDDDDDDDk/.kkkkkkkkkkkk.", "kDMLB", p(0xff23262b, 0xff5a6068, 0xff818994, 0xffabb3bd, 0xff7a4939));
 
-    // Enlarged ~40% wider/longer cars
     wreckedCarBmp = s("....kkkkkkkkkkkkkk..../..kkGGGGGGGGGGGGGGkk../.kGGWWWWWWWWWWWWWWGGk./kRRRRRRRRRRRRRRRRRRRRk/kRRRRRRRRRRRRRRRRRRRRk/kDDDDDDDDDDDDDDDDDDDDk/kDDkkDDDDDDDDDDDDkkDDk/kDkDDkDDDDDDDDDDkDDkDk/.kkkk..kkkkkkkk..kkkk.", "kRDrGW", p(0xff1c1917, 0xff7d462b, 0xff59311e, 0xffa66544, 0xff4c6775, 0xff262a2e));
     workingCarBmp = s("....kkkkkkkkkkkkkk..../..kkBBBBBBBBBBBBBBkk../.kBBWWWWWWWWWWWWWWBBk./kGGGGGGGGGGGGGGGGGGGGk/kGGGGGGGGGGGGGGGGGGGGk/kDDDDDDDDDDDDDDDDDDDDk/kDDkkDDDDDDDDDDDDkkDDk/kDkDDkDDDDDDDDDDkDDkDk/.kkkk..kkkkkkkk..kkkk.", "kGDbBW", p(0xff1c1917, 0xff3b82f6, 0xff243447, 0xff1e40af, 0xff93c5fd, 0xff262a2e));
 
