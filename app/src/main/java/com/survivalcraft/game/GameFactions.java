@@ -7,6 +7,18 @@ public class GameFactions {
   public static final int TYPE_RAIDER = 0;
   public static final int TYPE_SURVIVOR = 1;
 
+  public static class FactionCamp {
+    public final float x, y;
+    public final int type;
+    public final String name;
+    public boolean discovered = false;
+    public boolean populated = false;
+
+    public FactionCamp(float x, float y, int type, String name) {
+      this.x = x; this.y = y; this.type = type; this.name = name;
+    }
+  }
+
   public static class FactionNpc {
     public float x, y, vx, vy, speed, attackCooldown, hitFlash, wanderTimer, wx, wy;
     public int type, hp, maxHp, state;
@@ -31,21 +43,50 @@ public class GameFactions {
   }
 
   public final ArrayList<FactionNpc> factionNpcs = new ArrayList<>();
+  public final ArrayList<FactionCamp> camps = new ArrayList<>();
+
+  public void initCamps() {
+    camps.clear();
+    // ~2 min walking (~7,000u) and ~5-6 min driving (~39,000-42,000u)
+    camps.add(new FactionCamp(-5800f, -3900f, TYPE_RAIDER, "Scrapyard Raiders"));
+    camps.add(new FactionCamp(4600f, 5400f, TYPE_SURVIVOR, "Highway Survivors"));
+    camps.add(new FactionCamp(-26000f, -29000f, TYPE_RAIDER, "Ironjaw Raider Fort"));
+    camps.add(new FactionCamp(30000f, -25000f, TYPE_SURVIVOR, "Pine Ridge Survivors"));
+    camps.add(new FactionCamp(-12000f, 39500f, TYPE_RAIDER, "Redline Ambush Camp"));
+  }
 
   public void spawnFactionEvent(float px, float py, Random rnd) {
+    // Keep starter area around (0,0) clear of random faction spawns
+    if (Math.hypot(px, py) < 3000f) return;
     if (factionNpcs.size() >= 8) return;
     double ang = rnd.nextDouble() * Math.PI * 2.0;
-    float dist = 280f + rnd.nextFloat() * 220f;
+    float dist = 340f + rnd.nextFloat() * 240f;
     float sx = px + (float) Math.cos(ang) * dist;
     float sy = py + (float) Math.sin(ang) * dist;
 
-    if (GameDirector.isInsideExpandedSettlement(sx, sy)) return;
+    if (GameSettlements.isInsideAnySettlement(sx, sy, 40f)) return;
 
     int type = (rnd.nextFloat() < 0.55f) ? TYPE_RAIDER : TYPE_SURVIVOR;
     factionNpcs.add(new FactionNpc(sx, sy, type, rnd));
   }
 
   public void updateFactions(float dt, float px, float py, Random rnd) {
+    for (FactionCamp c : camps) {
+      float dc = (float) Math.hypot(px - c.x, py - c.y);
+      if (dc < 460f) {
+        c.discovered = true;
+        if (!c.populated) {
+          c.populated = true;
+          int count = (c.type == TYPE_RAIDER) ? 4 : 3;
+          for (int k = 0; k < count; k++) {
+            float ox = (rnd.nextFloat() - 0.5f) * 90f;
+            float oy = (rnd.nextFloat() - 0.5f) * 90f;
+            factionNpcs.add(new FactionNpc(c.x + ox, c.y + oy, c.type, rnd));
+          }
+        }
+      }
+    }
+
     for (int i = factionNpcs.size() - 1; i >= 0; i--) {
       FactionNpc n = factionNpcs.get(i);
       if (!n.alive) { factionNpcs.remove(i); continue; }
@@ -53,7 +94,7 @@ public class GameFactions {
       if (n.attackCooldown > 0f) n.attackCooldown -= dt;
 
       float dP = (float) Math.hypot(px - n.x, py - n.y);
-      if (dP > 650f) { factionNpcs.remove(i); continue; }
+      if (dP > 750f) { factionNpcs.remove(i); continue; }
 
       if (n.type == TYPE_RAIDER) {
         if (dP < 220f) {
@@ -83,7 +124,7 @@ public class GameFactions {
         }
       } else {
         if (dP < 160f && !n.helped) {
-          float dx = px - n.x, dy = py - n.y, d = Math.max(1f, dP);
+          float dx = px - n.x, dy = py - n.y;
           n.facingRight = dx >= 0f;
         }
       }
