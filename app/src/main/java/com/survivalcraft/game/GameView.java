@@ -40,6 +40,7 @@ public class GameView extends View {
   private static final float GRID_SIZE = 16f;
   private static final float SWING_DURATION = 0.22f;
 
+  private static final String[] ZOMBIE_MODES = {"Peaceful (Ignore)", "Slow Classic", "Night Threat"};
   public static boolean ZOMBIE_IGNORE_PLAYER = true;
   public static float ZOMBIE_WANDER_SPEED  = 5.0f;
   public static float ZOMBIE_SHAMBLE_SPEED = 11.0f;
@@ -76,7 +77,7 @@ public class GameView extends View {
       "Disinfects wounds & cures early infection", "Cures advanced infection",
       "Fixes broken leg & restores run speed", "Restores +18 Hunger, +5 Thirst",
       "Restores +35 Hunger, +20 Thirst", "Restores +40 Thirst",
-      "Recharges flashlight or car batteries", "Salvaged metal from trash/wrecks",
+      "Recharges flashlight or car fuel (+50%)", "Salvaged metal from trash/wrecks",
       "Equippable light source [L]", "Long-reach wooden poke weapon",
       "Slow, high-damage stone crusher", "Ranged firearm. Press [G] to switch",
       "Ammunition for pistol", "Repairs abandoned broken cars", "Increases max carry weight by +8kg"
@@ -139,17 +140,18 @@ public class GameView extends View {
   private int selectedStructure = ST_WOOD, draggingSlider = 0, selectedInvSlot = 0, selectedChestSlot = 0;
   private boolean chestLastFocusedChest = true;
   private Structure openChestStructure = null;
+  private Car openTrunkCar = null;
   private boolean hasSavedRun = false;
 
   private final RectF playBtnRect = new RectF(), continueBtnRect = new RectF(), restartBtnRect = new RectF(), settingsBtnRect = new RectF();
   private final RectF lightBtnRect = new RectF(), bagBtnRect = new RectF(), buildBtnRect = new RectF(), demolishBtnRect = new RectF(), craftBtnRect = new RectF();
-  private final RectF gunBtnRect = new RectF(), carBtnRect = new RectF(), minimapRect = new RectF(), hintRect = new RectF();
+  private final RectF gunBtnRect = new RectF(), carBtnRect = new RectF(), trunkBtnRect = new RectF(), chargeCarBtnRect = new RectF(), minimapRect = new RectF(), hintRect = new RectF();
   private final RectF quickHealRect = new RectF(), quickEatRect = new RectF(), quickDrinkRect = new RectF();
   private final Path minimapClip = new Path();
   private final RectF[] buildSlotRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
   private final RectF modalRect = new RectF(), modalCloseRect = new RectF();
   private final RectF musicSliderRect = new RectF(), sfxSliderRect = new RectF(), muteToggleRect = new RectF();
-  private final RectF trackPrevRect = new RectF(), trackNextRect = new RectF(), autoCycleRect = new RectF();
+  private final RectF trackPrevRect = new RectF(), trackNextRect = new RectF(), autoCycleRect = new RectF(), zombieModeRect = new RectF();
   private final RectF[] craftItemRects = new RectF[16];
   private final RectF[] invSlotRects = new RectF[INV_SLOTS];
   private final RectF[] chestSlotRects = new RectF[INV_SLOTS];
@@ -194,6 +196,7 @@ public class GameView extends View {
   private float gunShootCooldown = 0f;
 
   private Car drivenCar = null;
+  private float lowFuelMsgCooldown = 0f;
 
   private volatile boolean raining = false;
   private volatile float rainIntensity = 0f;
@@ -207,7 +210,7 @@ public class GameView extends View {
 
   private volatile boolean musicMuted = false, autoCycle = true, viewVisible = true, audioRunning = false;
   private volatile float musicVolume = 0.70f, sfxVolume = 0.80f;
-  private volatile int currentTrack = 0, sfxFlags = 0;
+  private volatile int currentTrack = 0, zombieMode = 0, sfxFlags = 0;
   private Thread audioThread;
 
   private final InvSlot[] inventory = new InvSlot[INV_SLOTS];
@@ -237,7 +240,11 @@ public class GameView extends View {
   private static class Car {
     float x, y, speed = 0f, fuel = 100f;
     boolean working;
-    Car(float x, float y, boolean working) { this.x = x; this.y = y; this.working = working; }
+    InvSlot[] trunkSlots = new InvSlot[INV_SLOTS];
+    Car(float x, float y, boolean working) {
+      this.x = x; this.y = y; this.working = working;
+      for (int i = 0; i < INV_SLOTS; i++) trunkSlots[i] = new InvSlot();
+    }
   }
 
   private static class TrashCan {
@@ -364,6 +371,8 @@ public class GameView extends View {
     musicMuted = prefs.getBoolean("music_muted", false);
     currentTrack = prefs.getInt("current_track", 0) % TRACK_NAMES.length;
     autoCycle = prefs.getBoolean("auto_cycle", true);
+    zombieMode = Math.max(0, prefs.getInt("zombie_mode", 0)) % ZOMBIE_MODES.length;
+    ZOMBIE_IGNORE_PLAYER = (zombieMode == 0);
     hintDismissed = prefs.getBoolean("hint_dismissed", false);
     if (hintDismissed) hintFadeTimer = 0f;
   }
@@ -375,6 +384,7 @@ public class GameView extends View {
         .putBoolean("music_muted", musicMuted)
         .putInt("current_track", currentTrack)
         .putBoolean("auto_cycle", autoCycle)
+        .putInt("zombie_mode", zombieMode)
         .putBoolean("hint_dismissed", hintDismissed)
         .apply();
   }
@@ -438,6 +448,15 @@ public class GameView extends View {
       for (Car c : cars) {
         JSONObject o = new JSONObject();
         o.put("x", c.x); o.put("y", c.y); o.put("w", c.working); o.put("f", c.fuel);
+        if (c.trunkSlots != null) {
+          JSONArray trArr = new JSONArray();
+          for (int i = 0; i < INV_SLOTS; i++) {
+            JSONObject cs = new JSONObject();
+            cs.put("t", c.trunkSlots[i].type); cs.put("c", c.trunkSlots[i].count);
+            trArr.put(cs);
+          }
+          o.put("trunk", trArr);
+        }
         carArr.put(o);
       }
       root.put("cars", carArr);
@@ -551,6 +570,14 @@ public class GameView extends View {
           JSONObject o = carArr.getJSONObject(i);
           Car c = new Car((float) o.getDouble("x"), (float) o.getDouble("y"), o.optBoolean("w", false));
           c.fuel = (float) o.optDouble("f", 100.0);
+          JSONArray trArr = o.optJSONArray("trunk");
+          if (trArr != null && c.trunkSlots != null) {
+            for (int j = 0; j < INV_SLOTS && j < trArr.length(); j++) {
+              JSONObject cs = trArr.getJSONObject(j);
+              c.trunkSlots[j].type = cs.optInt("t", -1);
+              c.trunkSlots[j].count = cs.optInt("c", 0);
+            }
+          }
           cars.add(c);
         }
       }
@@ -739,18 +766,18 @@ public class GameView extends View {
     return rem < amount;
   }
 
-  private boolean addItemToChest(Structure st, int type, int amount) {
-    if (st == null || st.chestSlots == null) return false;
+  private boolean addItemToSlots(InvSlot[] slots, int type, int amount) {
+    if (slots == null) return false;
     int rem = amount;
     int maxS = ITEM_MAX_STACK[type];
-    for (InvSlot s : st.chestSlots) {
+    for (InvSlot s : slots) {
       if (!s.isEmpty() && s.type == type && s.count < maxS) {
         int add = Math.min(rem, maxS - s.count);
         s.count += add; rem -= add;
         if (rem <= 0) return true;
       }
     }
-    for (InvSlot s : st.chestSlots) {
+    for (InvSlot s : slots) {
       if (s.isEmpty()) {
         int add = Math.min(rem, maxS);
         s.type = type; s.count = add; rem -= add;
@@ -758,6 +785,12 @@ public class GameView extends View {
       }
     }
     return rem < amount;
+  }
+
+  private InvSlot[] getOpenContainerSlots() {
+    if (openChestStructure != null) return openChestStructure.chestSlots;
+    if (openTrunkCar != null) return openTrunkCar.trunkSlots;
+    return null;
   }
 
   private boolean consumeItem(int type, int amount) {
@@ -923,10 +956,17 @@ public class GameView extends View {
       floatingTexts.add(new FloatingText(px, py - 16f, "+40 Thirst", 0xff5ec2ff));
       used = true;
     } else if (t == ITEM_BATTERY) {
-      if (battery >= 99f) { floatingTexts.add(new FloatingText(px, py - 16f, "Battery Full!", 0xffd5dde8)); return; }
-      battery = Math.min(100f, battery + 55f);
-      floatingTexts.add(new FloatingText(px, py - 16f, "+55% Battery", 0xffffe27a));
-      used = true;
+      Car targetCar = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
+      if (targetCar != null && targetCar.working && targetCar.fuel < 99f) {
+        targetCar.fuel = Math.min(100f, targetCar.fuel + 50f);
+        floatingTexts.add(new FloatingText(px, py - 16f, "Car +50% Fuel", 0xff5eff82));
+        used = true;
+      } else {
+        if (battery >= 99f) { floatingTexts.add(new FloatingText(px, py - 16f, "Battery Full!", 0xffd5dde8)); return; }
+        battery = Math.min(100f, battery + 55f);
+        floatingTexts.add(new FloatingText(px, py - 16f, "+55% Battery", 0xffffe27a));
+        used = true;
+      }
     } else if (t == ITEM_FLASHLIGHT) {
       toggleFlashlight();
     } else if (t == ITEM_SPEAR) {
@@ -978,7 +1018,8 @@ public class GameView extends View {
     wetness = 0f; coldLevel = 0f; coldTickTimer = 0f;
 
     hasFlashlight = false; flashlightOn = false; battery = 100f;
-    currentWeapon = WEP_BAT; gunShootCooldown = 0f; drivenCar = null;
+    currentWeapon = WEP_BAT; gunShootCooldown = 0f; drivenCar = null; lowFuelMsgCooldown = 0f;
+    openChestStructure = null; openTrunkCar = null;
 
     dayTime = 0.20f; dayCount = 1;
     raining = false; rainIntensity = 0f; weatherTimer = 220f;
@@ -1251,7 +1292,7 @@ public class GameView extends View {
       saveGameState();
     }
   }
- @Override protected void onDraw(Canvas c) {
+  @Override protected void onDraw(Canvas c) {
     super.onDraw(c);
     int w = getWidth(), h = getHeight();
     if (w <= 0 || h <= 0) return;
@@ -1732,11 +1773,18 @@ public class GameView extends View {
       return;
     }
 
-    Car car = getNearbyCar(px, py, 26f);
+    Car car = getNearbyCar(px, py, 28f);
     if (car != null) {
-      String txt = car.working
-          ? (usedKeyboardOrMouse ? "[E] Drive Car" : "Tap DRIVE")
-          : "Need Repair Kit (5M, 2Bat)";
+      String txt;
+      if (car.working) {
+        if (usedKeyboardOrMouse) {
+          txt = "[E] Drive  [T] Trunk" + (car.fuel < 99f && getItemCount(ITEM_BATTERY) > 0 ? "  [R] Fuel" : "");
+        } else {
+          txt = "Tap DRIVE / TRUNK";
+        }
+      } else {
+        txt = "Need Repair Kit (5M, 2Bat)";
+      }
       drawWorldPromptBadge(c, car.x - cameraX, car.y - 16f - cameraY, txt, car.working ? 0xff7eff98 : 0xffffa666);
       uiPaint.setTextAlign(Paint.Align.LEFT);
       return;
@@ -2035,8 +2083,9 @@ public class GameView extends View {
         : (currentWeapon == WEP_SLEDGE ? "Sledge"
         : (currentWeapon == WEP_PISTOL ? ("Pistol(" + getItemCount(ITEM_AMMO) + ")") : "Bat"));
     String carTxt = (drivenCar != null) ? String.format(Locale.US, "Car: %d%% Fuel", (int) drivenCar.fuel) : ("Weapon: " + wName + " [G]");
+    int subCol = (drivenCar != null && drivenCar.fuel <= 0f) ? 0xffff7a7a : (raining ? 0xff8ed2ff : 0xffcfd8e6);
     drawShadowTextCol(c, weaTxt + "  |  " + carTxt + (hasFlashlight ? "  |  Light: " + (int) battery + "%" : ""),
-        tX, pad + 28f * dp, dp, raining ? 0xff8ed2ff : 0xffcfd8e6);
+        tX, pad + 28f * dp, dp, subCol);
 
     float mX = tX, mY = pad + 35f * dp, mSz = 25f * dp, mGap = 5f * dp;
     if (bleeding) {
@@ -2072,8 +2121,8 @@ public class GameView extends View {
       int ha = (int) (hintFadeTimer * 255f);
       uiPaint.setTextSize(9f * dp);
       String txt = usedKeyboardOrMouse
-          ? "WASD:Move Shift:Sprint E:Interact/Drive G:Weapon H:Heal I:Bag M:Map B:Build [✕]"
-          : "Tap Minimap to expand • Heal/Eat/Drink quick-bar on top-left • Salvage safely removes walls [✕]";
+          ? "WASD:Move E:Interact/Drive T:Car Trunk R:Fuel+ G:Weapon H:Heal I:Bag M:Map B:Build [✕]"
+          : "Tap Minimap to expand • Car Trunk & Fuel+ appear near working cars • [✕]";
       hintRect.set(tX - 4f * dp, pad + 78f * dp, tX + uiPaint.measureText(txt) + 6f * dp, pad + 96f * dp);
       uiPaint.setColor((ha << 24) & 0xbb000000); c.drawText(txt, tX + 1f * dp, pad + 90f * dp, uiPaint);
       uiPaint.setColor((ha << 24) | 0x00eef3fa); c.drawText(txt, tX, pad + 89f * dp, uiPaint);
@@ -2227,11 +2276,16 @@ public class GameView extends View {
     for (Resource res : resources) { float dx = res.x - px, dy = res.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) { uiPaint.setColor(res.type == 0 ? 0xffd6a669 : 0xffb8c2cc); c.drawRect(cx + dx * sc - 1.2f * dp, cy + dy * sc - 1.2f * dp, cx + dx * sc + 1.2f * dp, cy + dy * sc + 1.2f * dp, uiPaint); } }
     uiPaint.setColor(0xfff0dfbe);
     for (Animal a : animals) if (a.alive) { float dx = a.x - px, dy = a.y - py; if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) c.drawCircle(cx + dx * sc, cy + dy * sc, 1.4f * dp, uiPaint); }
+
+    boolean isNightMap = (dayTime >= 0.65f || dayTime < 0.08f);
+    float mapShambleRange = (zombieMode == 1) ? 90f : ((zombieMode == 2 && isNightMap) ? 135f : 0f);
+    float mapSprintRange = (zombieMode == 1) ? 36f : ((zombieMode == 2 && isNightMap) ? 48f : 0f);
     for (Zombie z : zombies) if (z.alive) {
       float dx = z.x - px, dy = z.y - py;
       if (Math.abs(dx) <= rng && Math.abs(dy) <= rng) {
         float distP = (float) Math.hypot(dx, dy);
-        uiPaint.setColor(!ZOMBIE_IGNORE_PLAYER && distP <= ZOMBIE_SPRINT_RANGE ? 0xffff2222 : (!ZOMBIE_IGNORE_PLAYER && distP <= ZOMBIE_SHAMBLE_RANGE ? 0xffff8844 : 0xff997788));
+        uiPaint.setColor((mapSprintRange > 0f && distP <= mapSprintRange) ? 0xffff2222
+            : ((mapShambleRange > 0f && distP <= mapShambleRange) ? 0xffff8844 : 0xff997788));
         c.drawCircle(cx + dx * sc, cy + dy * sc, 2.0f * dp, uiPaint);
       }
     }
@@ -2265,9 +2319,25 @@ public class GameView extends View {
       demolishBtnRect.set(0, 0, 0, 0);
     }
 
-    Car nearbyCar = getNearbyCar(px, py, 26f);
+    Car nearbyCar = getNearbyCar(px, py, 28f);
     Structure nearbyChest = getNearbyChest(px, py, 24f);
     TrashCan nearbyTrash = getNearbyTrashCan(px, py, 20f);
+
+    Car activeCar = (drivenCar != null) ? drivenCar : ((nearbyCar != null && nearbyCar.working) ? nearbyCar : null);
+    if (activeCar != null && health > 0) {
+      trunkBtnRect.set(carBtnRect.left, y - 28f * dp, carBtnRect.right, y - 4f * dp);
+      drawSmallButton(c, dp, trunkBtnRect, usedKeyboardOrMouse ? "TRUNK [T]" : "TRUNK", 0xe6694a22, 8f);
+      if (activeCar.fuel < 99f) {
+        chargeCarBtnRect.set(gunBtnRect.left, y - 28f * dp, gunBtnRect.right, y - 4f * dp);
+        boolean hasBat = getItemCount(ITEM_BATTERY) > 0;
+        drawSmallButton(c, dp, chargeCarBtnRect, usedKeyboardOrMouse ? "FUEL+ [R]" : "FUEL+", hasBat ? 0xe62d6635 : 0xe64d2b2b, 8f);
+      } else {
+        chargeCarBtnRect.set(0, 0, 0, 0);
+      }
+    } else {
+      trunkBtnRect.set(0, 0, 0, 0);
+      chargeCarBtnRect.set(0, 0, 0, 0);
+    }
 
     String actionLabel = (drivenCar != null) ? "EXIT CAR"
         : (nearbyChest != null ? "CHEST [E]"
@@ -2318,17 +2388,21 @@ public class GameView extends View {
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
 
-    uiPaint.setTextSize(14.5f * dp); drawShadowTextCol(c, "STORAGE CRATE", mL + 14f * dp, mT + 22f * dp, dp, 0xffffc44d);
+    boolean isTrunk = (openTrunkCar != null);
+    uiPaint.setTextSize(14.5f * dp);
+    drawShadowTextCol(c, isTrunk ? "CAR TRUNK" : "STORAGE CRATE", mL + 14f * dp, mT + 22f * dp, dp, isTrunk ? 0xff5eff82 : 0xffffc44d);
     uiPaint.setTextSize(9.5f * dp);
-    drawShadowTextCol(c, String.format(Locale.US, "Bag Wt: %.1f/%.0fkg  (Double-tap moves stack)", getTotalWeight(), maxWeight),
-        mL + 135f * dp, mT + 21f * dp, dp, isOverencumbered() ? 0xffff7a7a : 0xffb8c7db);
+    String subHdr = isTrunk
+        ? String.format(Locale.US, "Fuel: %d%%  •  Bag Wt: %.1f/%.0fkg", (int) openTrunkCar.fuel, getTotalWeight(), maxWeight)
+        : String.format(Locale.US, "Bag Wt: %.1f/%.0fkg  (Double-tap moves stack)", getTotalWeight(), maxWeight);
+    drawShadowTextCol(c, subHdr, mL + 135f * dp, mT + 21f * dp, dp, isOverencumbered() ? 0xffff7a7a : 0xffb8c7db);
     modalCloseRect.set(mL + mW - 34f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 31f * dp);
     drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12.5f);
 
     float halfW = (mW - 36f * dp) / 2f;
     float gridT = mT + 32f * dp;
-    InvSlot[] chestSlots = (openChestStructure != null) ? openChestStructure.chestSlots : null;
-    drawSubGrid(c, dp, mL + 13f * dp, gridT, halfW, "Chest (20)", chestSlots, chestSlotRects, selectedChestSlot);
+    InvSlot[] chestSlots = getOpenContainerSlots();
+    drawSubGrid(c, dp, mL + 13f * dp, gridT, halfW, isTrunk ? "Trunk (20)" : "Chest (20)", chestSlots, chestSlotRects, selectedChestSlot);
     drawSubGrid(c, dp, mL + 23f * dp + halfW, gridT, halfW, "Backpack (20)", inventory, invSlotRects, selectedInvSlot);
 
     InvSlot focused = chestLastFocusedChest
@@ -2494,8 +2568,8 @@ public class GameView extends View {
     uiPaint.setTextSize(9.5f * dp);
     drawShadowTextCol(c,
         usedKeyboardOrMouse
-            ? "WASD:Move • Shift:Sprint • E:Interact • G:Weapon • H:Heal • I:Bag • M:Map • B:Build"
-            : "Build Crates to store extra weight! Floating joystick & quick-heal bar included.",
+            ? "WASD:Move • Shift:Sprint • E:Interact • T:Car Trunk • R:Fuel+ • G:Weapon • H:Heal • I:Bag"
+            : "Car trunks hold 20 items & Batteries refuel cars! Toggle Zombie Mode in Settings.",
         midX, cT + 148f * dp, dp, 0xffd5dde8);
 
     float bH = 44f * dp, bY = cT + cH - bH - 20f * dp;
@@ -2536,43 +2610,47 @@ public class GameView extends View {
 
   private void drawSettingsModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
-    float mW = Math.min(w - 64f * dp, 370f * dp), mH = Math.min(h - 24f * dp, 268f * dp);
+    float mW = Math.min(w - 64f * dp, 370f * dp), mH = Math.min(h - 14f * dp, 286f * dp);
     float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
-    uiPaint.setTextSize(17f * dp); drawShadowTextCol(c, "AUDIO & SETTINGS", mL + 16f * dp, mT + 28f * dp, dp, 0xffffffff);
-    modalCloseRect.set(mL + mW - 36f * dp, mT + 10f * dp, mL + mW - 10f * dp, mT + 34f * dp);
+    uiPaint.setTextSize(16.5f * dp); drawShadowTextCol(c, "AUDIO & SETTINGS", mL + 16f * dp, mT + 26f * dp, dp, 0xffffffff);
+    modalCloseRect.set(mL + mW - 36f * dp, mT + 8f * dp, mL + mW - 10f * dp, mT + 32f * dp);
     drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 13f);
 
     float rowX = mL + 16f * dp, sX = mL + 116f * dp, sW = mW - 196f * dp;
     uiPaint.setTextSize(12f * dp);
-    drawShadowText(c, "Music Vol", rowX, mT + 66f * dp, dp);
-    musicSliderRect.set(sX, mT + 54f * dp, sX + sW, mT + 70f * dp);
+    drawShadowText(c, "Music Vol", rowX, mT + 60f * dp, dp);
+    musicSliderRect.set(sX, mT + 48f * dp, sX + sW, mT + 64f * dp);
     drawSlider(c, dp, musicSliderRect, musicMuted ? 0f : musicVolume, 0xff4ea3f5);
-    muteToggleRect.set(sX + sW + 10f * dp, mT + 50f * dp, mL + mW - 14f * dp, mT + 74f * dp);
+    muteToggleRect.set(sX + sW + 10f * dp, mT + 44f * dp, mL + mW - 14f * dp, mT + 68f * dp);
     drawSmallButton(c, dp, muteToggleRect, musicMuted ? "MUTED" : "ON", musicMuted ? 0xff6e3236 : 0xff366e3d, 10.5f);
 
-    drawShadowText(c, "SFX Vol", rowX, mT + 104f * dp, dp);
-    sfxSliderRect.set(sX, mT + 92f * dp, mL + mW - 16f * dp, mT + 108f * dp);
+    drawShadowText(c, "SFX Vol", rowX, mT + 96f * dp, dp);
+    sfxSliderRect.set(sX, mT + 84f * dp, mL + mW - 16f * dp, mT + 100f * dp);
     drawSlider(c, dp, sfxSliderRect, sfxVolume, 0xffe6a945);
 
-    drawShadowTextCol(c, "Soft Lo-Fi Track", rowX, mT + 142f * dp, dp, 0xffb8c7db);
-    trackPrevRect.set(rowX, mT + 150f * dp, rowX + 38f * dp, mT + 180f * dp);
-    trackNextRect.set(mL + mW - 54f * dp, mT + 150f * dp, mL + mW - 16f * dp, mT + 180f * dp);
+    drawShadowTextCol(c, "Soft Lo-Fi Track", rowX, mT + 120f * dp, dp, 0xffb8c7db);
+    trackPrevRect.set(rowX, mT + 126f * dp, rowX + 38f * dp, mT + 154f * dp);
+    trackNextRect.set(mL + mW - 54f * dp, mT + 126f * dp, mL + mW - 16f * dp, mT + 154f * dp);
     drawSmallButton(c, dp, trackPrevRect, "◀", 0xff323b4a, 13f);
     drawSmallButton(c, dp, trackNextRect, "▶", 0xff323b4a, 13f);
 
-    tmpR1.set(trackPrevRect.right + 8f * dp, mT + 150f * dp, trackNextRect.left - 8f * dp, mT + 180f * dp);
+    tmpR1.set(trackPrevRect.right + 8f * dp, mT + 126f * dp, trackNextRect.left - 8f * dp, mT + 154f * dp);
     drawPanelBox(c, dp, tmpR1, 0xff181d26, 0xff3e485c, 5f);
-    uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(12.5f * dp);
+    uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(12f * dp);
     drawShadowTextCol(c, TRACK_NAMES[currentTrack], tmpR1.centerX(), tmpR1.centerY() + 4.5f * dp, dp, 0xff9be687);
     uiPaint.setTextAlign(Paint.Align.LEFT);
 
-    autoCycleRect.set(rowX, mT + 194f * dp, mL + mW - 16f * dp, mT + 224f * dp);
-    drawSmallButton(c, dp, autoCycleRect, "Auto-Cycle Tracks: " + (autoCycle ? "ON" : "OFF"), autoCycle ? 0xff2f593b : 0xff323a48, 12f);
+    autoCycleRect.set(rowX, mT + 162f * dp, mL + mW - 16f * dp, mT + 190f * dp);
+    drawSmallButton(c, dp, autoCycleRect, "Auto-Cycle Tracks: " + (autoCycle ? "ON" : "OFF"), autoCycle ? 0xff2f593b : 0xff323a48, 11.5f);
 
-    uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(10.5f * dp);
-    drawShadowTextCol(c, "Active gameplay is paused & auto-saved while open", modalRect.centerX(), mT + mH - 14f * dp, dp, 0xff9aa7ba);
+    zombieModeRect.set(rowX, mT + 198f * dp, mL + mW - 16f * dp, mT + 226f * dp);
+    int zBg = (zombieMode == 0) ? 0xff2f593b : (zombieMode == 1 ? 0xff594b29 : 0xff6e3236);
+    drawSmallButton(c, dp, zombieModeRect, "Zombies: " + ZOMBIE_MODES[zombieMode], zBg, 11.5f);
+
+    uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(10f * dp);
+    drawShadowTextCol(c, "Active gameplay is paused & auto-saved while open", modalRect.centerX(), mT + mH - 12f * dp, dp, 0xff9aa7ba);
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
 
@@ -2717,7 +2795,7 @@ public class GameView extends View {
       c.drawRoundRect(tmpR2, 1.5f * dp, 1.5f * dp, uiPaint);
     }
   }
- private boolean isNearLake(float wx, float wy) {
+  private boolean isNearLake(float wx, float wy) {
     int pgx = (int) Math.floor(wx / GRID_SIZE), pgy = (int) Math.floor(wy / GRID_SIZE);
     for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
       if (isLakeTile(gx, gy)) {
@@ -2822,6 +2900,7 @@ public class GameView extends View {
     if (campfireHealTimer > 0f) campfireHealTimer = Math.max(0f, campfireHealTimer - dt);
     if (shakeTimer > 0f) shakeTimer = Math.max(0f, shakeTimer - dt);
     if (gunShootCooldown > 0f) gunShootCooldown = Math.max(0f, gunShootCooldown - dt);
+    if (lowFuelMsgCooldown > 0f) lowFuelMsgCooldown = Math.max(0f, lowFuelMsgCooldown - dt);
     if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
 
     if ((autoSaveTimer += dt) >= 20.0f) {
@@ -2912,6 +2991,11 @@ public class GameView extends View {
           }
         }
       } else {
+        if (moving && drivenCar.fuel <= 0f && lowFuelMsgCooldown <= 0f) {
+          lowFuelMsgCooldown = 2.0f;
+          floatingTexts.add(new FloatingText(px, py - 18f,
+              getItemCount(ITEM_BATTERY) > 0 ? "Out of Fuel! Tap FUEL+ [R]" : "Out of Fuel! Need Battery", 0xffff7a7a));
+        }
         drivenCar.x = px; drivenCar.y = py;
       }
     } else {
@@ -3165,6 +3249,21 @@ public class GameView extends View {
 
     updateAnimals(dt);
 
+    float activeShambleRange = 0f;
+    float activeSprintRange = 0f;
+    float activeShambleSpeed = ZOMBIE_SHAMBLE_SPEED;
+    float activeSprintSpeed = ZOMBIE_SPRINT_SPEED;
+
+    if (zombieMode == 1) {
+      activeShambleRange = 90f;
+      activeSprintRange = 36f;
+    } else if (zombieMode == 2 && isNight) {
+      activeShambleRange = 135f;
+      activeSprintRange = 48f;
+      activeShambleSpeed = 16.0f;
+      activeSprintSpeed = 30.0f;
+    }
+
     int aliveCount = 0;
     for (int i = zombies.size() - 1; i >= 0; i--) {
       Zombie z = zombies.get(i);
@@ -3185,7 +3284,7 @@ public class GameView extends View {
       boolean onSpikes = (under != null && under.type == ST_SPIKE);
       if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
 
-      if (!ZOMBIE_IGNORE_PLAYER && distToPlayer <= ZOMBIE_SHAMBLE_RANGE) {
+      if (activeShambleRange > 0f && distToPlayer <= activeShambleRange) {
         float dx = px - z.x, dy = py - z.y, d = Math.max(1f, distToPlayer);
         if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
 
@@ -3201,12 +3300,12 @@ public class GameView extends View {
                 z.isSprinting = false;
                 z.recoveryTimer = ZOMBIE_RECOVERY_TIME;
               }
-            } else if (distToPlayer <= ZOMBIE_SPRINT_RANGE && z.recoveryTimer <= 0f) {
+            } else if (distToPlayer <= activeSprintRange && z.recoveryTimer <= 0f) {
               z.isSprinting = true;
               z.lungeTimer = ZOMBIE_LUNGE_TIME;
             }
 
-            float currentMoveSpeed = z.isSprinting ? ZOMBIE_SPRINT_SPEED : ZOMBIE_SHAMBLE_SPEED;
+            float currentMoveSpeed = z.isSprinting ? activeSprintSpeed : activeShambleSpeed;
             currentMoveSpeed *= z.speed;
             if (onSpikes) currentMoveSpeed *= 0.5f;
 
@@ -3527,7 +3626,7 @@ public class GameView extends View {
       floatingTexts.add(new FloatingText(px, py - 15f, "Place Storage Chest", 0xffffc44d));
     }
   }
- private void handleCarInteract() {
+  private void handleCarInteract() {
     if (drivenCar != null) {
       drivenCar.x = px; drivenCar.y = py;
       drivenCar = null;
@@ -3537,6 +3636,7 @@ public class GameView extends View {
 
     Structure chest = getNearbyChest(px, py, 26f);
     if (chest != null) {
+      openTrunkCar = null;
       openChestStructure = chest;
       chestOpen = true;
       chestLastFocusedChest = true;
@@ -3569,28 +3669,66 @@ public class GameView extends View {
     }
   }
 
+  private void tryOpenCarTrunk() {
+    Car target = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
+    if (target == null) {
+      floatingTexts.add(new FloatingText(px, py - 15f, "No Car Nearby", 0xffffa0a0));
+      return;
+    }
+    if (!target.working) {
+      floatingTexts.add(new FloatingText(target.x, target.y - 15f, "Repair Car First!", 0xffff7a7a));
+      return;
+    }
+    openChestStructure = null;
+    openTrunkCar = target;
+    chestOpen = true;
+    chestLastFocusedChest = true;
+    clearInputState();
+  }
+
+  private void tryChargeCarWithBattery() {
+    Car target = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
+    if (target == null || !target.working) {
+      floatingTexts.add(new FloatingText(px, py - 15f, "No Working Car Nearby", 0xffffa0a0));
+      return;
+    }
+    if (target.fuel >= 99f) {
+      floatingTexts.add(new FloatingText(px, py - 15f, "Car Fuel Full!", 0xffd5dde8));
+      return;
+    }
+    if (consumeItem(ITEM_BATTERY, 1)) {
+      target.fuel = Math.min(100f, target.fuel + 50f);
+      sfxFlags |= 8;
+      floatingTexts.add(new FloatingText(px, py - 16f, "Car +50% Fuel (" + (int) target.fuel + "%)", 0xff5eff82));
+    } else {
+      floatingTexts.add(new FloatingText(px, py - 16f, "Need Battery!", 0xffff7a7a));
+    }
+  }
+
   private void transferToChest(boolean all) {
-    if (openChestStructure == null || openChestStructure.chestSlots == null) return;
+    InvSlot[] slots = getOpenContainerSlots();
+    if (slots == null) return;
     if (selectedInvSlot < 0 || selectedInvSlot >= INV_SLOTS) return;
     InvSlot s = inventory[selectedInvSlot];
     if (s.isEmpty()) return;
 
     int type = s.type;
     int amt = all ? s.count : 1;
-    if (addItemToChest(openChestStructure, type, amt)) {
+    if (addItemToSlots(slots, type, amt)) {
       s.count -= amt;
       if (s.count <= 0) s.clear();
       syncResources();
       sfxFlags |= 8;
     } else {
-      floatingTexts.add(new FloatingText(px, py - 15f, "Chest Full!", 0xffff7a7a));
+      floatingTexts.add(new FloatingText(px, py - 15f, openTrunkCar != null ? "Trunk Full!" : "Chest Full!", 0xffff7a7a));
     }
   }
 
   private void transferFromChest(boolean all) {
-    if (openChestStructure == null || openChestStructure.chestSlots == null) return;
+    InvSlot[] slots = getOpenContainerSlots();
+    if (slots == null) return;
     if (selectedChestSlot < 0 || selectedChestSlot >= INV_SLOTS) return;
-    InvSlot cs = openChestStructure.chestSlots[selectedChestSlot];
+    InvSlot cs = slots[selectedChestSlot];
     if (cs.isEmpty()) return;
 
     int type = cs.type;
@@ -3606,16 +3744,17 @@ public class GameView extends View {
   }
 
   private void quickStackToChest() {
-    if (openChestStructure == null || openChestStructure.chestSlots == null) return;
+    InvSlot[] slots = getOpenContainerSlots();
+    if (slots == null) return;
     HashSet<Integer> present = new HashSet<>();
-    for (InvSlot cs : openChestStructure.chestSlots) {
+    for (InvSlot cs : slots) {
       if (!cs.isEmpty()) present.add(cs.type);
     }
     int moved = 0;
     for (InvSlot s : inventory) {
       if (!s.isEmpty() && present.contains(s.type)) {
         int amt = s.count;
-        if (addItemToChest(openChestStructure, s.type, amt)) {
+        if (addItemToSlots(slots, s.type, amt)) {
           s.clear();
           moved += amt;
         }
@@ -3773,17 +3912,18 @@ public class GameView extends View {
           || keyCode == KeyEvent.KEYCODE_P || keyCode == KeyEvent.KEYCODE_B || keyCode == KeyEvent.KEYCODE_C
           || keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_TAB || keyCode == KeyEvent.KEYCODE_L
           || keyCode == KeyEvent.KEYCODE_G || keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_F
-          || keyCode == KeyEvent.KEYCODE_M || keyCode == KeyEvent.KEYCODE_H) {
+          || keyCode == KeyEvent.KEYCODE_M || keyCode == KeyEvent.KEYCODE_H || keyCode == KeyEvent.KEYCODE_T
+          || keyCode == KeyEvent.KEYCODE_R) {
         return true;
       }
       return super.onKeyDown(keyCode, event);
     }
 
     if (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_P) {
-      if (settingsOpen) settingsOpen = false;
+      if (settingsOpen) { settingsOpen = false; saveSettingsPrefs(); }
       else if (mapOpen) mapOpen = false;
       else if (craftOpen) craftOpen = false;
-      else if (chestOpen) chestOpen = false;
+      else if (chestOpen) { chestOpen = false; openChestStructure = null; openTrunkCar = null; }
       else if (bagOpen) bagOpen = false;
       else if (gameState == STATE_PLAYING && health > 0) {
         if (buildMode) buildMode = false;
@@ -3800,7 +3940,9 @@ public class GameView extends View {
     }
 
     if (chestOpen) {
-      if (keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_I) { chestOpen = false; return true; }
+      if (keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_T) {
+        chestOpen = false; openChestStructure = null; openTrunkCar = null; return true;
+      }
       if (keyCode == KeyEvent.KEYCODE_ENTER) {
         if (chestLastFocusedChest) transferFromChest(kbShift);
         else transferToChest(kbShift);
@@ -3847,11 +3989,9 @@ public class GameView extends View {
       return true;
     }
 
-    if (keyCode == KeyEvent.KEYCODE_G) {
-      cycleNextWeapon();
-      return true;
-    }
-
+    if (keyCode == KeyEvent.KEYCODE_T) { tryOpenCarTrunk(); return true; }
+    if (keyCode == KeyEvent.KEYCODE_R) { tryChargeCarWithBattery(); return true; }
+    if (keyCode == KeyEvent.KEYCODE_G) { cycleNextWeapon(); return true; }
     if (keyCode == KeyEvent.KEYCODE_H) { tryQuickHeal(); return true; }
     if (keyCode == KeyEvent.KEYCODE_M) { mapOpen = !mapOpen; return true; }
     if (keyCode == KeyEvent.KEYCODE_B) { buildMode = !buildMode; if (!buildMode) demolishMode = false; return true; }
@@ -3907,6 +4047,12 @@ public class GameView extends View {
         else if (trackPrevRect.contains(tx, ty)) currentTrack = (currentTrack + TRACK_NAMES.length - 1) % TRACK_NAMES.length;
         else if (trackNextRect.contains(tx, ty)) currentTrack = (currentTrack + 1) % TRACK_NAMES.length;
         else if (autoCycleRect.contains(tx, ty)) autoCycle = !autoCycle;
+        else if (zombieModeRect.contains(tx, ty)) {
+          zombieMode = (zombieMode + 1) % ZOMBIE_MODES.length;
+          ZOMBIE_IGNORE_PLAYER = (zombieMode == 0);
+          sfxFlags |= 8;
+          saveSettingsPrefs();
+        }
         else if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
           settingsOpen = false;
           saveSettingsPrefs();
@@ -3930,7 +4076,9 @@ public class GameView extends View {
 
     if (chestOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
-        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { chestOpen = false; return true; }
+        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
+          chestOpen = false; openChestStructure = null; openTrunkCar = null; return true;
+        }
         long now = System.currentTimeMillis();
         for (int i = 0; i < INV_SLOTS; i++) {
           if (chestSlotRects[i].contains(tx, ty)) {
@@ -3956,7 +4104,8 @@ public class GameView extends View {
         if (chestStoreAllRect.contains(tx, ty)) { transferToChest(true); return true; }
         if (chestQuickStackRect.contains(tx, ty)) { quickStackToChest(); return true; }
         if (chestSortRect.contains(tx, ty)) {
-          if (openChestStructure != null) sortAndMergeSlots(openChestStructure.chestSlots);
+          InvSlot[] slots = getOpenContainerSlots();
+          if (slots != null) sortAndMergeSlots(slots);
           sortAndMergeSlots(inventory);
           return true;
         }
@@ -4024,6 +4173,8 @@ public class GameView extends View {
       if (quickHealRect.contains(tx, ty)) { tryQuickHeal(); return true; }
       if (quickEatRect.contains(tx, ty)) { tryQuickEat(); return true; }
       if (quickDrinkRect.contains(tx, ty)) { tryQuickDrink(); return true; }
+      if (trunkBtnRect.contains(tx, ty)) { tryOpenCarTrunk(); return true; }
+      if (chargeCarBtnRect.contains(tx, ty)) { tryChargeCarWithBattery(); return true; }
       if (carBtnRect.contains(tx, ty)) { handleCarInteract(); return true; }
       if (gunBtnRect.contains(tx, ty)) { cycleNextWeapon(); return true; }
       if (bagBtnRect.contains(tx, ty)) { bagOpen = true; clearInputState(); return true; }
