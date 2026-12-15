@@ -834,6 +834,7 @@ public class GameView extends View {
     }
     return (hash % 8) == 0;
   }
+
   @Override protected void onAttachedToWindow() {
     super.onAttachedToWindow();
     requestFocus();
@@ -1409,7 +1410,8 @@ public class GameView extends View {
         c.drawCircle(fx, fy, 36f * worldScale, lightGlowPaint);
       }
     }
-  private void drawHud(Canvas c, float dp) {
+  }
+    private void drawHud(Canvas c, float dp) {
     float pad = 10f * dp, pW = 198f * dp, pH = 98f * dp;
     drawPanelBox(c, dp, new RectF(pad, pad, pad + pW, pad + pH), 0xe629303d, 0xff495366, 5f);
     drawStatusBar(c, dp, "HEALTH",  iconHeart,   health,        0xffd84343, 0xffed6f6f, pad + 10f * dp, pad + 19f * dp);
@@ -2416,6 +2418,7 @@ public class GameView extends View {
     }
     if (aliveCount < 9 && (spawnTimer += dt) >= 2.3f) { spawnTimer = 0f; spawnZombieNearPlayer(135f, 210f); }
   }
+
   private void updateAnimals(float dt) {
     int aliveAnimals = 0;
     for (int i = animals.size() - 1; i >= 0; i--) {
