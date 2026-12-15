@@ -35,16 +35,13 @@ import java.util.Random;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-public class GameView extends View {
-  private static final float VIRTUAL_HEIGHT = 270f, SWING_DURATION = 0.22f, GRID_SIZE = 16f;
-  public static float ZOMBIE_WANDER_SPEED  = 11.6f; 
-  public static float ZOMBIE_SHAMBLE_SPEED = 29.0f; 
-  public static float ZOMBIE_SPRINT_SPEED  = 63.8f; 
-  public static float ZOMBIE_SHAMBLE_RANGE = 160f; 
-  public static float ZOMBIE_SPRINT_RANGE  = 48f;  
-  public static float ZOMBIE_LUNGE_TIME    = 1.5f; 
-  public static float ZOMBIE_RECOVERY_TIME = 2.0f; 
-
+ public static float ZOMBIE_WANDER_SPEED  = 9.0f; 
+  public static float ZOMBIE_SHAMBLE_SPEED = 22.0f; 
+  public static float ZOMBIE_SPRINT_SPEED  = 55.0f; 
+  public static float ZOMBIE_SHAMBLE_RANGE = 90f;   // Reduced from 160f so they ignore you from afar
+  public static float ZOMBIE_SPRINT_RANGE  = 36f;   // Reduced sprint trigger distance
+  public static float ZOMBIE_LUNGE_TIME    = 1.2f; 
+  public static float ZOMBIE_RECOVERY_TIME = 2.5f;
   private static final int TREE_CELL = 28;
   private static final int STATE_MENU = 0, STATE_PLAYING = 1;
   private static final int ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4, ST_TOWER = 5, ST_COLLECTOR = 6, ST_CHEST = 7;
@@ -1019,9 +1016,8 @@ public class GameView extends View {
     spawnBushAtAngle(55f, 110f);
     spawnBushAtAngle(85f, 145f);
     for (int i = 0; i < 7; i++) spawnBushAtAngle(140f, 290f);
-    for (int i = 0; i < 6; i++) spawnZombieNearPlayer(105f, 195f);
-    for (int i = 0; i < 10; i++) spawnAnimalNearPlayer(45f, 185f);
-  }
+    for (int i = 0; i < 4; i++) spawnZombieNearPlayer(200f, 320f);
+    for (int i = 0; i < 10; i++) spawnAnimalNearPlayer(45f, 185f);  }
 
   private void spawnPondAtAngle(float minD, float maxD) {
     for (int t = 0; t < 12; t++) {
@@ -3246,11 +3242,13 @@ public class GameView extends View {
           z.y += (wdy / wd) * wanderSpeed * dt; resolveZombieCollision(z);
         }
       }
-      if (distToPlayer > 380f) z.alive = false;
+      if (distToPlayer > 300f) z.alive = false;
     }
-    if (aliveCount < 9 && (spawnTimer += dt) >= 2.3f) { spawnTimer = 0f; spawnZombieNearPlayer(135f, 210f); }
+    if (aliveCount < 6 && (spawnTimer += dt) >= 4.0f) { 
+      spawnTimer = 0f; 
+      spawnZombieNearPlayer(220f, 340f); 
+    }
   }
-
   private void updateAnimals(float dt) {
     int aliveAnimals = 0;
     for (int i = animals.size() - 1; i >= 0; i--) {
