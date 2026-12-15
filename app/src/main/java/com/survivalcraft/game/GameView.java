@@ -35,7 +35,16 @@ import java.util.Random;
 
 public class GameView extends View {
   private static final float VIRTUAL_HEIGHT = 270f, SWING_DURATION = 0.22f, GRID_SIZE = 16f;
-  private static final int TREE_CELL = 28;
+  // --- Zombie AI Speeds (% of base player speed 58f) ---
+  public static float ZOMBIE_WANDER_SPEED  = 11.6f; // ~20% of player speed (58 * 0.20)
+  public static float ZOMBIE_SHAMBLE_SPEED = 29.0f; // ~50% of player speed (58 * 0.50)
+  public static float ZOMBIE_SPRINT_SPEED  = 63.8f; // ~110% of player speed (58 * 1.10)
+
+  // --- Zombie Detection Ranges (in world units; GRID_SIZE = 16f) ---
+  public static float ZOMBIE_SHAMBLE_RANGE = 176f; // ~11 tiles detection
+  public static float ZOMBIE_SPRINT_RANGE  = 48f;  // ~3 tiles close-range sprint/lunge
+  public static float ZOMBIE_LUNGE_TIME    = 1.5f; // Duration of sprint before tiring
+  public static float ZOMBIE_RECOVERY_TIME = 2.0f; // Cooldown spent recovering at shamble speed  private static final int TREE_CELL = 28;
   private static final int STATE_MENU = 0, STATE_PLAYING = 1;
   private static final int ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4, ST_TOWER = 5, ST_COLLECTOR = 6, ST_CHEST = 7;
   private static final int AN_DEER = 0, AN_RABBIT = 1, AN_FOX = 2, AN_CHICKEN = 3;
@@ -227,16 +236,17 @@ public class GameView extends View {
 
   private static class Zombie {
     float x, y, vx, vy, speed, attackCooldown, spikeCooldown, hitFlash, animOffset, wanderTimer, wx, wy;
+    float lungeTimer = 0f, recoveryTimer = 0f;
+    boolean isSprinting = false;
     int variant, hp, damage;
     boolean alive = true, facingRight = true, alert = false;
     Zombie(float x, float y, int v, float anim) {
       this.x = x; this.y = y; this.variant = v; this.animOffset = anim;
-      if (v == 1) { hp = 1; speed = 38f; damage = 6; }
-      else if (v == 2) { hp = 4; speed = 17f; damage = 13; }
-      else { hp = 2; speed = 24f; damage = 8; }
+      if (v == 1) { hp = 1; speed = 1.15f; damage = 6; }       // Fast runner variant modifier
+      else if (v == 2) { hp = 4; speed = 0.80f; damage = 13; }  // Tank variant modifier
+      else { hp = 2; speed = 1.0f; damage = 8; }
     }
   }
-
   private static class Animal {
     float x, y, vx, vy, speed, animOffset, stateTimer, dirX, dirY, hopPhase, hitFlash;
     int type, hp;
@@ -2582,8 +2592,110 @@ public class GameView extends View {
     updateAnimals(dt);
 
     int aliveCount = 0;
+    int aliveCount = 0;
     for (int i = zombies.size() - 1; i >= 0; i--) {
       Zombie z = zombies.get(i);
+      if (!z.alive) { zombies.remove(i); continue; }
+      aliveCount++;
+      if (z.attackCooldown > 0f) z.attackCooldown -= dt;
+      if (z.spikeCooldown > 0f) z.spikeCooldown -= dt;
+      if (z.hitFlash > 0f) z.hitFlash -= dt;
+
+      float distToPlayer = (float) Math.hypot(px - z.x, py - z.y);
+
+      // Flashlight boosts detection distance, darkness reduces it
+      float lightMod = (hasFlashlight && flashlightOn) ? 1.25f : ((dayTime >= 0.65f || dayTime < 0.08f) ? 0.75f : 1.0f);
+      float effectiveShambleRange = ZOMBIE_SHAMBLE_RANGE * lightMod;
+
+      // 1. Alert check (Spots player within medium range, or hears attacks)
+      if (!z.alert) {
+        if (distToPlayer < effectiveShambleRange || (swingTimer > 0f && distToPlayer < effectiveShambleRange * 1.2f)) {
+          z.alert = true;
+        }
+      } else {
+        if (distToPlayer > effectiveShambleRange * 1.5f) {
+          z.alert = false;
+          z.isSprinting = false;
+          z.lungeTimer = 0f;
+        }
+      }
+
+      // Knockback physics
+      if (Math.abs(z.vx) > 0.5f || Math.abs(z.vy) > 0.5f) {
+        z.x += z.vx * dt; resolveZombieCollision(z); z.y += z.vy * dt; resolveZombieCollision(z);
+        float dec = (float) Math.pow(0.0015, dt); z.vx *= dec; z.vy *= dec;
+      }
+
+      // Spike trap collision
+      Structure under = structures.get(gridKey((int) Math.floor(z.x / GRID_SIZE), (int) Math.floor(z.y / GRID_SIZE)));
+      boolean onSpikes = (under != null && under.type == ST_SPIKE);
+      if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
+
+      if (z.alert) {
+        float dx = px - z.x, dy = py - z.y, d = Math.max(1f, distToPlayer);
+        if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
+
+        if (z.hitFlash <= 0f) {
+          if (d > 11.5f) {
+            // Update lunge and recovery timers
+            if (z.recoveryTimer > 0f) {
+              z.recoveryTimer -= dt;
+            }
+
+            if (z.isSprinting) {
+              z.lungeTimer -= dt;
+              if (z.lungeTimer <= 0f) {
+                z.isSprinting = false;
+                z.recoveryTimer = ZOMBIE_RECOVERY_TIME; // enter tired recovery
+              }
+            } else if (distToPlayer <= ZOMBIE_SPRINT_RANGE && z.recoveryTimer <= 0f) {
+              // 3. Sprint/Lunge State: Player is close and recovery is complete
+              z.isSprinting = true;
+              z.lungeTimer = ZOMBIE_LUNGE_TIME;
+            }
+
+            // Choose speed based on state
+            float currentMoveSpeed = z.isSprinting ? ZOMBIE_SPRINT_SPEED : ZOMBIE_SHAMBLE_SPEED;
+            currentMoveSpeed *= z.speed; // Variant multiplier (speedy/tank)
+            if (onSpikes) currentMoveSpeed *= 0.5f;
+
+            z.x += (dx / d) * currentMoveSpeed * dt; resolveZombieCollision(z);
+            z.y += (dy / d) * currentMoveSpeed * dt; resolveZombieCollision(z);
+          } else if (z.attackCooldown <= 0f) {
+            int dmg = (drivenCar != null) ? Math.max(1, z.damage / 2) : z.damage;
+            health = Math.max(0, health - dmg); z.attackCooldown = 1.05f;
+            playerHurtFlash = 0.25f; shakeTimer = 0.16f; shakeIntensity = 2.4f; sfxFlags |= 4;
+            floatingTexts.add(new FloatingText(px, py - 15f, "-" + dmg + " HP", 0xffff4f4f));
+            if (drivenCar == null) {
+              if (random.nextFloat() < (z.variant == 2 ? 0.65f : 0.42f)) {
+                if (!bleeding) floatingTexts.add(new FloatingText(px, py - 24f, "BLEEDING!", 0xffff3838));
+                bleeding = true;
+              }
+              if (random.nextFloat() < (z.variant == 2 ? 0.28f : 0.10f)) {
+                if (!fractured) floatingTexts.add(new FloatingText(px, py - 32f, "FRACTURE!", 0xfff59d56));
+                fractured = true;
+              }
+            }
+          }
+        }
+      } else {
+        // 1. Idle/Wander State: Wander at slow pace (~20% player speed)
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0f) {
+          z.wanderTimer = 3f + random.nextFloat() * 4f;
+          double ang = random.nextDouble() * Math.PI * 2.0;
+          z.wx = z.x + (float) Math.cos(ang) * 35f; z.wy = z.y + (float) Math.sin(ang) * 35f;
+        }
+        float wdx = z.wx - z.x, wdy = z.wy - z.y, wd = (float) Math.hypot(wdx, wdy);
+        if (wd > 4f) {
+          if (Math.abs(wdx) > 1f) z.facingRight = wdx >= 0;
+          float wanderSpeed = ZOMBIE_WANDER_SPEED * z.speed;
+          z.x += (wdx / wd) * wanderSpeed * dt; resolveZombieCollision(z);
+          z.y += (wdy / wd) * wanderSpeed * dt; resolveZombieCollision(z);
+        }
+      }
+      if (distToPlayer > 360f) z.alive = false;
+    }      Zombie z = zombies.get(i);
       if (!z.alive) { zombies.remove(i); continue; }
       aliveCount++;
       if (z.attackCooldown > 0f) z.attackCooldown -= dt;
