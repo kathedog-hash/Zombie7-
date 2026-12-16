@@ -252,7 +252,7 @@ public class GameSettlements {
         "Maya Lin", "Grease Monkey",
         "Used to tune street cars; searching for her brother who drove east.",
         rust.cx - 58f, rust.cy + 14f, true, 2, GameView.ITEM_BATTERY,
-        "Hands off the manifold unless you've got spare batteries or a wrench.",
+        "Hands off the manifold unless you've got spare gas cans or a wrench.",
         "I was under a pickup lift when the sirens started. My brother took the east highway.",
         "Oakhaven Junction northeast has fresh crops and lumber.",
         "Help me take down 8 infected out on the roads.",
@@ -264,18 +264,18 @@ public class GameSettlements {
         "Sal 'Sparky' Reyes", "Depot Mechanic & Trader",
         "Keeps the last working vehicles running in exchange for food and fresh water.",
         rust.cx + 30f, rust.cy - 18f, false, 1, GameView.ITEM_COOKED_MEAT,
-        "Need juice for a dead sedan, bullets, or a bucket? Bring me hot food or scrap.",
+        "Need gas cans, a storage box for your trunk, or a repair kit? Bring me hot food or scrap.",
         "Truckers rolled in on Day 2 with blown tires and empty tanks. We welded steel over the gate.",
-        "Batteries recharge both flashlights and car engines—press [R] or tap FUEL+ near a working car.",
+        "Refill empty gas cans at Abandoned Gas Stations along the highways—and keep spares in your trunk!",
         "Good steel beats luck every night of the week.",
         "", "",
         new TradeOffer[]{
             new TradeOffer(GameView.ITEM_COOKED_MEAT, 1, GameView.ITEM_BATTERY, 2, "1 Cooked Meat -> 2 Batteries"),
             new TradeOffer(GameView.ITEM_COOKED_FISH, 1, GameView.ITEM_AMMO, 8, "1 Cooked Fish -> 8 Ammo"),
-            new TradeOffer(GameView.ITEM_WHEAT, 3, GameView.ITEM_SCRAP, 3, "3 Wheat -> 3 Scrap Metal"),
+            new TradeOffer(GameView.ITEM_BREAD, 2, GameView.ITEM_GAS_FULL, 1, "2 Fresh Bread -> 1 Full Gas Can"),
             new TradeOffer(GameView.ITEM_RAW_MEAT, 3, GameView.ITEM_REPAIRKIT, 1, "3 Raw Meat -> 1 Car Repair Kit"),
-            new TradeOffer(GameView.ITEM_BREAD, 2, GameView.ITEM_BUCKET, 1, "2 Fresh Bread -> 1 Metal Bucket"),
-            new TradeOffer(GameView.ITEM_WOOD, 4, GameView.ITEM_ROD, 1, "4 Wood -> 1 Fishing Rod")
+            new TradeOffer(GameView.ITEM_WHEAT, 3, GameView.ITEM_SCRAP, 3, "3 Wheat -> 3 Scrap Metal"),
+            new TradeOffer(GameView.ITEM_WOOD, 4, GameView.ITEM_STORAGE_BOX, 1, "4 Wood -> 1 Storage Box")
         }
     ));
 
@@ -287,7 +287,7 @@ public class GameSettlements {
         "Gate's open for traders. Keep your weapon holstered unless a runner gets through.",
         "Lost half my rig crew at the county bridge. Only made it here because Maya hotwired a flatbed.",
         "There's a walled church clinic called Belltower Sanctuary far southeast.",
-        "If you fix a wrecked car with a Repair Kit, your companion hops right in with you.",
+        "Install a Storage Box in your car to double its trunk space to 40 slots.",
         "", "", null
     ));
 
@@ -296,9 +296,9 @@ public class GameSettlements {
         "Toby 'Wrench' Vance", "Salvage Runner",
         "Strips highway wrecks for spare headlights, spark plugs, and scrap.",
         rust.cx + 76f, rust.cy + 34f, false, 2, GameView.ITEM_SCRAP,
-        "You drove all the way out here? Check our garage lot—we keep two cars parked inside.",
+        "You drove all the way out here? Check our garage lot—we keep cars parked inside.",
         "We dragged three rusted frames behind these walls before the second wave hit.",
-        "Keep a Car Trunk loaded with spare batteries and food on long drives.",
+        "Keep a Car Trunk loaded with Full Gas Cans and Scrap Metal on long drives.",
         "Every mile matters when night falls.",
         "", "", null
     ));
@@ -306,7 +306,7 @@ public class GameSettlements {
     npcs.add(new Npc(
         14, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 2,
         "Nora Chen", "Quartermaster",
-        "Manages Rustwater's tiny courtyard vegetable patch and fuel drums.",
+        "Manages Rustwater's courtyard vegetable patch and fuel drums.",
         rust.cx - 80f, rust.cy - 18f, false, 1, GameView.ITEM_POTATO,
         "Even mechanics gotta eat. We squeezed a potato patch behind the diner.",
         "Traded two alternators to Oakhaven for seed sacks last month.",
@@ -367,7 +367,7 @@ public class GameSettlements {
         bell.cx - 76f, bell.cy - 14f, false, 1, GameView.ITEM_COOKED_FISH,
         "Static on every channel tonight... except one repeating beacon every hour.",
         "We've archived 42 survivor tapes warning about staying outdoors after dusk.",
-        "Rustwater Depot has spare batteries if your flashlight or car runs dry.",
+        "Rustwater Depot has spare batteries and gas cans if your car runs dry.",
         "Record what you see out there.",
         "", "", null
     ));
@@ -428,7 +428,7 @@ public class GameSettlements {
       list.add(new int[]{midGx - 2, midGy, 7});     // Storage Chest
       list.add(new int[]{midGx - 4, midGy + 2, 6}); // Rain Collector
       if (s.id == SET_OAKHAVEN) {
-        list.add(new int[]{midGx + 5, midGy + 4, 6}); // Extra Rain Collector for garden
+        list.add(new int[]{midGx + 5, midGy + 4, 6});
       }
     }
     return list;
@@ -436,7 +436,6 @@ public class GameSettlements {
 
   public ArrayList<int[]> getOakhavenFarmSpecs() {
     ArrayList<int[]> farms = new ArrayList<>();
-    // Oakhaven large 6x4 garden
     Settlement oak = SETTLEMENTS[SET_OAKHAVEN];
     int oakGx = (int) Math.floor(oak.cx / 16f) + 1;
     int oakGy = (int) Math.floor(oak.cy / 16f) + 1;
@@ -445,7 +444,6 @@ public class GameSettlements {
         farms.add(new int[]{oakGx + ox, oakGy + oy, (ox + oy) % 3});
       }
     }
-    // Rustwater small 3x2 potato/carrot patch
     Settlement rust = SETTLEMENTS[SET_RUSTWATER];
     int rustGx = (int) Math.floor(rust.cx / 16f) - 6;
     int rustGy = (int) Math.floor(rust.cy / 16f) + 2;
@@ -454,7 +452,6 @@ public class GameSettlements {
         farms.add(new int[]{rustGx + ox, rustGy + oy, (ox % 2 == 0) ? 2 : 1});
       }
     }
-    // Belltower 4x2 herb/food garden
     Settlement bell = SETTLEMENTS[SET_BELLTOWER];
     int bellGx = (int) Math.floor(bell.cx / 16f) + 2;
     int bellGy = (int) Math.floor(bell.cy / 16f) + 1;
