@@ -65,28 +65,30 @@ public class GameView extends View {
   private static final int[] WAYPOINT_COLORS = {0xffffd859, 0xff5eff82, 0xff5cb5ff, 0xffff66aa, 0xffff8844, 0xffb47aff};
 
   private static final int INV_COLS = 5, INV_ROWS = 4, INV_SLOTS = INV_COLS * INV_ROWS;
-  public static final int ITEM_WOOD = 0, ITEM_STONE = 1, ITEM_RAGS = 2, ITEM_BANDAGE = 3, ITEM_ALCOHOL = 4;
+ public static final int ITEM_WOOD = 0, ITEM_STONE = 1, ITEM_RAGS = 2, ITEM_BANDAGE = 3, ITEM_ALCOHOL = 4;
   public static final int ITEM_ANTIBIOTICS = 5, ITEM_SPLINT = 6, ITEM_BERRIES = 7, ITEM_RATION = 8, ITEM_WATER = 9;
   public static final int ITEM_BATTERY = 10, ITEM_SCRAP = 11, ITEM_FLASHLIGHT = 12, ITEM_SPEAR = 13, ITEM_SLEDGE = 14;
   public static final int ITEM_PISTOL = 15, ITEM_AMMO = 16, ITEM_REPAIRKIT = 17, ITEM_BACKPACK = 18;
   public static final int ITEM_SAPLING = 19, ITEM_ROD = 20, ITEM_RAW_FISH = 21, ITEM_COOKED_FISH = 22;
   public static final int ITEM_HOE = 23, ITEM_SEEDS = 24, ITEM_WHEAT = 25, ITEM_BREAD = 26;
+  public static final int ITEM_CARROT = 27, ITEM_POTATO = 28, ITEM_BAKED_POTATO = 29;
   public static final int ITEM_BUCKET = 30, ITEM_MILK = 31, ITEM_EGG = 32, ITEM_RAW_MEAT = 33, ITEM_COOKED_MEAT = 34;
   public static final int ITEM_GAS_FULL = 35, ITEM_STORAGE_BOX = 36;
-  public static final int ITEM_COUNT = 37;  public static final int ITEM_COUNT = 35;
+  public static final int ITEM_COUNT = 37;
 
-  private static final String[] ITEM_NAMES = {"Metal Bucket", "Fresh Milk", "Chicken Egg", "Raw Meat", "Cooked Meat",
-      "Full Gas Can", "Storage Box" "Wood", "Stone", "Ripped Rags", "Sterile Bandage", "Alcohol Wipes",
+  private static final String[] ITEM_NAMES = {
+      "Wood", "Stone", "Ripped Rags", "Sterile Bandage", "Alcohol Wipes",
       "Antibiotics", "Wooden Splint", "Wild Berries", "Field Ration", "Clean Water",
       "Battery", "Scrap Metal", "Flashlight", "Wooden Spear", "Heavy Sledge",
       "Handmade Pistol", "9mm Ammo", "Car Repair Kit", "Canvas Pack",
       "Tree Sapling", "Fishing Rod", "Raw Fish", "Cooked Fish",
       "Wooden Hoe", "Wheat Seeds", "Wheat", "Fresh Bread",
       "Carrot", "Potato", "Baked Potato",
-      "Metal Bucket", "Fresh Milk", "Chicken Egg", "Raw Meat", "Cooked Meat"
+      "Metal Bucket", "Fresh Milk", "Chicken Egg", "Raw Meat", "Cooked Meat",
+      "Full Gas Can", "Storage Box"
   };
-  private static final String[] ITEM_DESCS = {"Cook at Campfire for +55 Hunger", "Restores +55 Hunger & +10 HP",
-      "Refuels a working car (+100% fuel)", "Use near a working car to expand trunk to 40 slots"      "Building & crafting material", "Sturdy building material",
+  private static final String[] ITEM_DESCS = {
+      "Building & crafting material", "Sturdy building material",
       "Stops bleeding. 45% infection risk!", "Safely stops bleeding & heals",
       "Disinfects wounds & cures early infection", "Cures advanced infection",
       "Fixes broken leg & restores run speed", "Restores +18 Hunger, +5 Thirst",
@@ -102,9 +104,9 @@ public class GameView extends View {
       "Eat (+16 Hunger), plant, or lure Pigs", "Plant on farmland or bake at Campfire",
       "Restores +35 Hunger", "Hold & use on a Cow to collect Milk",
       "Restores +30 Thirst, +10 Hunger & cures Inf", "Restores +18 Hunger",
-      "Cook at Campfire for +55 Hunger", "Restores +55 Hunger & +10 HP"
-0.80f, 0.70f, 0.15f, 0.60f, 0.50f,
-      2.20f, 1.80f};
+      "Cook at Campfire for +55 Hunger", "Restores +55 Hunger & +10 HP",
+      "Refuels a working car (+100% fuel)", "Use near a working car to expand trunk to 40 slots"
+  };
   private static final float[] ITEM_WEIGHTS = {
       1.2f, 1.8f, 0.15f, 0.20f, 0.15f,
       0.10f, 0.60f, 0.20f, 0.50f, 0.60f,
@@ -113,16 +115,14 @@ public class GameView extends View {
       0.30f, 0.90f, 0.50f, 0.45f,
       1.00f, 0.05f, 0.15f, 0.35f,
       0.20f, 0.25f, 0.25f,
-      0.80f, 0.70f, 0.15f, 0.60f, 0.50f
-10, 1, 8, 8, 1, 20, 15, 8, 12, 12, 8, 1, 4, 12, 8, 8,
-      2, 2};
+      0.80f, 0.70f, 0.15f, 0.60f, 0.50f,
+      2.20f, 1.80f
+  };
   private static final int[] ITEM_MAX_STACK = {
       10, 10, 10, 10, 10, 10, 5, 10, 8, 5, 6, 20, 1, 1, 1, 1, 30, 2, 2,
-      10, 1, 8, 8, 1, 20, 15, 8, 12, 12, 8, 1, 4, 12, 8, 8
-  };
-
-  private static final int WEP_BAT = 0, WEP_SPEAR = 1, WEP_SLEDGE = 2, WEP_PISTOL = 3;
-  private static final int WEP_ROD = 4, WEP_HOE = 5, WEP_BUCKET = 6;
+      10, 1, 8, 8, 1, 20, 15, 8, 12, 12, 8, 1, 4, 12, 8, 8,
+      2, 2
+  };  private static final int WEP_ROD = 4, WEP_HOE = 5, WEP_BUCKET = 6;
   private static final int WEP_SAPLING = 7, WEP_SEEDS = 8, WEP_WHEAT = 9, WEP_CARROT = 10, WEP_POTATO = 11;
   private int currentWeapon = WEP_BAT;
 
