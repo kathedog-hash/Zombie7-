@@ -122,8 +122,9 @@ public class GameView extends View {
       10, 10, 10, 10, 10, 10, 5, 10, 8, 5, 6, 20, 1, 1, 1, 1, 30, 2, 2,
       10, 1, 8, 8, 1, 20, 15, 8, 12, 12, 8, 1, 4, 12, 8, 8,
       2, 2
-  };  private static final int WEP_ROD = 4, WEP_HOE = 5, WEP_BUCKET = 6;
-  private static final int WEP_SAPLING = 7, WEP_SEEDS = 8, WEP_WHEAT = 9, WEP_CARROT = 10, WEP_POTATO = 11;
+};
+  private static final int WEP_BAT = 0, WEP_SPEAR = 1, WEP_SLEDGE = 2, WEP_PISTOL = 3;
+  private static final int WEP_ROD = 4, WEP_HOE = 5, WEP_BUCKET = 6;  private static final int WEP_SAPLING = 7, WEP_SEEDS = 8, WEP_WHEAT = 9, WEP_CARROT = 10, WEP_POTATO = 11;
   private int currentWeapon = WEP_BAT;
 
   private final SharedPreferences prefs;
