@@ -4239,24 +4239,7 @@ public class GameView extends View {
       }
     }
     
-        Map.Entry<Long, Float> ent = it.next();
-        float rem = ent.getValue() - dt * (raining ? 1.4f : 1.0f);
-        if (rem <= 0f) {
-          long key = ent.getKey();
-          int tx = (int) (key >> 32), ty = (int) (key & 0xffffffffL);
-          int hash = cellHash(tx, ty);
-          float trX = treeWorldX(tx, hash), trY = treeWorldY(ty, hash);
-          if (Math.hypot(px - trX, py - trY) > 18f && !structures.containsKey(gridKey((int) Math.floor(trX / GRID_SIZE), (int) Math.floor(trY / GRID_SIZE)))) {
-            choppedTrees.remove(key);
-            it.remove();
-          } else {
-            ent.setValue(15f);
-          }
-        } else {
-          ent.setValue(rem);
-        }
-      }
-    }
+        
 
     for (FarmCrop fc : farmCrops.values()) {
       fc.watered = isNearWaterForCrop(fc.gx, fc.gy);
