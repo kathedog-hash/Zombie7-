@@ -4238,9 +4238,7 @@ public class GameView extends View {
         }
       }
     }
-    if (!choppedTreeTimers.isEmpty()) {
-      Iterator<Map.Entry<Long, Float>> it = choppedTreeTimers.entrySet().iterator();
-      while (it.hasNext()) {
+    
         Map.Entry<Long, Float> ent = it.next();
         float rem = ent.getValue() - dt * (raining ? 1.4f : 1.0f);
         if (rem <= 0f) {
