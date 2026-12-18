@@ -4333,8 +4333,9 @@ dayTime = (dayTime + timeRate / 260f) % 1.0f;    if (dayTime < oldDayTime) dayCo
           activeComp.moving = true;
         }
 
-        int ramDmg = (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) ? 35 : 25;        for (Zombie z : zombies) {
-          if (z.alive && Math.hypot(z.x - px, z.y - py) < 18f) 
+        int ramDmg = (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) ? 35 : 25;
+        for (Zombie z : zombies) {
+          if (z.alive && Math.hypot(z.x - px, z.y - py) < 18f) {
             damageZombie(z, ramDmg, moveX * 220f, moveY * 220f);
             sfxFlags |= 2;
           }
@@ -4347,6 +4348,17 @@ dayTime = (dayTime + timeRate / 260f) % 1.0f;    if (dayTime < oldDayTime) dayCo
         }
       } else {
         if (moving && drivenCar.fuel <= 0f && lowFuelMsgCooldown <= 0f) {
+          lowFuelMsgCooldown = 2.0f;
+          floatingTexts.add(new FloatingText(px, py - 18f,
+              getItemCount(ITEM_BATTERY) > 0 ? "Out of Fuel! Tap FUEL+ [R]" : "Out of Fuel! Need Battery", 0xffff7a7a));
+        }
+        drivenCar.x = px; drivenCar.y = py;
+        if (activeComp != null && !activeComp.waiting) {
+          activeComp.x = px; activeComp.y = py;
+          activeComp.moving = false;
+        }
+      }
+    } else {        if (moving && drivenCar.fuel <= 0f && lowFuelMsgCooldown <= 0f) {
           lowFuelMsgCooldown = 2.0f;
           floatingTexts.add(new FloatingText(px, py - 18f,
               getItemCount(ITEM_BATTERY) > 0 ? "Out of Fuel! Tap FUEL+ [R]" : "Out of Fuel! Need Battery", 0xffff7a7a));
