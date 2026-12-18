@@ -3755,7 +3755,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
   }
   private void drawChestModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
-    float mW = Math.min(w - 32f * dp, 480f * dp), mH = Math.min(h - 14f * dp, 296f * dp);
+    float mW = Math.min(w - 32f * dp, 460f * dp), mH = Math.min(h - 14f * dp, 270f * dp);
     float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
@@ -3763,31 +3763,29 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     boolean isPack = (openCompanionPack != null);
     boolean isTrunk = (openTrunkCar != null);
     String title = isPack ? (openCompanionPack.name + "'s Pack") : (isTrunk ? "CAR TRUNK" : "STORAGE CRATE");
-    uiPaint.setTextSize(14.5f * dp);
-    drawShadowTextCol(c, title, mL + 14f * dp, mT + 22f * dp, dp, isPack ? 0xff6bd6ff : (isTrunk ? 0xff5eff82 : 0xffffc44d));
-    uiPaint.setTextSize(9.5f * dp);
-    String subHdr = isTrunk
-        ? String.format(Locale.US, "Fuel: %d%%  •  Cash: $%d", (int) openTrunkCar.fuel, getItemCount(ITEM_CASH))
-        : "Double-tap slot to move stack (Cash moves too!)";
-    drawShadowTextCol(c, subHdr, mL + 135f * dp, mT + 21f * dp, dp, 0xffb8c7db);
-    modalCloseRect.set(mL + mW - 34f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 31f * dp);
-    drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12.5f);
+    uiPaint.setTextSize(14f * dp);
+    drawShadowTextCol(c, title, mL + 14f * dp, mT + 20f * dp, dp, isPack ? 0xff6bd6ff : (isTrunk ? 0xff5eff82 : 0xffffc44d));
+    
+    modalCloseRect.set(mL + mW - 32f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 30f * dp);
+    drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12f);
 
-    float halfW = (mW - 36f * dp) / 2f;
-    float gridT = mT + 32f * dp;
+    float halfW = (mW - 32f * dp) / 2f;
+    float gridT = mT + 30f * dp;
     InvSlot[] chestSlots = getOpenContainerSlots();
-    String leftTitle = isPack ? "Companion Pack" : (isTrunk ? "Trunk (32)" : "Chest (32)");
-    drawSubGrid(c, dp, mL + 13f * dp, gridT, halfW, leftTitle, chestSlots, chestSlotRects, selectedChestSlot);
-    drawSubGrid(c, dp, mL + 23f * dp + halfW, gridT, halfW, "Backpack (32)", inventory, invSlotRects, selectedInvSlot);
+    String leftTitle = isPack ? "Pack (32)" : (isTrunk ? "Trunk (32)" : "Chest (32)");
+    
+    drawSubGrid(c, dp, mL + 12f * dp, gridT, halfW, leftTitle, chestSlots, chestSlotRects, selectedChestSlot);
+    drawSubGrid(c, dp, mL + 20f * dp + halfW, gridT, halfW, "Backpack (32)", inventory, invSlotRects, selectedInvSlot);
 
-    InvSlot focused = chestLastFocusedChest
-        ? ((chestSlots != null && selectedChestSlot >= 0 && selectedChestSlot < INV_SLOTS) ? chestSlots[selectedChestSlot] : null)
-        : ((selectedInvSlot >= 0 && selectedInvSlot < INV_SLOTS) ? inventory[selectedInvSlot] : null);
-    float infoY = mT + mH - 42f * dp;
-    if (focused != null && !focused.isEmpty()) {
-      uiPaint.setTextSize(9.5f * dp);
-      drawShadowTextCol(c, ITEM_NAMES[focused.type] + " — " + ITEM_DESCS[focused.type], mL + 14f * dp, infoY, dp, 0xffe8c266);
-    }
+    float bH = 28f * dp, bY = mT + mH - bH - 12f * dp, gap = 8f * dp;
+    float bw = (mW - 28f * dp - gap) / 2f;
+    
+    chestStoreAllRect.set(mL + 14f * dp, bY, mL + 14f * dp + bw, bY + bH);
+    chestTakeAllRect.set(chestStoreAllRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
+
+    drawSmallButton(c, dp, chestStoreAllRect, "STORE ALL ➔", 0xff524029, 10f);
+    drawSmallButton(c, dp, chestTakeAllRect, "⬅ TAKE ALL", 0xff366e3d, 10f);
+  }
 
     float bH = 24f * dp, bY = mT + mH - bH - 9f * dp, gap = 4f * dp;
     float bw = (mW - 28f * dp - gap * 5f) / 6f;
@@ -6963,35 +6961,43 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
       return true;
     }
 
-    if (chestOpen) {
+   if (chestOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
           chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; return true;
         }
-        long now = System.currentTimeMillis();
         for (int i = 0; i < INV_SLOTS; i++) {
-          if (chestSlotRects[i].contains(tx, ty)) {
-            selectedChestSlot = i; chestLastFocusedChest = true;
-            if (lastSlotTapIdx == i && lastSlotTapWasChest && (now - lastSlotTapTime) < 320L) transferFromChest(true);
-            lastSlotTapIdx = i; lastSlotTapWasChest = true; lastSlotTapTime = now;
-            return true;
-          }
-          if (invSlotRects[i].contains(tx, ty)) {
-            selectedInvSlot = i; chestLastFocusedChest = false;
-            if (lastSlotTapIdx == i && !lastSlotTapWasChest && (now - lastSlotTapTime) < 320L) transferToChest(true);
-            lastSlotTapIdx = i; lastSlotTapWasChest = false; lastSlotTapTime = now;
-            return true;
-          }
+          if (chestSlotRects[i].contains(tx, ty)) { selectedChestSlot = i; chestLastFocusedChest = true; return true; }
+          if (invSlotRects[i].contains(tx, ty)) { selectedInvSlot = i; chestLastFocusedChest = false; return true; }
         }
-        if (chestTakeOneRect.contains(tx, ty)) { transferFromChest(false); return true; }
-        if (chestTakeAllRect.contains(tx, ty)) { transferFromChest(true); return true; }
-        if (chestStoreOneRect.contains(tx, ty)) { transferToChest(false); return true; }
-        if (chestStoreAllRect.contains(tx, ty)) { transferToChest(true); return true; }
-        if (chestQuickStackRect.contains(tx, ty)) { quickStackToChest(); return true; }
-        if (chestSortRect.contains(tx, ty)) {
+        if (chestStoreAllRect.contains(tx, ty)) {
           InvSlot[] slots = getOpenContainerSlots();
-          if (slots != null) sortAndMergeSlots(slots);
-          sortAndMergeSlots(inventory);
+          if (slots != null) {
+            for (InvSlot s : inventory) {
+              if (!s.isEmpty()) {
+                addItemToSlots(slots, s.type, s.count);
+                s.clear();
+              }
+            }
+            syncResources();
+            sfxFlags |= 8;
+            floatingTexts.add(new FloatingText(px, py - 15f, "Stored All Items!", 0xff7ae070));
+          }
+          return true;
+        }
+        if (chestTakeAllRect.contains(tx, ty)) {
+          InvSlot[] slots = getOpenContainerSlots();
+          if (slots != null) {
+            for (InvSlot cs : slots) {
+              if (!cs.isEmpty()) {
+                addItem(cs.type, cs.count);
+                cs.clear();
+              }
+            }
+            syncResources();
+            sfxFlags |= 8;
+            floatingTexts.add(new FloatingText(px, py - 15f, "Took All Items!", 0xff7ae070));
+          }
           return true;
         }
       }
