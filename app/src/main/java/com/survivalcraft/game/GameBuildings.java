@@ -73,6 +73,12 @@ public class GameBuildings {
           drawGasStationExterior(c, l, t, r, btm, b);
         }
         drawGasPumpsAndCanopy(c, l, r, btm, b);
+      } else if (b.biome == BIOME_CITY) {
+        if (b.contains(playerX, playerY)) {
+          drawCityInterior(c, l, t, r, btm, b);
+        } else {
+          drawCityExterior(c, l, t, r, btm, b);
+        }
       } else {
         if (b.contains(playerX, playerY)) {
           drawInterior(c, l, t, r, btm, b);
@@ -80,6 +86,184 @@ public class GameBuildings {
           drawExterior(c, l, t, r, btm, b);
         }
       }
+    }
+  }
+
+  // =========================================================================
+  // GRITTY POST-APOCALYPTIC CITY BUILDINGS (Guns / Meds / Bank / Urban)
+  // =========================================================================
+  private void drawCityExterior(Canvas c, float l, float t, float r, float btm, Building b) {
+    // Deep drop shadow
+    pFill.setColor(0x66000000);
+    c.drawRect(l - 5f, btm - 4f, r + 7f, btm + 8f, pFill);
+
+    float roofBottom = t + b.h * 0.42f;
+    boolean isMed = (b.type == TYPE_CLINIC || b.type == TYPE_PHARMACY);
+    boolean isArmory = (b.type == TYPE_HARDWARE || b.type == TYPE_POLICE);
+    boolean isBank = (b.type == TYPE_DINER);
+
+    // Wall color by district role
+    int wallCol = 0xff6b7078; // Concrete gray
+    int blockLine = 0xff4c5159;
+    if (isMed) { wallCol = 0xff9aa1ab; blockLine = 0xff707680; }
+    else if (isArmory) { wallCol = 0xff4c5259; blockLine = 0xff32363b; }
+    else if (isBank) { wallCol = 0xff5e5852; blockLine = 0xff3e3935; }
+    else if (b.style % 2 == 0) { wallCol = 0xff6b4238; blockLine = 0xff472922; } // Weathered dark brick
+
+    // Draw main wall
+    pFill.setColor(wallCol);
+    c.drawRect(l, roofBottom - 2f, r, btm, pFill);
+
+    // Cinderblock / brick lines
+    pStroke.setColor(blockLine);
+    pStroke.setStrokeWidth(1.5f);
+    for (float ly = roofBottom + 6f; ly < btm; ly += 7f) {
+      c.drawLine(l, ly, r, ly, pStroke);
+    }
+    for (float lx = l + 12f; lx < r; lx += 16f) {
+      c.drawLine(lx, roofBottom, lx, btm, pStroke);
+    }
+
+    // Grime & dirt along bottom foundation
+    pFill.setColor(0x55181a1c);
+    c.drawRect(l, btm - 9f, r, btm, pFill);
+
+    // Graffiti tag marks on left wall
+    pStroke.setColor((b.style % 2 == 0) ? 0xaaeceff4 : 0xaaeb4d4b);
+    pStroke.setStrokeWidth(1.4f);
+    c.drawLine(l + 6f, btm - 18f, l + 14f, btm - 12f, pStroke);
+    c.drawLine(l + 14f, btm - 18f, l + 7f, btm - 11f, pStroke);
+    c.drawLine(l + 16f, btm - 15f, l + 22f, btm - 15f, pStroke);
+
+    // Flat weathered tar/gravel roof
+    pFill.setColor(0xff2c3036);
+    c.drawRect(l - 4f, t - 4f, r + 4f, roofBottom, pFill);
+
+    // Raised concrete parapet border around roof
+    pStroke.setColor(0xff5a6069);
+    pStroke.setStrokeWidth(3f);
+    c.drawRect(l - 3f, t - 3f, r + 3f, roofBottom - 1f, pStroke);
+
+    // Rooftop AC Unit & Vent Box
+    float acX = l + b.w * 0.62f, acY = t + 4f;
+    pFill.setColor(0xff6c7480);
+    c.drawRect(acX, acY, acX + 18f, acY + 13f, pFill);
+    pStroke.setColor(0xff383d45); pStroke.setStrokeWidth(1.5f);
+    c.drawRect(acX, acY, acX + 18f, acY + 13f, pStroke);
+    pFill.setColor(0xff23272e);
+    c.drawCircle(acX + 9f, acY + 6.5f, 4f, pFill);
+
+    // Snow cap if in snow biome
+    if (b.biome == BIOME_SNOW) {
+      pFill.setColor(0xfff0f6fc);
+      c.drawRect(l - 4f, t - 4f, r + 4f, t + 4f, pFill);
+    }
+
+    // Overgrown creeping vines on roof & left corner
+    pFill.setColor(0xff1e471a);
+    c.drawCircle(l + 2f, t + 3f, 7f, pFill);
+    c.drawCircle(l + 10f, t + 1f, 6f, pFill);
+    c.drawCircle(l + 4f, t + 12f, 6f, pFill);
+    c.drawCircle(l + 6f, roofBottom + 3f, 6f, pFill);
+    pFill.setColor(0xff347528);
+    c.drawCircle(l + 4f, t + 5f, 4.5f, pFill);
+    c.drawCircle(l + 12f, t + 3f, 4f, pFill);
+    c.drawCircle(l + 3f, roofBottom + 1f, 4f, pFill);
+
+    // Dark broken windows + wooden planks nailed across
+    float winY = roofBottom + 8f, winW = 16f, winH = 16f;
+    float wL = l + 10f, wR = r - 10f - winW;
+    pFill.setColor(0xff15191f);
+    c.drawRect(wL, winY, wL + winW, winY + winH, pFill);
+    c.drawRect(wR, winY, wR + winW, winY + winH, pFill);
+    pStroke.setColor(0xff2b3038); pStroke.setStrokeWidth(2f);
+    c.drawRect(wL, winY, wL + winW, winY + winH, pStroke);
+    c.drawRect(wR, winY, wR + winW, winY + winH, pStroke);
+
+    // Boarded planks or Bank bars
+    if (isBank) {
+      pStroke.setColor(0xff9aa3ad); pStroke.setStrokeWidth(1.5f);
+      for (float bx = wL + 4f; bx < wL + winW; bx += 4f) c.drawLine(bx, winY, bx, winY + winH, pStroke);
+      for (float bx = wR + 4f; bx < wR + winW; bx += 4f) c.drawLine(bx, winY, bx, winY + winH, pStroke);
+    } else {
+      pFill.setColor(0xff6b4728);
+      c.drawRect(wL - 1f, winY + 3f, wL + winW + 1f, winY + 7f, pFill);
+      c.drawRect(wL - 1f, winY + 10f, wL + winW + 1f, winY + 14f, pFill);
+      c.drawRect(wR - 1f, winY + 4f, wR + winW + 1f, winY + 8f, pFill);
+      c.drawRect(wR - 1f, winY + 11f, wR + winW + 1f, winY + 15f, pFill);
+    }
+
+    // Doorway & steel shutter frame
+    float doorW = 32f, doorL = l + (b.w - doorW) / 2f;
+    pFill.setColor(0xff14171a);
+    c.drawRect(doorL, btm - 22f, doorL + doorW, btm, pFill);
+    pFill.setColor(isArmory ? 0xff3b424a : 0xff4c535e);
+    c.drawRect(doorL - 2f, btm - 25f, doorL + doorW + 2f, btm - 21f, pFill);
+
+    // Thematic Sign Badges on Roof Fascia (Tied to Meds / Guns / Money)
+    float midX = l + b.w * 0.5f;
+    float signY = roofBottom - 7f;
+    if (isMed) {
+      // Bold White/Red Cross Medical Badge
+      pFill.setColor(0xfff0f4f8);
+      c.drawRect(midX - 9f, signY - 6f, midX + 9f, signY + 6f, pFill);
+      pFill.setColor(0xffd63031);
+      c.drawRect(midX - 2f, signY - 4.5f, midX + 2f, signY + 4.5f, pFill);
+      c.drawRect(midX - 5f, signY - 1.8f, midX + 5f, signY + 1.8f, pFill);
+    } else if (isArmory) {
+      // Tactical Armory Orange/Black Sign
+      pFill.setColor(0xff22262b);
+      c.drawRect(midX - 14f, signY - 5f, midX + 14f, signY + 5f, pFill);
+      pFill.setColor(0xffe67e22);
+      c.drawRect(midX - 12f, signY - 3f, midX + 12f, signY + 3f, pFill);
+      pFill.setColor(0xff1a1d21);
+      c.drawCircle(midX, signY, 2f, pFill);
+    } else if (isBank) {
+      // Bank Gold Trim Emblem
+      pFill.setColor(0xff24211c);
+      c.drawRect(midX - 12f, signY - 5f, midX + 12f, signY + 5f, pFill);
+      pFill.setColor(0xfff1c40f);
+      c.drawRect(midX - 9f, signY - 3f, midX + 9f, signY + 3f, pFill);
+    }
+  }
+
+  private void drawCityInterior(Canvas c, float l, float t, float r, float btm, Building b) {
+    // Gritty tiled concrete floor
+    pFill.setColor(0xff4a5058);
+    c.drawRect(l, t, r, btm, pFill);
+
+    pStroke.setColor(0xff383d45);
+    pStroke.setStrokeWidth(1f);
+    for (float fx = l + 10f; fx < r - 4f; fx += 10f) c.drawLine(fx, t + 4f, fx, btm - 4f, pStroke);
+    for (float fy = t + 10f; fy < btm - 4f; fy += 10f) c.drawLine(l + 4f, fy, r - 4f, fy, pStroke);
+
+    // Concrete interior walls
+    pFill.setColor(0xff262a30);
+    c.drawRect(l, t, r, t + 5f, pFill);
+    c.drawRect(l, t, l + 5f, btm, pFill);
+    c.drawRect(r - 5f, t, r, btm, pFill);
+    float doorW = 34f, doorL = l + (b.w - doorW) / 2f, doorR = doorL + doorW;
+    c.drawRect(l, btm - 5f, doorL, btm, pFill);
+    c.drawRect(doorR, btm - 5f, r, btm, pFill);
+
+    boolean isMed = (b.type == TYPE_CLINIC || b.type == TYPE_PHARMACY);
+    boolean isArmory = (b.type == TYPE_HARDWARE || b.type == TYPE_POLICE);
+
+    // Metal Supply Counter
+    pFill.setColor(isMed ? 0xffcbd3de : (isArmory ? 0xff3b424d : 0xff6e573e));
+    c.drawRect(r - 36f, t + 8f, r - 7f, t + 22f, pFill);
+
+    // Supply Crates / Med Beds
+    if (isMed) {
+      pFill.setColor(0xffdde3eb);
+      c.drawRect(l + 8f, t + 8f, l + 34f, t + 18f, pFill);
+      pFill.setColor(0xffd63031);
+      c.drawRect(l + 18f, t + 10f, l + 24f, t + 16f, pFill);
+    } else {
+      pFill.setColor(0xff4c5e3a);
+      c.drawRect(l + 8f, t + 8f, l + 22f, t + 18f, pFill);
+      pFill.setColor(0xff6b5235);
+      c.drawRect(l + 24f, t + 8f, l + 36f, t + 18f, pFill);
     }
   }
 
@@ -158,14 +342,12 @@ public class GameBuildings {
   }
 
   private void drawGasPumpsAndCanopy(Canvas c, float l, float r, float btm, Building b) {
-    // Concrete pad in front
     pFill.setColor(0xff5b616b);
     c.drawRect(l + 4f, btm + 2f, r - 4f, btm + 26f, pFill);
     pStroke.setColor(0xff3e434a); pStroke.setStrokeWidth(1.5f);
     c.drawRect(l + 4f, btm + 2f, r - 4f, btm + 26f, pStroke);
 
     float midX = (l + r) * 0.5f;
-    // Left & Right Fuel Pumps
     for (int side = -1; side <= 1; side += 2) {
       float px = midX + side * 16f;
       float py = btm + 10f;
@@ -175,7 +357,6 @@ public class GameBuildings {
       c.drawRect(px - 4f, py - 1f, px + 4f, py + 11f, pFill);
       pFill.setColor(0xffd5dde8);
       c.drawRect(px - 3f, py + 1f, px + 3f, py + 5f, pFill);
-      // Fuel reserve indicator dot (green if fuel left, gray if empty)
       pFill.setColor(b.fuelReserve > 1f ? 0xff5eff82 : 0xff6b7280);
       c.drawRect(px - 2f, py + 2f, px + 2f, py + 4f, pFill);
     }
