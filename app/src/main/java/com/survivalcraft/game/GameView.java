@@ -3753,7 +3753,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     }
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
-  private void drawChestModal(Canvas c, int w, int h, float dp) {
+ private void drawChestModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
     float mW = Math.min(w - 32f * dp, 460f * dp), mH = Math.min(h - 14f * dp, 270f * dp);
     float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
@@ -3785,23 +3785,6 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
 
     drawSmallButton(c, dp, chestStoreAllRect, "STORE ALL ➔", 0xff524029, 10f);
     drawSmallButton(c, dp, chestTakeAllRect, "⬅ TAKE ALL", 0xff366e3d, 10f);
-  }
-
-    float bH = 24f * dp, bY = mT + mH - bH - 9f * dp, gap = 4f * dp;
-    float bw = (mW - 28f * dp - gap * 5f) / 6f;
-    chestTakeOneRect.set(mL + 14f * dp, bY, mL + 14f * dp + bw, bY + bH);
-    chestTakeAllRect.set(chestTakeOneRect.right + gap, bY, chestTakeOneRect.right + gap + bw, bY + bH);
-    chestStoreOneRect.set(chestTakeAllRect.right + gap, bY, chestTakeAllRect.right + gap + bw, bY + bH);
-    chestStoreAllRect.set(chestStoreOneRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
-    chestQuickStackRect.set(chestStoreAllRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
-    chestSortRect.set(chestQuickStackRect.right + gap, bY, chestQuickStackRect.right + gap + bw, bY + bH);
-
-    drawSmallButton(c, dp, chestTakeOneRect, "TAKE 1", 0xff2f5438, 8.2f);
-    drawSmallButton(c, dp, chestTakeAllRect, "TAKE ALL", 0xff366e3d, 8.2f);
-    drawSmallButton(c, dp, chestStoreOneRect, "STORE 1", 0xff524029, 8.2f);
-    drawSmallButton(c, dp, chestStoreAllRect, "STORE ALL", 0xff6b502b, 8.2f);
-    drawSmallButton(c, dp, chestQuickStackRect, "Q-STACK", 0xff2d4a66, 8.2f);
-    drawSmallButton(c, dp, chestSortRect, "SORT", 0xff384152, 8.2f);
   }
 
   private void drawSubGrid(Canvas c, float dp, float left, float top, float width, String title, InvSlot[] slots, RectF[] rects, int selIdx) {
