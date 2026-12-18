@@ -40,7 +40,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class GameView extends View {
-  private static final float VIRTUAL_HEIGHT = 240f;
+  private static final float VIRTUAL_HEIGHT = 320f;
   private static final float GRID_SIZE = 16f;
   private static final float SWING_DURATION = 0.22f;
 
