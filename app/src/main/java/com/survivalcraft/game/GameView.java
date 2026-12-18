@@ -974,17 +974,35 @@ private static final int[] ITEM_MAX_STACK = {
     }
   }
 
-  private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
-    if (isInsideAnySafeZone(bx + bw / 2f, by + bh / 2f, 54f)) return;
-  if (isHighway(bx + bw / 2f, by + bh / 2f, Math.max(bw, bh) / 2f + 16f)) return; 
-  if (!overlapsLakeRect(bx, by, bw, bh)) {    if (isInsideAnySafeZone(bx + bw / 2f, by + bh / 2f, 54f)) return;
-    if (!overlapsLakeRect(bx, by, bw, bh)) {
-      GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
-      buildingManager.buildings.add(b);
-      if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
+private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
+    GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
+    float cx = b.x + b.w / 2f, cy = b.y + b.h / 2f;
+    if (isInsideAnySafeZone(cx, cy, Math.max(b.w, b.h) / 2f + 28f)) return;
+
+    int gx0 = (int) Math.floor((b.x - 24f) / GRID_SIZE);
+    int gx1 = (int) Math.floor((b.x + b.w + 24f) / GRID_SIZE);
+    int gy0 = (int) Math.floor((b.y - 24f) / GRID_SIZE);
+    int gy1 = (int) Math.floor((b.y + b.h + 24f) / GRID_SIZE);
+    for (int gx = gx0; gx <= gx1; gx++) {
+      for (int gy = gy0; gy <= gy1; gy++) {
+        if (isHighwayTile(gx, gy)) return;
+      }
     }
+
+    if (overlapsLakeRect(b.x, b.y, b.w, b.h)) return;
+
+    float minSpacing = GameBuildings.isCabin(type, bBiome, name) ? 260f : 12f;
+    for (GameBuildings.Building ex : buildingManager.buildings) {
+      if (b.x + b.w + minSpacing > ex.x && b.x - minSpacing < ex.x + ex.w
+          && b.y + b.h + minSpacing > ex.y && b.y - minSpacing < ex.y + ex.h) {
+        return;
+      }
+    }
+
+    buildingManager.buildings.add(b);
+    if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
   }
-  }
+
   private void spawnSectorBuildings(int sx, int sy) {
     float cx = sx * 256f, cy = sy * 256f;
     int bType = getBiome(cx, cy);
@@ -996,7 +1014,7 @@ private static final int[] ITEM_MAX_STACK = {
     float bw = 96f, bh = 74f;
     int h = cellHash(sx, sy);
     if (sx == 0 && sy == 0) {
-      addBuildingIfDry(120f, -110f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
+      addBuildingIfDry(120f, -205f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
       addBuildingIfDry(-155f, -120f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Workshop");
       trashCans.add(new TrashCan(65f, -65f));
       trashCans.add(new TrashCan(-75f, -65f));
@@ -1023,11 +1041,12 @@ private static final int[] ITEM_MAX_STACK = {
       if ((h % 5) == 0) {
         addBuildingIfDry(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven");
       }
-    } else if ((h % 4) == 0) {
+    } else if ((h % 14) == 0) {
       float offX = ((h % 7) - 3) * 20f, offY = (((h >> 4) % 7) - 3) * 20f;
       addBuildingIfDry(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cabin");
     }
   }
+}
 
   private void syncResources() {
     wood = getItemCount(ITEM_WOOD);
