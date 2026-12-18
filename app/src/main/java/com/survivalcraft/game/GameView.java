@@ -5885,8 +5885,7 @@ public class GameView extends View {
         choppedTrees.add(key);
         choppedTreeTimers.put(key, 180f);
         sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.1f;
-        giveOrDropItem(ITEM_WOOD, 3, trX, trY, "+3 Wood" 0xffe6ba7a);
-        if (++treesChoppedForSapling >= 5) {
+        giveOrDropItem(ITEM_WOOD, 3, trX, trY, "+3 Wood", 0xffe6ba7a);        if (++treesChoppedForSapling >= 5) {
           treesChoppedForSapling = 0;
           giveOrDropItem(ITEM_SAPLING, 1, trX, trY - 4f, "+1 Sapling", 0xff8ce06c);
         }
