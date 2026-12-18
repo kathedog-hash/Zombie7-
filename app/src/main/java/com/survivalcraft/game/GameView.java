@@ -75,12 +75,11 @@ public class GameView extends View {
   public static final int ITEM_BUCKET = 30, ITEM_MILK = 31, ITEM_EGG = 32, ITEM_RAW_MEAT = 33, ITEM_COOKED_MEAT = 34;
   public static final int ITEM_GAS_FULL = 35, ITEM_STORAGE_BOX = 36;
   public static final int ITEM_CASH = 37, ITEM_EMPTY_BOTTLE = 38, ITEM_MEDKIT = 39;
-  // 5 Rare Found Guns (Cabins & Cities)
   public static final int ITEM_GUN_REVOLVER = 40, ITEM_GUN_SAWEDOFF = 41, ITEM_GUN_BOLT = 42, ITEM_GUN_SMG = 43, ITEM_GUN_CARBINE = 44;
-  // 10 Settlement Shop Guns (Weakest -> Strongest)
   public static final int ITEM_GUN_POCKET380 = 45, ITEM_GUN_PATROL9 = 46, ITEM_GUN_COMBAT = 47, ITEM_GUN_PUMP = 48, ITEM_GUN_HUNTING = 49;
   public static final int ITEM_GUN_POLICE = 50, ITEM_GUN_ASSAULT = 51, ITEM_GUN_BATTLE = 52, ITEM_GUN_SNIPER = 53, ITEM_GUN_RAILGUN = 54;
-  public static final int ITEM_COUNT = 55;
+  public static final int ITEM_GAS_EMPTY = 55;
+  public static final int ITEM_COUNT = 56;
 
   private static final String[] ITEM_NAMES = {
       "Wood", "Stone", "Ripped Rags", "Sterile Bandage", "Alcohol Wipes",
@@ -95,7 +94,8 @@ public class GameView extends View {
       "Cash", "Empty Bottle", "Field Medkit",
       "Rust Revolver", "Sawed-Off", "Bolt Rifle", "Tactical SMG", "Marksman Carbine",
       "Pocket .380", "Patrol 9mm", "Combat Pistol", "Pump Shotgun", "Hunting Rifle",
-      "Police Carbine", "Assault Rifle", "Battle Rifle", "Precision Sniper", "Pulse Railgun"
+      "Police Carbine", "Assault Rifle", "Battle Rifle", "Precision Sniper", "Pulse Railgun",
+      "Empty Gas Can"
   };
   private static final String[] ITEM_DESCS = {
       "Building & crafting material", "Sturdy building material",
@@ -103,7 +103,7 @@ public class GameView extends View {
       "Disinfects wounds & cures early infection", "Cures advanced infection",
       "Fixes broken leg & restores run speed", "Restores +18 Hunger, +5 Thirst",
       "Restores +35 Hunger, +20 Thirst", "Restores +40 Thirst & leaves Empty Bottle",
-      "Recharges flashlight or car fuel (+50%)", "Salvaged metal from trash/wrecks",
+      "Recharges flashlight (+55%)", "Salvaged metal from trash/wrecks",
       "Equippable light source [L]", "Long-reach wooden poke weapon",
       "Slow, high-damage stone crusher", "Crafted firearm (3 DMG). [G] to switch",
       "Ammunition for all firearms", "Repairs abandoned broken cars", "Increases max carry weight by +8kg",
@@ -125,7 +125,8 @@ public class GameView extends View {
       "Shop Gun • 7 DMG heavy pistol", "Shop Gun • 4x5 pellets buckshot",
       "Shop Gun • 13 DMG scoped rifle", "Shop Gun • 8 DMG fast carbine",
       "Shop Gun • 10 DMG full-auto rifle", "Shop Gun • 14 DMG heavy 7.62",
-      "Shop Gun • 26 DMG extreme range", "Shop Gun • 36 DMG armor-piercing"
+      "Shop Gun • 26 DMG extreme range", "Shop Gun • 36 DMG armor-piercing",
+      "Fill at a city Gas Station pump [E]"
   };
   private static final float[] ITEM_WEIGHTS = {
       1.2f, 1.8f, 0.15f, 0.20f, 0.15f,
@@ -140,7 +141,8 @@ public class GameView extends View {
       0.00f, 0.10f, 0.35f,
       1.50f, 2.00f, 2.60f, 2.10f, 2.40f,
       1.10f, 1.30f, 1.50f, 2.50f, 2.80f,
-      2.40f, 2.80f, 3.10f, 3.40f, 3.80f
+      2.40f, 2.80f, 3.10f, 3.40f, 3.80f,
+      0.60f
   };
   private static final int[] ITEM_MAX_STACK = {
       9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 1, 1, 1, 1, 9999, 9999, 9999,
@@ -148,7 +150,8 @@ public class GameView extends View {
       9999, 9999,
       Integer.MAX_VALUE, 9999, 9999,
       1, 1, 1, 1, 1,
-      1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      9999
   };
   private static final int[] ITEM_SELL_PRICE = {
       4, 5, 3, 18, 15,
@@ -163,7 +166,8 @@ public class GameView extends View {
       0, 3, 25,
       120, 220, 340, 480, 650,
       90, 160, 240, 350, 475,
-      650, 875, 1150, 1500, 2100
+      650, 875, 1150, 1500, 2100,
+      12
   };
   private static final int[] SHOP_GUN_ITEMS = {
       ITEM_GUN_POCKET380, ITEM_GUN_PATROL9, ITEM_GUN_COMBAT, ITEM_GUN_PUMP, ITEM_GUN_HUNTING,
@@ -271,7 +275,7 @@ public class GameView extends View {
   };
   private final RectF shopSellOneRect = new RectF(), shopSellAllRect = new RectF();
   private final RectF[] shopJobRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
-  private final RectF[] shopSupplyRects = {new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF[] shopSupplyRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
   private final Path minimapClip = new Path();
   private final RectF[] buildSlotRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
   private final RectF modalRect = new RectF(), modalCloseRect = new RectF();
@@ -288,10 +292,11 @@ public class GameView extends View {
   private final RectF tmpR1 = new RectF(), tmpR2 = new RectF(), tmpR3 = new RectF(), arcRect = new RectF();
   private final Rect srcGlowRect = new Rect(0, 0, 128, 128), srcConeRect = new Rect(0, 0, 128, 128);
 
- private int movePointerId = -1, aimPointerId = -1;
+  private int movePointerId = -1, aimPointerId = -1;
   private float joyX = 0f, joyY = 0f, joyOriginX = 0f, joyOriginY = 0f;
   private float aimOriginX = 0f, aimOriginY = 0f, aimStickX = 0f, aimStickY = 0f;
   private boolean touchMoving = false, touchAiming = false, moving = false, mouseFiring = false;
+
   private final boolean isChromebook;
   private boolean usedKeyboardOrMouse = false;
   private boolean kbUp = false, kbDown = false, kbLeft = false, kbRight = false, kbShift = false;
@@ -988,7 +993,7 @@ public class GameView extends View {
     return Math.max(base, insetR + 12f * dp);
   }
 
- private void clearInputState() {
+  private void clearInputState() {
     kbUp = kbDown = kbLeft = kbRight = kbShift = false;
     touchMoving = false;
     touchAiming = false;
@@ -1103,6 +1108,7 @@ public class GameView extends View {
     Random rng = new Random(((long) Math.round(b.x) * 73856093L) ^ ((long) Math.round(b.y) * 19349663L) ^ 0x5bd1e995L);
 
     boolean isCabin = GameBuildings.isCabin(b.type, b.biome, b.name);
+    boolean isGas = (b.type == GameBuildings.TYPE_GAS_STATION);
     boolean isCity = (b.biome == GameBuildings.BIOME_CITY);
     boolean isMed = (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY);
     boolean isHardware = (b.type == GameBuildings.TYPE_HARDWARE || b.type == GameBuildings.TYPE_POLICE);
@@ -1110,6 +1116,9 @@ public class GameView extends View {
 
     if (isCabin) {
       addItemToSlots(chest.chestSlots, ITEM_CASH, 95 + rng.nextInt(166));
+    } else if (isGas) {
+      addItemToSlots(chest.chestSlots, ITEM_CASH, 25 + rng.nextInt(55));
+      if (rng.nextFloat() < 0.65f) addItemToSlots(chest.chestSlots, rng.nextFloat() < 0.5f ? ITEM_GAS_FULL : ITEM_GAS_EMPTY, 1);
     } else if (isCity && rng.nextFloat() < 0.60f) {
       addItemToSlots(chest.chestSlots, ITEM_CASH, (b.type == GameBuildings.TYPE_DINER ? 35 : 20) + rng.nextInt(55));
     } else if (rng.nextFloat() < 0.25f) {
@@ -1122,7 +1131,7 @@ public class GameView extends View {
       addItemToSlots(chest.chestSlots, foundGuns[rng.nextInt(foundGuns.length)], 1);
     }
 
-    float emptyChance = isCabin ? 0.15f : (isMed || isHardware ? 0.50f : 0.58f);
+    float emptyChance = isCabin ? 0.15f : (isGas ? 0.30f : (isMed || isHardware ? 0.50f : 0.58f));
     if (rng.nextFloat() >= emptyChance) {
       int rolls = isCabin ? 2 : 1;
       for (int r = 0; r < rolls; r++) {
@@ -1133,22 +1142,27 @@ public class GameView extends View {
           else if (roll < 0.70f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
           else if (roll < 0.88f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 6 + rng.nextInt(7));
           else addItemToSlots(chest.chestSlots, ITEM_EMPTY_BOTTLE, 2);
+        } else if (isGas) {
+          if (roll < 0.38f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
+          else if (roll < 0.70f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
+          else addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
         } else if (isMed) {
           if (roll < 0.42f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1 + rng.nextInt(2));
           else if (roll < 0.75f) addItemToSlots(chest.chestSlots, ITEM_MEDKIT, 1);
           else addItemToSlots(chest.chestSlots, ITEM_SPLINT, 1);
         } else if (isHardware) {
-          if (roll < 0.35f) addItemToSlots(chest.chestSlots, ITEM_SCRAP, 1 + rng.nextInt(2));
-          else if (roll < 0.62f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_WOOD : ITEM_STONE, 2);
-          else if (roll < 0.82f) addItemToSlots(chest.chestSlots, ITEM_BATTERY, 1);
-          else if (roll < 0.95f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 4 + rng.nextInt(5));
+          if (roll < 0.32f) addItemToSlots(chest.chestSlots, ITEM_SCRAP, 1 + rng.nextInt(2));
+          else if (roll < 0.56f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_WOOD : ITEM_STONE, 2);
+          else if (roll < 0.75f) addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
+          else if (roll < 0.90f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 4 + rng.nextInt(5));
+          else if (roll < 0.96f) addItemToSlots(chest.chestSlots, ITEM_BATTERY, 1);
           else addItemToSlots(chest.chestSlots, ITEM_REPAIRKIT, 1);
         } else {
           if (roll < 0.34f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1);
           else if (roll < 0.56f) addItemToSlots(chest.chestSlots, ITEM_EMPTY_BOTTLE, 1);
           else if (roll < 0.74f) addItemToSlots(chest.chestSlots, ITEM_SEEDS, 1 + rng.nextInt(2));
           else if (roll < 0.88f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
-          else addItemToSlots(chest.chestSlots, ITEM_BATTERY, 1);
+          else addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
         }
       }
     }
@@ -1170,9 +1184,17 @@ public class GameView extends View {
       trashCans.add(new TrashCan(65f, -65f));
       trashCans.add(new TrashCan(-75f, -65f));
     } else if (isCitySector(sx, sy)) {
+      int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
+      boolean cityHasGas = (cellHash(rx * 7 + 1, ry * 13 + 3) % 2) == 0;
+      boolean isGasBlock = cityHasGas && (sx == rx * 3 + 1) && (sy == ry * 3 + 1);
+
       addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Gun & Armory");
       addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY, bBiome, "Med Supply");
-      addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,   bBiome, "City Clinic");
+      if (isGasBlock) {
+        addBuildingIfDry(cx - 125f, cy + 25f, 108f, 70f, GameBuildings.TYPE_GAS_STATION, bBiome, "Gas Station");
+      } else {
+        addBuildingIfDry(cx - 125f, cy + 25f, bw, bh, GameBuildings.TYPE_CLINIC, bBiome, "City Clinic");
+      }
       addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_DINER,    bBiome, "Bank & Trade");
       for (int lx = 0; lx < 16; lx++) {
         for (int ly = 0; ly < 16; ly++) {
@@ -1199,7 +1221,6 @@ public class GameView extends View {
       addBuildingIfDry(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "House");
     }
   }
-
   private void syncResources() {
     wood = getItemCount(ITEM_WOOD);
     stone = getItemCount(ITEM_STONE);
@@ -1398,6 +1419,35 @@ public class GameView extends View {
     if (g == ITEM_GUN_SAWEDOFF) return 4;
     if (g == ITEM_GUN_PUMP) return 5;
     return 1;
+  }
+
+  private GameBuildings.Building getNearbyGasPump(float x, float y, float radius) {
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (b.type == GameBuildings.TYPE_GAS_STATION && b.fuelReserve > 1f) {
+        if (Math.hypot(x - b.getPumpX(), y - b.getPumpY()) <= radius) return b;
+      }
+    }
+    return null;
+  }
+
+  private boolean tryFillGasCans() {
+    GameBuildings.Building station = getNearbyGasPump(px, py, 32f);
+    if (station == null) return false;
+    int empty = getItemCount(ITEM_GAS_EMPTY);
+    if (empty <= 0) {
+      floatingTexts.add(new FloatingText(px, py - 16f, "Need Empty Gas Can (Craft [C])", 0xffffa666));
+      return true;
+    }
+    int canFill = Math.min(empty, (int) (station.fuelReserve / 50f));
+    if (canFill <= 0 && station.fuelReserve >= 10f) canFill = 1;
+    if (canFill > 0) {
+      consumeItem(ITEM_GAS_EMPTY, canFill);
+      station.fuelReserve = Math.max(0f, station.fuelReserve - canFill * 50f);
+      giveOrDropItem(ITEM_GAS_FULL, canFill, px, py, "+" + canFill + " Full Gas Can" + (canFill > 1 ? "s" : ""), 0xff5eff82);
+      return true;
+    }
+    floatingTexts.add(new FloatingText(px, py - 16f, "Gas Pump Empty!", 0xffff7a7a));
+    return true;
   }
 
   private boolean isNearWaterSource() {
@@ -1652,17 +1702,24 @@ public class GameView extends View {
     } else if (t == ITEM_RAW_FISH || t == ITEM_RAW_MEAT) {
       floatingTexts.add(new FloatingText(px, py - 16f, "Cook at Campfire [E]!", 0xffffa666));
     } else if (t == ITEM_BATTERY) {
+      if (battery >= 99f) { floatingTexts.add(new FloatingText(px, py - 16f, "Battery Full!", 0xffd5dde8)); return; }
+      battery = Math.min(100f, battery + 55f);
+      floatingTexts.add(new FloatingText(px, py - 16f, "+55% Flashlight Battery", 0xffffe27a));
+      used = true;
+    } else if (t == ITEM_GAS_FULL) {
       Car targetCar = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
       if (targetCar != null && targetCar.working && targetCar.fuel < 99f) {
-        targetCar.fuel = Math.min(100f, targetCar.fuel + 100f);
-        floatingTexts.add(new FloatingText(px, py - 16f, "Car +50% Fuel", 0xff5eff82));
+        targetCar.fuel = 100f;
+        floatingTexts.add(new FloatingText(px, py - 16f, "Car Refueled (100%)!", 0xff5eff82));
         used = true;
       } else {
-        if (battery >= 99f) { floatingTexts.add(new FloatingText(px, py - 16f, "Battery Full!", 0xffd5dde8)); return; }
-        battery = Math.min(100f, battery + 55f);
-        floatingTexts.add(new FloatingText(px, py - 16f, "+55% Battery", 0xffffe27a));
-        used = true;
+        floatingTexts.add(new FloatingText(px, py - 16f, targetCar == null ? "Stand by a Working Car!" : "Car Fuel Full!", 0xffffa0a0));
+        return;
       }
+    } else if (t == ITEM_GAS_EMPTY) {
+      if (tryFillGasCans()) bagOpen = false;
+      else floatingTexts.add(new FloatingText(px, py - 16f, "Stand by a City Gas Pump!", 0xffffa666));
+      return;
     } else if (t == ITEM_FLASHLIGHT) {
       toggleFlashlight();
     } else if (isHoldableItem(t)) {
@@ -1678,6 +1735,7 @@ public class GameView extends View {
       s.count--;
       if (s.count <= 0) s.clear();
       if (t == ITEM_WATER) giveOrDropItem(ITEM_EMPTY_BOTTLE, 1, px, py, null, 0);
+      if (t == ITEM_GAS_FULL) giveOrDropItem(ITEM_GAS_EMPTY, 1, px, py, null, 0);
       syncResources();
     }
   }
@@ -1730,7 +1788,8 @@ public class GameView extends View {
     syncResources();
 
     facingRight = true; aimX = 1f; aimY = 0f;
-    touchMoving = false; moving = false; movePointerId = -1; joyX = joyY = 0f;
+    touchMoving = false; touchAiming = false; mouseFiring = false; moving = false;
+    movePointerId = -1; aimPointerId = -1; joyX = joyY = 0f; aimStickX = aimStickY = 0f;
     mouseAiming = false;
     swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
     shakeTimer = 0f;
@@ -1783,6 +1842,7 @@ public class GameView extends View {
     for (int i = 0; i < 5; i++) spawnZombieNearPlayer(260f, 440f);
     for (int i = 0; i < 3; i++) spawnAnimalNearPlayer(45f, 185f);
   }
+
   private void spawnPondAtAngle(float minD, float maxD) {
     // Small puddles disabled
   }
@@ -1902,9 +1962,16 @@ public class GameView extends View {
     return isForestPath(tx * 16f + 8f, ty * 16f + 8f);
   }
 
+  private static int floorDiv(int a, int b) {
+    int r = a / b;
+    if ((a ^ b) < 0 && (r * b != a)) r--;
+    return r;
+  }
+
   private static boolean isCitySector(int sx, int sy) {
-    if (Math.abs(sx) <= 1 && Math.abs(sy) <= 1) return false;
-    return (cellHash(sx, sy) % 7) == 0;
+    int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
+    if (rx >= -1 && rx <= 0 && ry >= -1 && ry <= 0) return false;
+    return (cellHash(rx * 19 + 5, ry * 37 + 11) % 7) == 0;
   }
 
   private static boolean isCityTile(int gx, int gy) { return isCitySector((gx + 8) >> 4, (gy + 8) >> 4); }
@@ -2010,9 +2077,7 @@ public class GameView extends View {
       return (hash % (density > 0.45f ? 3 : 5)) == 0;
     }
     return (hash % 8) == 0;
-  }
-
-  @Override protected void onAttachedToWindow() {
+  }@Override protected void onAttachedToWindow() {
     super.onAttachedToWindow();
     requestFocus();
     viewVisible = (getVisibility() == VISIBLE);
@@ -2092,6 +2157,7 @@ public class GameView extends View {
       drawFishingLineAndBobber(c);
       drawBullets(c);
       drawBolts(c);
+      if (health > 0 && drivenCar == null && !buildMode && currentWeapon == WEP_PISTOL) drawAimTarget(c);
       if (buildMode && health > 0) drawBuildPreview(c);
       if (!buildMode && health > 0 && (currentWeapon == WEP_HOE || currentWeapon == WEP_SEEDS || currentWeapon == WEP_CARROT || currentWeapon == WEP_POTATO)) {
         drawFarmingPreview(c);
@@ -2383,7 +2449,7 @@ public class GameView extends View {
       if (overlapsBuilding(wX, wY, 22f) || isInsideAnySafeZone(wX, wY, 14f)) continue;
       if (!hasTreeAtCell(tx, ty, hash)) {
         if ((hash % 9) == 4 && getBiome(wX, wY) == BIOME_FOREST && !isLakeAt(wX, wY) && !isForestPath(wX, wY) && Math.hypot(wX, wY) > 26f) {
-          int gx = (int) Math.floor(wX / GRID_SIZE), gy = (int) Math.floor(wY / GRID_SIZE);
+          int gx = (int) Math.floor(wX / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
           if (!farmCrops.containsKey(gridKey(gx, gy))) {
             Bitmap fb = fernBmps[(hash >> 8) % fernBmps.length];
             addSpriteItem(fb, wY, wX - cameraX, wY - cameraY, 5f, 2f, false, false);
@@ -2683,15 +2749,6 @@ public class GameView extends View {
     }
   }
 
-  private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, float rX, float rY, boolean wF, boolean rF) {
-    DrawItem it = new DrawItem();
-    it.bmp = bmp; it.sortY = sortY; it.drawW = bmp.getWidth(); it.drawH = bmp.getHeight();
-    it.drawX = sx - it.drawW / 2f; it.drawY = sy - it.drawH + 2f;
-    it.shadowX = sx; it.shadowY = sy + 1f; it.shadowRx = rX; it.shadowRy = rY;
-    it.flashWhite = wF; it.flashRed = rF; drawList.add(it);
-    return it;
-  }
-
   private void drawBullets(Canvas c) {
     uiPaint.setColor(0xffffe875);
     for (Bullet b : bullets) {
@@ -2726,6 +2783,102 @@ public class GameView extends View {
     uiPaint.setStyle(Paint.Style.FILL);
   }
 
+  private float[] findAimLockTarget(float maxDist, float coneCos) {
+    float bestScore = maxDist + 1f;
+    float[] best = null;
+    for (Zombie z : zombies) {
+      if (!z.alive) continue;
+      float dx = z.x - px, dy = (z.y - 5f) - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 4f && d < maxDist) {
+        float dot = (dx / d) * aimX + (dy / d) * aimY;
+        if (dot >= coneCos && d < bestScore) {
+          bestScore = d;
+          best = new float[]{z.x, z.y - 5f};
+        }
+      }
+    }
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+      float dx = fn.x - px, dy = (fn.y - 5f) - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 4f && d < maxDist) {
+        float dot = (dx / d) * aimX + (dy / d) * aimY;
+        if (dot >= coneCos && d < bestScore) {
+          bestScore = d;
+          best = new float[]{fn.x, fn.y - 5f};
+        }
+      }
+    }
+    return best;
+  }
+
+  private void drawAimTarget(Canvas c) {
+    float gunRange = getGunBulletSpeed(equippedGunItem) * getGunRangeLife(equippedGunItem);
+    float sightDist = Math.min(gunRange * 0.55f,
+        (equippedGunItem == ITEM_GUN_SNIPER || equippedGunItem == ITEM_GUN_RAILGUN) ? 105f : 72f);
+
+    float tx, ty;
+    if (mouseAiming && getHeight() > 0) {
+      float wS = getHeight() / VIRTUAL_HEIGHT;
+      tx = cameraX + mouseScreenX / wS;
+      ty = cameraY + mouseScreenY / wS;
+    } else {
+      tx = px + aimX * sightDist;
+      ty = (py - 5f) + aimY * sightDist;
+    }
+
+    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.96f);
+    boolean onTarget = (locked != null);
+    if (onTarget && !mouseAiming) {
+      tx = locked[0];
+      ty = locked[1];
+    }
+
+    float sx0 = px - cameraX + aimX * 6f, sy0 = (py - 5f) - cameraY + aimY * 6f;
+    float sx1 = tx - cameraX, sy1 = ty - cameraY;
+
+    uiPaint.setColor(onTarget ? 0x55ff4d4d : (equippedGunItem == ITEM_GUN_RAILGUN ? 0x4438bdf8 : 0x33fff2b3));
+    uiPaint.setStrokeWidth(0.75f);
+    c.drawLine(sx0, sy0, sx1, sy1, uiPaint);
+
+    float kick = (gunShootCooldown > 0.05f) ? 1.8f : 0f;
+    float rad = (onTarget ? 4.8f : 5.5f) + kick;
+    int col = onTarget ? 0xffff4444 : (equippedGunItem == ITEM_GUN_RAILGUN ? 0xff38bdf8 : 0xffffe875);
+
+    uiPaint.setStyle(Paint.Style.STROKE);
+    uiPaint.setStrokeWidth(1.1f);
+    uiPaint.setColor(0xbb10141c);
+    c.drawCircle(sx1, sy1, rad + 0.5f, uiPaint);
+    uiPaint.setColor(col);
+    c.drawCircle(sx1, sy1, rad, uiPaint);
+
+    float tIn = rad - 1.5f, tOut = rad + 2.4f;
+    c.drawLine(sx1 - tOut, sy1, sx1 - tIn, sy1, uiPaint);
+    c.drawLine(sx1 + tIn, sy1, sx1 + tOut, sy1, uiPaint);
+    c.drawLine(sx1, sy1 - tOut, sx1, sy1 - tIn, uiPaint);
+    c.drawLine(sx1, sy1 + tIn, sx1, sy1 + tOut, uiPaint);
+
+    uiPaint.setStyle(Paint.Style.FILL);
+    uiPaint.setColor(col);
+    c.drawCircle(sx1, sy1, 1.1f, uiPaint);
+  }
+
+  private void drawAimJoystick(Canvas c, float dp) {
+    float maxR = 42f * dp;
+    uiPaint.setColor(0x28ff4d4d);
+    c.drawCircle(aimOriginX, aimOriginY, maxR, uiPaint);
+    uiPaint.setStyle(Paint.Style.STROKE);
+    uiPaint.setStrokeWidth(1.5f * dp);
+    uiPaint.setColor(0x66ffe875);
+    c.drawCircle(aimOriginX, aimOriginY, maxR * 0.35f, uiPaint);
+    uiPaint.setStyle(Paint.Style.FILL);
+    float kx = aimOriginX + aimStickX * maxR, ky = aimOriginY + aimStickY * maxR;
+    boolean firing = Math.hypot(aimStickX, aimStickY) > 0.35f;
+    uiPaint.setColor(firing ? 0xccff5555 : 0x99ffe875);
+    c.drawCircle(kx, ky, 14f * dp, uiPaint);
+  }
+
   private void drawWorldPrompts(Canvas c) {
     if (health <= 0 || drivenCar != null || buildMode) return;
     uiPaint.setTextAlign(Paint.Align.CENTER);
@@ -2752,6 +2905,14 @@ public class GameView extends View {
       drawWorldPromptBadge(c, px - cameraX, py - 18f - cameraY,
           fishBite ? (usedKeyboardOrMouse ? "[E/Space] CATCH FISH!" : "TAP TO CATCH!") : "Waiting for bite...",
           fishBite ? 0xffffe24d : 0xff7ad2ff);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      return;
+    }
+
+    GameBuildings.Building gasPump = getNearbyGasPump(px, py, 32f);
+    if (gasPump != null && getItemCount(ITEM_GAS_EMPTY) > 0) {
+      drawWorldPromptBadge(c, px - cameraX, py - 18f - cameraY,
+          usedKeyboardOrMouse ? "[E] Fill Gas Can" : "Tap PUMP GAS", 0xff5eff82);
       uiPaint.setTextAlign(Paint.Align.LEFT);
       return;
     }
@@ -2788,10 +2949,10 @@ public class GameView extends View {
       String txt;
       if (car.working) {
         txt = usedKeyboardOrMouse
-            ? ("[E] Drive  [T] Trunk" + (car.fuel < 99f && getItemCount(ITEM_BATTERY) > 0 ? "  [R] Fuel" : ""))
+            ? ("[E] Drive  [T] Trunk" + (car.fuel < 99f && getItemCount(ITEM_GAS_FULL) > 0 ? "  [R] Gas" : ""))
             : "Tap DRIVE / TRUNK";
       } else {
-        txt = "Need Repair Kit (5M, 2Bat)";
+        txt = "Need Repair Kit (5M, 2S)";
       }
       drawWorldPromptBadge(c, car.x - cameraX, car.y - 16f - cameraY, txt, car.working ? 0xff7eff98 : 0xffffa666);
       uiPaint.setTextAlign(Paint.Align.LEFT);
@@ -3228,104 +3389,8 @@ public class GameView extends View {
     drawShadowTextCol(c, lbl, tmpR1.centerX(), tmpR1.bottom + 8.5f * dp, dp, border);
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
-private float[] findAimLockTarget(float maxDist, float coneCos) {
-    float bestScore = maxDist + 1f;
-    float[] best = null;
-    for (Zombie z : zombies) {
-      if (!z.alive) continue;
-      float dx = z.x - px, dy = (z.y - 5f) - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 4f && d < maxDist) {
-        float dot = (dx / d) * aimX + (dy / d) * aimY;
-        if (dot >= coneCos && d < bestScore) {
-          bestScore = d;
-          best = new float[]{z.x, z.y - 5f};
-        }
-      }
-    }
-    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
-      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
-      float dx = fn.x - px, dy = (fn.y - 5f) - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 4f && d < maxDist) {
-        float dot = (dx / d) * aimX + (dy / d) * aimY;
-        if (dot >= coneCos && d < bestScore) {
-          bestScore = d;
-          best = new float[]{fn.x, fn.y - 5f};
-        }
-      }
-    }
-    return best;
-  }
 
-  private void drawAimTarget(Canvas c) {
-    float gunRange = getGunBulletSpeed(equippedGunItem) * getGunRangeLife(equippedGunItem);
-    float sightDist = Math.min(gunRange * 0.55f,
-        (equippedGunItem == ITEM_GUN_SNIPER || equippedGunItem == ITEM_GUN_RAILGUN) ? 105f : 72f);
-
-    float tx, ty;
-    if (mouseAiming && getHeight() > 0) {
-      float wS = getHeight() / VIRTUAL_HEIGHT;
-      tx = cameraX + mouseScreenX / wS;
-      ty = cameraY + mouseScreenY / wS;
-    } else {
-      tx = px + aimX * sightDist;
-      ty = (py - 5f) + aimY * sightDist;
-    }
-
-    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.96f);
-    boolean onTarget = (locked != null);
-    if (onTarget && !mouseAiming) {
-      tx = locked[0];
-      ty = locked[1];
-    }
-
-    float sx0 = px - cameraX + aimX * 6f, sy0 = (py - 5f) - cameraY + aimY * 6f;
-    float sx1 = tx - cameraX, sy1 = ty - cameraY;
-
-    // Subtle aim line from barrel to target
-    uiPaint.setColor(onTarget ? 0x55ff4d4d : (equippedGunItem == ITEM_GUN_RAILGUN ? 0x4438bdf8 : 0x33fff2b3));
-    uiPaint.setStrokeWidth(0.75f);
-    c.drawLine(sx0, sy0, sx1, sy1, uiPaint);
-
-    // Small crisp target reticle
-    float kick = (gunShootCooldown > 0.05f) ? 1.8f : 0f;
-    float rad = (onTarget ? 4.8f : 5.5f) + kick;
-    int col = onTarget ? 0xffff4444 : (equippedGunItem == ITEM_GUN_RAILGUN ? 0xff38bdf8 : 0xffffe875);
-
-    uiPaint.setStyle(Paint.Style.STROKE);
-    uiPaint.setStrokeWidth(1.1f);
-    uiPaint.setColor(0xbb10141c);
-    c.drawCircle(sx1, sy1, rad + 0.5f, uiPaint);
-    uiPaint.setColor(col);
-    c.drawCircle(sx1, sy1, rad, uiPaint);
-
-    // 4 short crosshair ticks
-    float tIn = rad - 1.5f, tOut = rad + 2.4f;
-    c.drawLine(sx1 - tOut, sy1, sx1 - tIn, sy1, uiPaint);
-    c.drawLine(sx1 + tIn, sy1, sx1 + tOut, sy1, uiPaint);
-    c.drawLine(sx1, sy1 - tOut, sx1, sy1 - tIn, uiPaint);
-    c.drawLine(sx1, sy1 + tIn, sx1, sy1 + tOut, uiPaint);
-
-    uiPaint.setStyle(Paint.Style.FILL);
-    uiPaint.setColor(col);
-    c.drawCircle(sx1, sy1, 1.1f, uiPaint);
-  }
-
-  private void drawAimJoystick(Canvas c, float dp) {
-    float maxR = 42f * dp;
-    uiPaint.setColor(0x28ff4d4d);
-    c.drawCircle(aimOriginX, aimOriginY, maxR, uiPaint);
-    uiPaint.setStyle(Paint.Style.STROKE);
-    uiPaint.setStrokeWidth(1.5f * dp);
-    uiPaint.setColor(0x66ffe875);
-    c.drawCircle(aimOriginX, aimOriginY, maxR * 0.35f, uiPaint);
-    uiPaint.setStyle(Paint.Style.FILL);
-    float kx = aimOriginX + aimStickX * maxR, ky = aimOriginY + aimStickY * maxR;
-    boolean firing = Math.hypot(aimStickX, aimStickY) > 0.35f;
-    uiPaint.setColor(firing ? 0xccff5555 : 0x99ffe875);
-    c.drawCircle(kx, ky, 14f * dp, uiPaint);
-  }  private void drawJoystick(Canvas c, float dp) {
+  private void drawJoystick(Canvas c, float dp) {
     float maxR = 46f * dp;
     uiPaint.setColor(0x33ffffff);
     c.drawCircle(joyOriginX, joyOriginY, maxR, uiPaint);
@@ -3608,6 +3673,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     TrashCan nearbyTrash = getNearbyTrashCan(px, py, 20f);
     boolean nearFireCook = isNearCampfire(px, py, 32f) && hasCookableFood();
     boolean nearWaterFill = isNearWaterSource() && getItemCount(ITEM_EMPTY_BOTTLE) > 0;
+    boolean nearGasPump = getNearbyGasPump(px, py, 32f) != null && getItemCount(ITEM_GAS_EMPTY) > 0;
 
     Car activeCar = (drivenCar != null) ? drivenCar : ((nearbyCar != null && nearbyCar.working) ? nearbyCar : null);
     if (activeCar != null && health > 0) {
@@ -3615,8 +3681,8 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
       drawSmallButton(c, dp, trunkBtnRect, usedKeyboardOrMouse ? "TRUNK [T]" : "TRUNK", 0xe6694a22, 8f);
       if (activeCar.fuel < 99f) {
         chargeCarBtnRect.set(gunBtnRect.left, y - 28f * dp, gunBtnRect.right, y - 4f * dp);
-        boolean hasBat = getItemCount(ITEM_BATTERY) > 0;
-        drawSmallButton(c, dp, chargeCarBtnRect, usedKeyboardOrMouse ? "FUEL+ [R]" : "FUEL+", hasBat ? 0xe62d6635 : 0xe64d2b2b, 8f);
+        boolean hasGas = getItemCount(ITEM_GAS_FULL) > 0 || getNearbyGasPump(activeCar.x, activeCar.y, 38f) != null;
+        drawSmallButton(c, dp, chargeCarBtnRect, usedKeyboardOrMouse ? "GAS+ [R]" : "GAS+", hasGas ? 0xe62d6635 : 0xe64d2b2b, 8f);
       } else {
         chargeCarBtnRect.set(0, 0, 0, 0);
       }
@@ -3629,20 +3695,22 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
         : (talkNpc != null ? (talkNpc.roleType == GameSettlements.ROLE_TRADER ? "MARKET [E]" : "TALK [E]")
         : (nearbySurv != null ? (usedKeyboardOrMouse ? "HELP [E]" : "HELP")
         : (isFishing ? (fishBite ? "CATCH !!" : "REEL IN")
+        : (nearGasPump ? "PUMP [E]"
         : (nearWaterFill ? "FILL [E]"
         : (nearbyBed != null ? ((dayTime >= 0.48f || dayTime < 0.08f) ? "SLEEP [E]" : "BED [E]")
         : (nearbyChest != null ? "CHEST [E]"
         : (nearbyCar != null ? (nearbyCar.working ? "DRIVE [E]" : "FIX CAR")
         : (nearFireCook ? "COOK [E]"
-        : (nearbyTrash != null ? "SEARCH [E]" : "ACT [E]")))))))));
+        : (nearbyTrash != null ? "SEARCH [E]" : "ACT [E]"))))))))));
     int actBg = drivenCar != null ? 0xe62d6635
         : (talkNpc != null ? 0xe6265747
         : (nearbySurv != null ? 0xe67a641b
+        : (nearGasPump ? 0xe62d6635
         : (nearWaterFill ? 0xe61e4b7a
         : (isFishing && fishBite ? 0xe6a66e14
         : (nearbyBed != null ? 0xe62b5c36
         : (nearbyChest != null ? 0xe6735222
-        : (nearFireCook ? 0xe68c4d19 : 0xe6252d3a)))))));
+        : (nearFireCook ? 0xe68c4d19 : 0xe6252d3a))))))));
 
     String wLabel = getWeaponShortLabel();
     drawSmallButton(c, dp, carBtnRect, actionLabel, actBg, 8.2f);
@@ -3719,7 +3787,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     chestTakeOneRect.set(mL + 14f * dp, bY, mL + 14f * dp + bw, bY + bH);
     chestTakeAllRect.set(chestTakeOneRect.right + gap, bY, chestTakeOneRect.right + gap + bw, bY + bH);
     chestStoreOneRect.set(chestTakeAllRect.right + gap, bY, chestTakeAllRect.right + gap + bw, bY + bH);
-    chestStoreAllRect.set(chestStoreOneRect.right + gap, bY, chestStoreOneRect.right + gap + bw, bY + bH);
+    chestStoreAllRect.set(chestStoreOneRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
     chestQuickStackRect.set(chestStoreAllRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
     chestSortRect.set(chestQuickStackRect.right + gap, bY, chestQuickStackRect.right + gap + bw, bY + bH);
 
@@ -4046,12 +4114,12 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
         drawShadowTextCol(c, status, x + 6f * dp, y + 26f * dp, dp, done ? 0xff8ce06c : 0xffe8c266);
       }
 
-      float supY = bodyT + 134f * dp, supH = 34f * dp, supW = (mW - 28f * dp - jGap * 3f) / 4f;
-      String[] supNames = {"Ammo x8 ($40)", "Empty Bottle ($15)", "Medkit ($60)", "Repair Kit ($180)"};
-      int[] supCosts = {40, 15, 60, 180};
-      for (int i = 0; i < 4; i++) {
+      float supY = bodyT + 134f * dp, supH = 34f * dp, supW = (mW - 28f * dp - jGap * 4f) / 5f;
+      String[] supNames = {"Ammo x8 ($40)", "Bottle ($15)", "Medkit ($60)", "Gas Can ($55)", "Repair ($180)"};
+      int[] supCosts = {40, 15, 60, 55, 180};
+      for (int i = 0; i < 5; i++) {
         shopSupplyRects[i].set(mL + 14f * dp + i * (supW + jGap), supY, mL + 14f * dp + i * (supW + jGap) + supW, supY + supH);
-        drawSmallButton(c, dp, shopSupplyRects[i], supNames[i], cash >= supCosts[i] ? 0xff2b4730 : 0xff1e242e, 7.5f);
+        drawSmallButton(c, dp, shopSupplyRects[i], supNames[i], cash >= supCosts[i] ? 0xff2b4730 : 0xff1e242e, 7.0f);
       }
     }
   }
@@ -4199,7 +4267,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     String[] descs0 = {
         "2 Rags, 1 Wood", "1 Metal, 1 Wood", "4 Metal, 2 Wood, 2 Stone", "1 Metal, 1 Stone",
         "4 Wood, 2 Stone", "3 Wood", "2 Wood, 4 Stone", "2 Metal, 1 Battery",
-        "5 Metal, 2 Battery", "6 Wood (Sleep/Save)", "4 Wood (Place)", "1 Wood"
+        "5 Metal, 2 Stone", "6 Wood (Sleep/Save)", "4 Wood (Place)", "1 Wood"
     };
     boolean[] ok0 = {
         getItemCount(ITEM_RAGS) >= 2 && wood >= 1,
@@ -4210,7 +4278,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
         wood >= 3,
         wood >= 2 && stone >= 4,
         getItemCount(ITEM_FLASHLIGHT) == 0 && scrap >= 2 && getItemCount(ITEM_BATTERY) >= 1,
-        scrap >= 5 && getItemCount(ITEM_BATTERY) >= 2,
+        scrap >= 5 && stone >= 2,
         wood >= 6,
         wood >= 4,
         wood >= 1
@@ -4219,12 +4287,12 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     String[] titles1 = {
         "Fishing Rod", "Wooden Hoe", "Metal Bucket", "Heavy Reach",
         "Cooked Fish", "Cooked Meat", "Fresh Bread", "Baked Potato",
-        "Tree Sapling (x2)", "Wheat Seeds (x2)", "Canvas Pack", "Campfire (Build)"
+        "Tree Sapling (x2)", "Wheat Seeds (x2)", "Empty Gas Can", "Campfire (Build)"
     };
     String[] descs1 = {
         "3 Wood, 2 Rags", "2 Wood, 1 Stone", "3 Metal", "3 Wood, 3 Stone",
         "1 Raw Fish + Fire", "1 Raw Meat + Fire", "2 Wheat + Fire", "1 Potato + Fire",
-        "2 Wood", "1 Wheat", "3 Rags, 2 Wood", "4 Wood, 2 Stone"
+        "2 Wood", "1 Wheat", "3 Metal", "4 Wood, 2 Stone"
     };
     boolean[] ok1 = {
         getItemCount(ITEM_ROD) == 0 && wood >= 3 && getItemCount(ITEM_RAGS) >= 2,
@@ -4237,7 +4305,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
         nearFire && getItemCount(ITEM_POTATO) >= 1,
         wood >= 2,
         getItemCount(ITEM_WHEAT) >= 1,
-        getItemCount(ITEM_RAGS) >= 3 && wood >= 2,
+        scrap >= 3,
         wood >= 4 && stone >= 2
     };
 
@@ -4651,15 +4719,16 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     if (campfireHealTimer > 0f) campfireHealTimer = Math.max(0f, campfireHealTimer - dt);
     if (shakeTimer > 0f) shakeTimer = Math.max(0f, shakeTimer - dt);
     if (gunShootCooldown > 0f) gunShootCooldown = Math.max(0f, gunShootCooldown - dt);
+    if (lowFuelMsgCooldown > 0f) lowFuelMsgCooldown = Math.max(0f, lowFuelMsgCooldown - dt);
+    if (docHarrowHealCd > 0f) docHarrowHealCd = Math.max(0f, docHarrowHealCd - dt);
+    if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
+
     if (gameState == STATE_PLAYING && health > 0 && currentWeapon == WEP_PISTOL && drivenCar == null && !buildMode) {
       boolean holdFire = mouseFiring || (touchAiming && Math.hypot(aimStickX, aimStickY) > 0.35f);
       if (holdFire && gunShootCooldown <= 0f && getItemCount(ITEM_AMMO) > 0) {
         triggerAttack();
       }
     }
-    if (lowFuelMsgCooldown > 0f) lowFuelMsgCooldown = Math.max(0f, lowFuelMsgCooldown - dt);
-    if (docHarrowHealCd > 0f) docHarrowHealCd = Math.max(0f, docHarrowHealCd - dt);
-    if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
 
     if ((autoSaveTimer += dt) >= 20.0f) {
       autoSaveTimer = 0f;
@@ -4774,6 +4843,13 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
 
     GameSettlements.Npc activeComp = settlementManager.getActiveCompanion();
     if (drivenCar != null) {
+      GameBuildings.Building pump = getNearbyGasPump(px, py, 36f);
+      if (pump != null && drivenCar.fuel < 99.5f && pump.fuelReserve > 0.5f) {
+        float add = Math.min(18f * dt, Math.min(100f - drivenCar.fuel, pump.fuelReserve));
+        drivenCar.fuel += add;
+        pump.fuelReserve -= add;
+      }
+
       float carSpeed = 125f;
       if (moving && drivenCar.fuel > 0f) {
         float fuelRate = 1.2f;
@@ -4808,7 +4884,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
         if (moving && drivenCar.fuel <= 0f && lowFuelMsgCooldown <= 0f) {
           lowFuelMsgCooldown = 2.0f;
           floatingTexts.add(new FloatingText(px, py - 18f,
-              getItemCount(ITEM_BATTERY) > 0 ? "Out of Fuel! Tap FUEL+ [R]" : "Out of Fuel! Need Battery", 0xffff7a7a));
+              getItemCount(ITEM_GAS_FULL) > 0 ? "Out of Fuel! Tap GAS+ [R]" : "Out of Fuel! Need Gas Can", 0xffff7a7a));
         }
         drivenCar.x = px; drivenCar.y = py;
         if (activeComp != null && !activeComp.waiting) {
@@ -5343,6 +5419,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
       }
     }
   }
+
   private void updateAnimals(float dt) {
     int wildCount = 0;
     ArrayList<Animal> babiesToAdd = null;
@@ -5875,8 +5952,8 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
         consumeItem(ITEM_WOOD, 2); consumeItem(ITEM_STONE, 4); giveOrDropItem(ITEM_SLEDGE, 1, px, py, "+Heavy Sledge", 0xffffd859); currentWeapon = WEP_SLEDGE;
       } else if (i == 7 && getItemCount(ITEM_FLASHLIGHT) == 0 && scrap >= 2 && getItemCount(ITEM_BATTERY) >= 1) {
         consumeItem(ITEM_SCRAP, 2); consumeItem(ITEM_BATTERY, 1); giveOrDropItem(ITEM_FLASHLIGHT, 1, px, py, "+Flashlight [L]", 0xffffe27a); hasFlashlight = true; flashlightOn = true;
-      } else if (i == 8 && scrap >= 5 && getItemCount(ITEM_BATTERY) >= 2) {
-        consumeItem(ITEM_SCRAP, 5); consumeItem(ITEM_BATTERY, 2); giveOrDropItem(ITEM_REPAIRKIT, 1, px, py, "+Repair Kit", 0xff7ae070);
+      } else if (i == 8 && scrap >= 5 && stone >= 2) {
+        consumeItem(ITEM_SCRAP, 5); consumeItem(ITEM_STONE, 2); giveOrDropItem(ITEM_REPAIRKIT, 1, px, py, "+Repair Kit", 0xff7ae070);
       } else if (i == 9 && wood >= 6) {
         selectedStructure = ST_BED; buildMode = true; demolishMode = false; craftOpen = false;
       } else if (i == 10 && wood >= 4) {
@@ -5906,13 +5983,14 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
         consumeItem(ITEM_WOOD, 2); giveOrDropItem(ITEM_SAPLING, 2, px, py, "+2 Saplings", 0xff8ce06c);
       } else if (i == 9 && getItemCount(ITEM_WHEAT) >= 1) {
         consumeItem(ITEM_WHEAT, 1); giveOrDropItem(ITEM_SEEDS, 2, px, py, "+2 Seeds", 0xffe8c266);
-      } else if (i == 10 && getItemCount(ITEM_RAGS) >= 3 && wood >= 2) {
-        consumeItem(ITEM_RAGS, 3); consumeItem(ITEM_WOOD, 2); maxWeight += 8f; sfxFlags |= 8;
+      } else if (i == 10 && scrap >= 3) {
+        consumeItem(ITEM_SCRAP, 3); giveOrDropItem(ITEM_GAS_EMPTY, 1, px, py, "+1 Empty Gas Can", 0xffffa666);
       } else if (i == 11 && wood >= 4 && stone >= 2) {
         selectedStructure = ST_FIRE; buildMode = true; demolishMode = false; craftOpen = false;
       }
     }
   }
+
   private void handleCarInteract() {
     if (drivenCar != null) {
       drivenCar.x = px; drivenCar.y = py;
@@ -5955,6 +6033,11 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
 
     if (isFishing) {
       triggerFishingAction();
+      return;
+    }
+
+    if (getItemCount(ITEM_GAS_EMPTY) > 0 && tryFillGasCans()) {
+      sfxFlags |= 8;
       return;
     }
 
@@ -6031,7 +6114,6 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
       triggerAttack();
     }
   }
-
   private void tryOpenCarTrunk() {
     Car target = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
     if (target == null) {
@@ -6060,12 +6142,23 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
       floatingTexts.add(new FloatingText(px, py - 15f, "Car Fuel Full!", 0xffd5dde8));
       return;
     }
-    if (consumeItem(ITEM_BATTERY, 1)) {
-      target.fuel = Math.min(100f, target.fuel + 50f);
+    GameBuildings.Building pump = getNearbyGasPump(target.x, target.y, 38f);
+    if (pump != null && pump.fuelReserve > 1f) {
+      float need = 100f - target.fuel;
+      float take = Math.min(need, pump.fuelReserve);
+      target.fuel = Math.min(100f, target.fuel + take);
+      pump.fuelReserve -= take;
       sfxFlags |= 8;
-      floatingTexts.add(new FloatingText(px, py - 16f, "Car +50% Fuel (" + (int) target.fuel + "%)", 0xff5eff82));
+      floatingTexts.add(new FloatingText(px, py - 16f, "Pumped Gas (" + (int) target.fuel + "%)", 0xff5eff82));
+      return;
+    }
+    if (consumeItem(ITEM_GAS_FULL, 1)) {
+      target.fuel = 100f;
+      giveOrDropItem(ITEM_GAS_EMPTY, 1, px, py, null, 0);
+      sfxFlags |= 8;
+      floatingTexts.add(new FloatingText(px, py - 16f, "Car Refueled (100%)!", 0xff5eff82));
     } else {
-      floatingTexts.add(new FloatingText(px, py - 16f, "Need Battery!", 0xffff7a7a));
+      floatingTexts.add(new FloatingText(px, py - 16f, "Need Full Gas Can!", 0xffff7a7a));
     }
   }
 
@@ -6300,7 +6393,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
       return;
     }
 
-  if (currentWeapon == WEP_PISTOL) {
+    if (currentWeapon == WEP_PISTOL) {
       if (getItemCount(equippedGunItem) <= 0) { currentWeapon = WEP_BAT; return; }
       if (gunShootCooldown > 0f) return;
       if (consumeItem(ITEM_AMMO, 1)) {
@@ -6332,6 +6425,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
       }
       return;
     }
+
     swingTimer = SWING_DURATION; sfxFlags |= 1;
 
     int dmg = batDamage;
@@ -6823,10 +6917,10 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
           for (int i = 0; i < 6; i++) {
             if (shopJobRects[i].contains(tx, ty)) { handleJobClick(i); return true; }
           }
-          int[] sItems = {ITEM_AMMO, ITEM_EMPTY_BOTTLE, ITEM_MEDKIT, ITEM_REPAIRKIT};
-          int[] sCounts = {8, 1, 1, 1};
-          int[] sCosts = {40, 15, 60, 180};
-          for (int i = 0; i < 4; i++) {
+          int[] sItems = {ITEM_AMMO, ITEM_EMPTY_BOTTLE, ITEM_MEDKIT, ITEM_GAS_FULL, ITEM_REPAIRKIT};
+          int[] sCounts = {8, 1, 1, 1, 1};
+          int[] sCosts = {40, 15, 60, 55, 180};
+          for (int i = 0; i < 5; i++) {
             if (shopSupplyRects[i].contains(tx, ty)) {
               if (consumeItem(ITEM_CASH, sCosts[i])) giveOrDropItem(sItems[i], sCounts[i], px, py, "+" + ITEM_NAMES[sItems[i]], 0xff8ce06c);
               else floatingTexts.add(new FloatingText(px, py - 16f, "Need $" + sCosts[i] + "!", 0xffff7a7a));
@@ -7000,7 +7094,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
       float wS = getHeight() / VIRTUAL_HEIGHT;
       float wX = cameraX + tx / wS, wY = cameraY + ty / wS;
 
-    if (isMouse) {
+      if (isMouse) {
         if ((e.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0) {
           buildMode = !buildMode;
           if (!buildMode) demolishMode = false;
@@ -7084,6 +7178,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     }
     return true;
   }
+
   private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
 
   private void updateJoystick(float x, float y) {
@@ -7196,7 +7291,6 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     }
     try { track.stop(); track.release(); } catch (Throwable ignored) {}
   }
-
   private void buildLightingBitmaps() {
     radialGlowBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
     float rcx = 64f, rcy = 64f, rad = 62f;
@@ -7564,6 +7658,7 @@ private float[] findAimLockTarget(float maxDist, float coneCos) {
     itemIcons[ITEM_GUN_BATTLE] = s("..kkkkkkkkkkkkkk/.kMMMMMMMMMMMMMMk/kBBkMMMMMkMMkkkk /kBBk..kMMk       /kkk    kkk       ", "kMB", p(0xff14171c, 0xff45423d, 0xff7a5d3b));
     itemIcons[ITEM_GUN_SNIPER] = s("....kkkk..kkkkkk../...kMMMMkMMMMMMMk/kGGGGGGGGGGkkkk   /kGGk  kMMk        /kkk   kkk         ", "kMG", p(0xff14171c, 0xff5a626e, 0xff3b5236));
     itemIcons[ITEM_GUN_RAILGUN] = s("..kkkkkkkkkkkkkk/.kCCCCCCCCCCCCk/kBBkCCCMMMkkkk  /kBBk..kMMk      /kkk    kkk      ", "kCMB", p(0xff101824, 0xff38bdf8, 0xff475569, 0xff1e293b));
+    itemIcons[ITEM_GAS_EMPTY] = s("..kkkk..../.kYYk..../.kMMkkkk../kMMMMMMMk./kMMddMMMk./kMMddMMMk./kMMMMMMMk./.kkkkkkk..", "kMYd", p(0xff1c1414, 0xff707885, 0xffffd452, 0xff464c54));
 
     int[] pPal = p(0xff1c1816, 0xff7c4b2a, 0xff5b351c, 0xffe8b78f, 0xff1f1f24, 0xff326fc4, 0xff224e8f, 0xff2e3440, 0xff543622);
     playerRight[0] = s("    kkkkkk    /...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk.../  kkSSSSkk   /.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../...kPPkkPPk.../...kPP  PPk.../...kRR  RRk.../  kkk  kkk...", "kHhSKBbPR", pPal);
