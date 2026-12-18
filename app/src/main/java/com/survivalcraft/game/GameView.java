@@ -3753,9 +3753,9 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     }
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
- private void drawChestModal(Canvas c, int w, int h, float dp) {
+private void drawChestModal(Canvas c, int w, int h, float dp) {
     uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
-    float mW = Math.min(w - 32f * dp, 460f * dp), mH = Math.min(h - 14f * dp, 270f * dp);
+    float mW = Math.min(w - 32f * dp, 440f * dp), mH = Math.min(h - 14f * dp, 260f * dp);
     float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
@@ -3769,24 +3769,75 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     modalCloseRect.set(mL + mW - 32f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 30f * dp);
     drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12f);
 
-    float halfW = (mW - 32f * dp) / 2f;
+    float halfW = (mW - 28f * dp) / 2f;
     float gridT = mT + 30f * dp;
     InvSlot[] chestSlots = getOpenContainerSlots();
-    String leftTitle = isPack ? "Pack (32)" : (isTrunk ? "Trunk (32)" : "Chest (32)");
     
-    drawSubGrid(c, dp, mL + 12f * dp, gridT, halfW, leftTitle, chestSlots, chestSlotRects, selectedChestSlot);
-    drawSubGrid(c, dp, mL + 20f * dp + halfW, gridT, halfW, "Backpack (32)", inventory, invSlotRects, selectedInvSlot);
+    drawSubGrid(c, dp, mL + 10f * dp, gridT, halfW, isTrunk ? "Trunk" : "Chest", chestSlots, chestSlotRects, selectedChestSlot);
+    drawSubGrid(c, dp, mL + 18f * dp + halfW, gridT, halfW, "Backpack", inventory, invSlotRects, selectedInvSlot);
 
-    float bH = 28f * dp, bY = mT + mH - bH - 12f * dp, gap = 8f * dp;
-    float bw = (mW - 28f * dp - gap) / 2f;
+    float bH = 28f * dp, bY = mT + mH - bH - 10f * dp, gap = 6f * dp;
+    float bw = (mW - 24f * dp - gap * 3f) / 4f;
     
-    chestStoreAllRect.set(mL + 14f * dp, bY, mL + 14f * dp + bw, bY + bH);
+    chestStoreOneRect.set(mL + 12f * dp, bY, mL + 12f * dp + bw, bY + bH);
+    chestTakeOneRect.set(chestStoreOneRect.right + gap, bY, chestStoreOneRect.right + gap + bw, bY + bH);
+    chestStoreAllRect.set(chestTakeOneRect.right + gap, bY, chestTakeOneRect.right + gap + bw, bY + bH);
     chestTakeAllRect.set(chestStoreAllRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
 
-    drawSmallButton(c, dp, chestStoreAllRect, "STORE ALL ➔", 0xff524029, 10f);
-    drawSmallButton(c, dp, chestTakeAllRect, "⬅ TAKE ALL", 0xff366e3d, 10f);
+    drawSmallButton(c, dp, chestStoreOneRect, "STORE 1", 0xff524029, 9f);
+    drawSmallButton(c, dp, chestTakeOneRect, "TAKE 1", 0xff2f5438, 9f);
+    drawSmallButton(c, dp, chestStoreAllRect, "ALL ➔", 0xff6b502b, 9f);
+    drawSmallButton(c, dp, chestTakeAllRect, "⬅ ALL", 0xff366e3d, 9f);
   }
 
+  // Chest touch handling helper called from onTouchEvent
+  private boolean handleChestTouch(float tx, float ty) {
+    if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
+      chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; return true;
+    }
+    for (int i = 0; i < INV_SLOTS; i++) {
+      if (chestSlotRects[i].contains(tx, ty)) { selectedChestSlot = i; chestLastFocusedChest = true; return true; }
+      if (invSlotRects[i].contains(tx, ty)) { selectedInvSlot = i; chestLastFocusedChest = false; return true; }
+    }
+    InvSlot[] slots = getOpenContainerSlots();
+    if (slots == null) return true;
+
+    if (chestStoreOneRect.contains(tx, ty)) {
+      if (selectedInvSlot >= 0 && selectedInvSlot < INV_SLOTS) {
+        InvSlot s = inventory[selectedInvSlot];
+        if (!s.isEmpty() && addItemToSlots(slots, s.type, 1)) {
+          s.count--; if (s.count <= 0) s.clear();
+          syncResources(); sfxFlags |= 8;
+        }
+      }
+      return true;
+    }
+    if (chestTakeOneRect.contains(tx, ty)) {
+      if (selectedChestSlot >= 0 && selectedChestSlot < INV_SLOTS) {
+        InvSlot cs = slots[selectedChestSlot];
+        if (!cs.isEmpty() && addItem(cs.type, 1)) {
+          cs.count--; if (cs.count <= 0) cs.clear();
+          syncResources(); sfxFlags |= 8;
+        }
+      }
+      return true;
+    }
+    if (chestStoreAllRect.contains(tx, ty)) {
+      for (InvSlot s : inventory) {
+        if (!s.isEmpty()) { addItemToSlots(slots, s.type, s.count); s.clear(); }
+      }
+      syncResources(); sfxFlags |= 8;
+      return true;
+    }
+    if (chestTakeAllRect.contains(tx, ty)) {
+      for (InvSlot cs : slots) {
+        if (!cs.isEmpty()) { addItem(cs.type, cs.count); cs.clear(); }
+      }
+      syncResources(); sfxFlags |= 8;
+      return true;
+    }
+    return true;
+  }
   private void drawSubGrid(Canvas c, float dp, float left, float top, float width, String title, InvSlot[] slots, RectF[] rects, int selIdx) {
     uiPaint.setTextSize(9.5f * dp);
     drawShadowTextCol(c, title, left + 2f * dp, top + 9f * dp, dp, 0xffcfd8e6);
