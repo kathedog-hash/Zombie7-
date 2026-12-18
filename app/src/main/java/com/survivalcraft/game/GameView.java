@@ -1461,19 +1461,12 @@ private static final int[] ITEM_MAX_STACK = {
     spawnBushAtAngle(85f, 145f);
     for (int i = 0; i < 7; i++) spawnBushAtAngle(140f, 290f);
     for (int i = 0; i < 5; i++) spawnZombieNearPlayer(260f, 440f);
-    for (int i = 0; i < 12; i++) spawnAnimalNearPlayer(45f, 185f);
+    for (int i = 0; i < 3; i++) spawnAnimalNearPlayer(45f, 185f);
   }
 
   private void spawnPondAtAngle(float minD, float maxD) {
-    for (int t = 0; t < 12; t++) {
-      double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
-      float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
-      if (getBiome(x, y) != BIOME_CITY && !isLakeAt(x, y) && !overlapsBuilding(x, y, 30f)
-          && !isInsideAnySafeZone(x, y, 25f)) { ponds.add(new Pond(x, y)); return; }
-    }
-  }
-
-  private void spawnBushAtAngle(float minD, float maxD) {
+    // Small puddles disabled
+  }  private void spawnBushAtAngle(float minD, float maxD) {
     for (int t = 0; t < 12; t++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float x = px + (float) Math.cos(a) * d, y = py + (float) Math.sin(a) * d;
