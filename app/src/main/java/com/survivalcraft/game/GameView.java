@@ -984,7 +984,7 @@ private static final int[] ITEM_MAX_STACK = {
       if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
     }
   }
-
+  }
   private void spawnSectorBuildings(int sx, int sy) {
     float cx = sx * 256f, cy = sy * 256f;
     int bType = getBiome(cx, cy);
