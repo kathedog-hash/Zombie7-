@@ -2125,8 +2125,42 @@ private static boolean isHighwayTile(int tx, int ty) {
     }
   }
 
-private void collectVisibleCityProps(float viewW, float viewH) {
-    int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
+private void addProp(Bitmap bmp, float sortY, float sx, float sy, float scale, float rX, float rY) {
+    DrawItem it = addSpriteItem(bmp, sortY, sx, sy, rX * scale, rY * scale, false, false);
+    it.drawW = bmp.getWidth() * scale;
+    it.drawH = bmp.getHeight() * scale;
+    it.drawX = sx - it.drawW / 2f;
+    it.drawY = sy - it.drawH + 2f;
+  }
+
+  private void collectVisibleCityProps(float viewW, float viewH) {
+    int sX = (int) Math.floor((cameraX - 48) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 48) / GRID_SIZE);
+    int sY = (int) Math.floor((cameraY - 48) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 48) / GRID_SIZE);
+    for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
+      float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
+      if (getBiome(wx, wy) != BIOME_CITY && !isCityTile(gx, gy)) continue;
+      if (overlapsBuilding(wx, wy, 16f) || isInsideAnySafeZone(wx, wy, 16f)) continue;
+      float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
+      int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+      int h = cellHash(gx, gy);
+
+      if (isStreetlampTile(gx, gy)) {
+        addProp(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 1.9f, 3f, 1.5f);
+      } else if (isRubbleTile(gx, gy)) {
+        addProp(rubbleBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 6f, 2.2f);
+      } else if (isCitySidewalk(lx, ly)) {
+        int m = h % 38;
+        if (m == 0) addProp(abandonedTankBmp, wY - 1f, sx + 8f, sy + 13f, 2.3f, 12f, 4.5f);
+        else if (m == 1 || m == 2) addProp(policeCarBmp, wY - 1f, sx + 8f, sy + 13f, 2.0f, 11f, 4.2f);
+        else if (m == 3 || m == 4) addProp(barricadeBmp, wY - 2f, sx + 8f, sy + 12f, 1.8f, 6f, 2f);
+        else if (m == 5 || m == 6) addProp(barrelBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 4f, 1.5f);
+        else if (m == 7) addProp(milCrateBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 5f, 2f);
+        else if (m == 8 || m == 9) addProp(coneBmp, wY - 2f, sx + 8f, sy + 13f, 1.4f, 2.5f, 1f);
+      } else if (isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9)) {
+        if (h % 29 == 0) addProp(coneBmp, wY - 2f, sx + 8f, sy + 13f, 1.4f, 2.5f, 1f);
+      }
+    }
+  }    int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
     int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
     for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
       float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
@@ -2189,8 +2223,7 @@ private void collectVisibleCityProps(float viewW, float viewH) {
       if (car == drivenCar) continue;
       float sx = car.x - cameraX, sy = car.y - cameraY;
       if (sx >= -50 && sx <= viewW + 50 && sy >= -50 && sy <= viewH + 50) {
-        addSpriteItem(car.working ? workingCarBmp : wreckedCarBmp, car.y, sx, sy, 14f, 5.5f, false, false);
-      }
+      addProp(car.working ? workingCarBmp : wreckedCarBmp, car.y, sx, sy, 1.9f, 14f, 5.5f);      }
     }
 
     int fireFr = ((int) (survivalSeconds * 7f)) % 2;
