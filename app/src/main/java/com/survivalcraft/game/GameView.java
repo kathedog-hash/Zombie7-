@@ -118,12 +118,11 @@ public class GameView extends View {
       0.80f, 0.70f, 0.15f, 0.60f, 0.50f,
       2.20f, 1.80f
   };
-  private static final int[] ITEM_MAX_STACK = {
-      10, 10, 10, 10, 10, 10, 5, 10, 8, 5, 6, 20, 1, 1, 1, 1, 30, 2, 2,
-      10, 1, 8, 8, 1, 20, 15, 8, 12, 12, 8, 1, 4, 12, 8, 8,
-      2, 2
-};
-  private static final int WEP_BAT = 0, WEP_SPEAR = 1, WEP_SLEDGE = 2, WEP_PISTOL = 3;
+private static final int[] ITEM_MAX_STACK = {
+      9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 1, 1, 1, 1, 9999, 9999, 9999,
+      9999, 1, 9999, 9999, 1, 9999, 9999, 9999, 9999, 9999, 9999, 1, 9999, 9999, 9999, 9999,
+      9999, 9999
+  };  private static final int WEP_BAT = 0, WEP_SPEAR = 1, WEP_SLEDGE = 2, WEP_PISTOL = 3;
   private static final int WEP_ROD = 4, WEP_HOE = 5, WEP_BUCKET = 6;  private static final int WEP_SAPLING = 7, WEP_SEEDS = 8, WEP_WHEAT = 9, WEP_CARROT = 10, WEP_POTATO = 11;
   private int currentWeapon = WEP_BAT;
 
@@ -239,7 +238,7 @@ public class GameView extends View {
   private float stamina = 100f;
   private boolean newBestThisRun = false;
   private int batDamage = 1, batLevel = 1, reachLevel = 1, packLevel = 1;
-  private float maxWeight = 45.0f;
+  private float maxWeight = 9999.0f;
   private float baseCoreX = 0f, baseCoreY = 0f;
   private boolean hasBasePlaced = false;
 
