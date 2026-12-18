@@ -485,14 +485,9 @@ private static final int[] ITEM_MAX_STACK = {
         .apply();
   }
 
-  private float getEffectiveMaxWeight() {
-    GameSettlements.Npc comp = settlementManager.getActiveCompanion();
-    if (comp != null && comp.companionId == GameSettlements.COMP_BRICKS) {
-      return maxWeight + 10.0f;
-    }
-    return maxWeight;
+ private float getEffectiveMaxWeight() {
+    return 99999.0f;
   }
-
   private static boolean isInsideAnySafeZone(float wx, float wy, float pad) {
     if (GameSettlements.isInsideAnySettlement(wx, wy, pad)) return true;
     for (GameDirector.MegaSettlement ms : GameDirector.MEGA_SETTLEMENTS) {
