@@ -1449,12 +1449,12 @@ private static final int[] ITEM_MAX_STACK = {
       cars.add(new Car(cs[0], cs[1], cs[2] > 0.5f));
     }
 
-    for (int i = 0; i < 28; i++) {
+    for (int i = 0; i < 8; i++) {
       float rx = random.nextInt(440) - 220, ry = random.nextInt(280) - 140;
       if (Math.hypot(rx, ry) < 28) rx += 40;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))
           && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f))
-        resources.add(new Resource(rx, ry, i % 2));
+        resources.add(new Resource(rx, ry, i % 1));
     }
     for (int i = 0; i < 3; i++) spawnPondAtAngle(125f, 270f);
     spawnBushAtAngle(55f, 110f);
@@ -1564,11 +1564,11 @@ private static final int[] ITEM_MAX_STACK = {
     float dx = wx + 108f, dy = wy - 64f;
     float dSpawnLake = (float) Math.hypot(dx * 0.92f, dy * 1.12f);
     float warp = (fbmNoise(wx * 0.025f, wy * 0.025f) - 0.5f) * 26f;
-    if (dSpawnLake + warp < 46f) return true;
+    if (dSpawnLake + warp < 25f) return true;
     int biome = getBiome(wx, wy);
     float lv = fbmNoise(wx * 0.0062f - 4.2f, wy * 0.0062f + 7.9f);
-    if (biome == BIOME_DESERT) return lv > 0.75f;
-    return lv > 0.655f;
+    if (biome == BIOME_DESERT) return lv > 0.88f;
+    return lv > 0.80f;
   }
 
   private static boolean isLakeTile(int tx, int ty) { return isLakeAt(tx * 16f + 8f, ty * 16f + 8f); }
@@ -4364,7 +4364,7 @@ if (drivenCar != null) {
           stamina = Math.max(0f, stamina - (8.5f * ratio) * dt);
         } else if (sprinting) {
           speed = 82f;
-          stamina = Math.max(0f, stamina - 15f * dt);
+          stamina = Math.max(0f, stamina - 3f * dt);
         } else {
           float regen = (wetness >= 30f || coldLevel >= 35f || infected) ? 3.5f : 7f;
           stamina = Math.min(100f, stamina + regen * dt);
@@ -4572,12 +4572,12 @@ if (drivenCar != null) {
       } else if (d > 360f) resources.remove(i);
     }
 
-    if (resources.size() < 28 && (resourceRespawnTimer += dt) >= 3f) {
+    if (resources.size() < 8 && (resourceRespawnTimer += dt) >= 14f) {
       resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))
           && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f))
-        resources.add(new Resource(rx, ry, random.nextInt(2)));
+        resources.add(new Resource(rx, ry, random.nextInt(1)));
     }
 
     if (thirst < 98 && drinkCooldown <= 0f && isNearLake(px, py)) {
@@ -5793,7 +5793,7 @@ if (drivenCar != null) {
     int dmg = batDamage;
     float rng = 32f + (reachLevel - 1) * 7f;
     float kf = 135f + (reachLevel - 1) * 40f;
-    float stamDrain = 6f;
+    float stamDrain = 1f;
 
     if (currentWeapon == WEP_SPEAR) {
       rng = 46f; dmg = batDamage + 1; kf = 110f; stamDrain = 4.5f;
