@@ -1456,8 +1456,7 @@ private static final int[] ITEM_MAX_STACK = {
       if (Math.hypot(rx, ry) < 28) rx += 40;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))
           && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f))
-        resources.add(new Resource(rx, ry, i % 1));
-    }
+        resources.add(new Resource(rx, ry, 1));    }
     for (int i = 0; i < 3; i++) spawnPondAtAngle(125f, 270f);
     spawnBushAtAngle(55f, 110f);
     spawnBushAtAngle(85f, 145f);
@@ -2054,8 +2053,7 @@ private static boolean isHighwayTile(int tx, int ty) {
       Bitmap b;
       if (mod <= 1) b = flowerPatchBmps[(h >> 8) % flowerPatchBmps.length];
       else if (mod <= 3) b = mushroomBmps[(h >> 8) % mushroomBmps.length];
-      else b = pebblePatchBmp;
-      float sx = wx - cameraX - b.getWidth() / 2f, sy = wy - cameraY - b.getHeight() / 2f;
+      else continue;      float sx = wx - cameraX - b.getWidth() / 2f, sy = wy - cameraY - b.getHeight() / 2f;
       srcRect.set(0, 0, b.getWidth(), b.getHeight());
       dstRect.set(sx, sy, sx + b.getWidth(), sy + b.getHeight());
       c.drawBitmap(b, srcRect, dstRect, spritePaint);
@@ -4617,8 +4615,7 @@ if (drivenCar != null) {
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
       if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE))
           && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f))
-        resources.add(new Resource(rx, ry, random.nextInt(1)));
-    }
+        resources.add(new Resource(rx, ry, 1));    }
 
     if (thirst < 98 && drinkCooldown <= 0f && isNearLake(px, py)) {
       thirst = Math.min(100, thirst + 25);
@@ -5880,16 +5877,28 @@ if (drivenCar != null) {
       }
     }
 
-    for (int i = resources.size() - 1; i >= 0; i--) {
+   for (int i = resources.size() - 1; i >= 0; i--) {
       Resource r = resources.get(i);
-      if (r.type == 1 && Math.hypot(r.x - px, r.y - py) < 22f) {
-        giveOrDropItem(ITEM_STONE, 2, r.x, r.y, "+2 Stone", 0xffcfd8e0);
+      if (r.type == 1 && Math.hypot(r.x - px, r.y - py) < 38f) {
+        giveOrDropItem(ITEM_STONE, 3, r.x, r.y, "+3 Stone", 0xffcfd8e0);
         resources.remove(i);
         sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.2f;
         return;
       }
     }
 
+    int pgx = (int) Math.floor(px / GRID_SIZE), pgy = (int) Math.floor(py / GRID_SIZE);
+    for (int gx = pgx - 2; gx <= pgx + 2; gx++) for (int gy = pgy - 2; gy <= pgy + 2; gy++) {
+      if (isRubbleTile(gx, gy)) {
+        float rx = (gx + 0.5f) * GRID_SIZE, ry = (gy + 0.5f) * GRID_SIZE;
+        if (Math.hypot(rx - px, ry - py) < 38f) {
+          brokenRubble.add(gridKey(gx, gy));
+          sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.2f;
+          giveOrDropItem(ITEM_STONE, 3, rx, ry, "+3 Stone", 0xffcfd8e0);
+          return;
+        }
+      }
+    }
     for (int i = plantedTrees.size() - 1; i >= 0; i--) {
       PlantedTree pt = plantedTrees.get(i);
       if (pt.grown && Math.hypot(pt.x - px, pt.y - py) < 25f) {
