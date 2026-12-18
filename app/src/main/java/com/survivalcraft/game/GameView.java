@@ -2726,7 +2726,14 @@ public class GameView extends View {
       }
     }
   }
-
+private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, float rX, float rY, boolean wF, boolean rF) {
+    DrawItem it = new DrawItem();
+    it.bmp = bmp; it.sortY = sortY; it.drawW = bmp.getWidth(); it.drawH = bmp.getHeight();
+    it.drawX = sx - it.drawW / 2f; it.drawY = sy - it.drawH + 2f;
+    it.shadowX = sx; it.shadowY = sy + 1f; it.shadowRx = rX; it.shadowRy = rY;
+    it.flashWhite = wF; it.flashRed = rF; drawList.add(it);
+    return it;
+  }
   private void drawSortedEntities(Canvas c) {
     Collections.sort(drawList, ySorter);
     for (DrawItem it : drawList) {
