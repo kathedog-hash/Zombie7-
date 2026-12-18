@@ -1614,9 +1614,43 @@ private static final int[] ITEM_MAX_STACK = {
     if (isCityBuildingTile(gx, gy) || isStreetlampTile(gx, gy) || isCityRoad(lx, ly)) return false;
     return (cellHash(gx, gy) % 13) == 0;
   }
+private static boolean isHighwayTile(int tx, int ty) {
+    if (GameSettlements.SETTLEMENTS != null) {
+      for (GameSettlements.Settlement st : GameSettlements.SETTLEMENTS) {
+        int scx = (int) Math.round(st.cx / GRID_SIZE);
+        int scy = (int) Math.round(st.cy / GRID_SIZE);
+        int minX = Math.min(0, scx), maxX = Math.max(0, scx);
+        if ((ty == 0 || ty == 1) && tx >= minX && tx <= maxX) return true;
+        int minY = Math.min(0, scy), maxY = Math.max(0, scy);
+        if ((tx == scx || tx == scx + 1) && ty >= minY && ty <= maxY) return true;
+      }
+    }
+    if (GameDirector.MEGA_SETTLEMENTS != null) {
+      for (GameDirector.MegaSettlement ms : GameDirector.MEGA_SETTLEMENTS) {
+        int scx = (int) Math.round(ms.cx / GRID_SIZE);
+        int scy = (int) Math.round(ms.cy / GRID_SIZE);
+        int minX = Math.min(0, scx), maxX = Math.max(0, scx);
+        if ((ty == 0 || ty == 1) && tx >= minX && tx <= maxX) return true;
+        int minY = Math.min(0, scy), maxY = Math.max(0, scy);
+        if ((tx == scx || tx == scx + 1) && ty >= minY && ty <= maxY) return true;
+      }
+    }
+    return false;
+  }
 
-  private boolean isSolidImpassable(int gx, int gy) {
-    if (isLakeTile(gx, gy)) return true;
+  private static boolean isHighway(float wx, float wy, float pad) {
+    int gx0 = (int) Math.floor((wx - pad) / GRID_SIZE);
+    int gx1 = (int) Math.floor((wx + pad) / GRID_SIZE);
+    int gy0 = (int) Math.floor((wy - pad) / GRID_SIZE);
+    int gy1 = (int) Math.floor((wy + pad) / GRID_SIZE);
+    for (int gx = gx0; gx <= gx1; gx++) {
+      for (int gy = gy0; gy <= gy1; gy++) {
+        if (isHighwayTile(gx, gy)) return true;
+      }
+    }
+    return false;
+  }  private boolean isSolidImpassable(int gx, int gy) {
+    if (isHighwayTile(gx, gy)) return false;    if (isLakeTile(gx, gy)) return true;
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
     int biome = getBiome(wx, wy);
     if (biome == BIOME_CITY || isCityTile(gx, gy)) {
@@ -1652,7 +1686,7 @@ private static final int[] ITEM_MAX_STACK = {
     float wx = treeWorldX(tx, hash), wy = treeWorldY(ty, hash);
     if (Math.hypot(wx, wy) < 26f) return false;
     if (isInsideAnySafeZone(wx, wy, 14f)) return false;
-    if (isLakeAt(wx, wy) || isLakeAt(wx - 10f, wy) || isLakeAt(wx + 10f, wy)
+    if (isHighway(wx, wy, 14f)) return false;    if (isLakeAt(wx, wy) || isLakeAt(wx - 10f, wy) || isLakeAt(wx + 10f, wy)
         || isLakeAt(wx, wy - 10f) || isLakeAt(wx, wy + 10f)) return false;
     int biome = getBiome(wx, wy);
     int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
@@ -1874,8 +1908,9 @@ private static final int[] ITEM_MAX_STACK = {
       int edgeMask = 0;
       boolean isWater = false;
 
-      if (isLakeTile(tx, ty)) {
-        isWater = true;
+      if (isHighwayTile(tx, ty)) {
+        b = ((ty == 0 && tx % 2 == 0) || (ty % 2 == 0 && tx % 2 == 0)) ? roadTiles[1] : roadTiles[0];
+      } else if (isLakeTile(tx, ty)) {        isWater = true;
         if (!isLakeTile(tx, ty - 1)) edgeMask |= 1;
         if (!isLakeTile(tx + 1, ty)) edgeMask |= 2;
         if (!isLakeTile(tx, ty + 1)) edgeMask |= 4;
@@ -2938,8 +2973,11 @@ private static final int[] ITEM_MAX_STACK = {
     for (int gx = gsX; gx <= geX; gx += stepG) for (int gy = gsY; gy <= geY; gy += stepG) {
       float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
       int biome = getBiome(wx, wy);
-      if (isLakeTile(gx, gy)) {
-        uiPaint.setColor(biome == BIOME_SNOW ? 0xff70a5cc : 0xff2876bf);
+     if (isHighwayTile(gx, gy)) {
+        uiPaint.setColor(0xff3b4048);
+        float mx = cx + (wx - centerX) * sc, my = cy + (wy - centerY) * sc;
+        c.drawRect(mx - gs * 0.55f, my - gs * 0.55f, mx + gs * 0.55f, my + gs * 0.55f, uiPaint);
+      } else if (isLakeTile(gx, gy)) {        uiPaint.setColor(biome == BIOME_SNOW ? 0xff70a5cc : 0xff2876bf);
         float mx = cx + (wx - centerX) * sc, my = cy + (wy - centerY) * sc;
         c.drawRect(mx - gs * 0.55f, my - gs * 0.55f, mx + gs * 0.55f, my + gs * 0.55f, uiPaint);
       } else if (biome == BIOME_CITY || isCityTile(gx, gy)) {
