@@ -2162,31 +2162,7 @@ private void addProp(Bitmap bmp, float sortY, float sx, float sy, float scale, f
     }
   }    int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
     int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
-    for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
-      float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
-      if (getBiome(wx, wy) != BIOME_CITY && !isCityTile(gx, gy)) continue;
-      if (overlapsBuilding(wx, wy, 16f) || isInsideAnySafeZone(wx, wy, 16f)) continue;
-      float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
-      int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
-      int h = cellHash(gx, gy);
-
-      if (isStreetlampTile(gx, gy)) {
-        addSpriteItem(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 3f, 1.5f, false, false);
-      } else if (isRubbleTile(gx, gy)) {
-        addSpriteItem(rubbleBmp, wY - 2f, sx + 8f, sy + 13f, 6f, 2.2f, false, false);
-      } else if (isCitySidewalk(lx, ly)) {
-        int m = h % 38;
-        if (m == 0) addSpriteItem(abandonedTankBmp, wY - 1f, sx + 8f, sy + 13f, 12f, 4.5f, false, false);
-        else if (m == 1 || m == 2) addSpriteItem(policeCarBmp, wY - 1f, sx + 8f, sy + 13f, 11f, 4.2f, false, false);
-        else if (m == 3 || m == 4) addSpriteItem(barricadeBmp, wY - 2f, sx + 8f, sy + 12f, 6f, 2f, false, false);
-        else if (m == 5 || m == 6) addSpriteItem(barrelBmp, wY - 2f, sx + 8f, sy + 13f, 4f, 1.5f, false, false);
-        else if (m == 7) addSpriteItem(milCrateBmp, wY - 2f, sx + 8f, sy + 13f, 5f, 2f, false, false);
-        else if (m == 8 || m == 9) addSpriteItem(coneBmp, wY - 2f, sx + 8f, sy + 13f, 2.5f, 1f, false, false);
-      } else if (isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9)) {
-        if (h % 29 == 0) addSpriteItem(coneBmp, wY - 2f, sx + 8f, sy + 13f, 2.5f, 1f, false, false);
-      }
-    }
-  }    
+ 
   
 
   private void prepareAndDrawEntities(Canvas c, float viewW, float viewH) {
