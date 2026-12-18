@@ -2154,15 +2154,7 @@ private void collectVisibleCityProps(float viewW, float viewH) {
     }
   }    int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
     int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
-    for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
-      float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
-      if (getBiome(wx, wy) != BIOME_CITY && !isCityTile(gx, gy)) continue;
-      if (overlapsBuilding(wx, wy, 16f) || isInsideAnySafeZone(wx, wy, 16f)) continue;
-      float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
-      if (isStreetlampTile(gx, gy)) addSpriteItem(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 3f, 1.5f, false, false);
-      else if (isRubbleTile(gx, gy)) addSpriteItem(rubbleBmp, wY - 2f, sx + 8f, sy + 13f, 6f, 2.2f, false, false);
-    }
-  }
+  
 
   private void prepareAndDrawEntities(Canvas c, float viewW, float viewH) {
     for (Pond p : ponds) {
