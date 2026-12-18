@@ -64,7 +64,7 @@ public class GameView extends View {
   private static final String[] TRACK_NAMES = {"1. Soft Campfire", "2. Hollow Wind", "3. Quiet Rain", "4. Dead Signal"};
   private static final int[] WAYPOINT_COLORS = {0xffffd859, 0xff5eff82, 0xff5cb5ff, 0xffff66aa, 0xffff8844, 0xffb47aff};
 
-  private static final int INV_COLS = 5, INV_ROWS = 4, INV_SLOTS = INV_COLS * INV_ROWS;
+  private static final int INV_COLS = 8, INV_ROWS = 4, INV_SLOTS = INV_COLS * INV_ROWS;
  public static final int ITEM_WOOD = 0, ITEM_STONE = 1, ITEM_RAGS = 2, ITEM_BANDAGE = 3, ITEM_ALCOHOL = 4;
   public static final int ITEM_ANTIBIOTICS = 5, ITEM_SPLINT = 6, ITEM_BERRIES = 7, ITEM_RATION = 8, ITEM_WATER = 9;
   public static final int ITEM_BATTERY = 10, ITEM_SCRAP = 11, ITEM_FLASHLIGHT = 12, ITEM_SPEAR = 13, ITEM_SLEDGE = 14;
@@ -238,7 +238,7 @@ private static final int[] ITEM_MAX_STACK = {
   private float stamina = 100f;
   private boolean newBestThisRun = false;
   private int batDamage = 1, batLevel = 1, reachLevel = 1, packLevel = 1;
-  private float maxWeight = 9999.0f;
+  private float maxWeight = 99999.0f;
   private float baseCoreX = 0f, baseCoreY = 0f;
   private boolean hasBasePlaced = false;
 
@@ -1343,7 +1343,7 @@ private static final int[] ITEM_MAX_STACK = {
     } else if (t == ITEM_BATTERY) {
       Car targetCar = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
       if (targetCar != null && targetCar.working && targetCar.fuel < 99f) {
-        targetCar.fuel = Math.min(100f, targetCar.fuel + 50f);
+        targetCar.fuel = Math.min(100f, targetCar.fuel + 100f);
         floatingTexts.add(new FloatingText(px, py - 16f, "Car +50% Fuel", 0xff5eff82));
         used = true;
       } else {
@@ -2622,8 +2622,7 @@ private static final int[] ITEM_MAX_STACK = {
     if (drivenCar != null) {
       float hLen = (float) Math.hypot(aimX, aimY);
       float dx = (hLen > 0.1f) ? aimX / hLen : 1f, dy = (hLen > 0.1f) ? aimY / hLen : 0f;
-      punchLightCone(pSx, pSy, dx, dy, 145f, 0.44f, 1.0f);
-    } else if (hasFlashlight && flashlightOn && battery > 0f) {
+      punchLightCone(pSx, pSy, dx, dy, 240f, 0.44f, 1.0f);    } else if (hasFlashlight && flashlightOn && battery > 0f) {
       punchLightCircle(pSx, pSy, 28f, 0.92f);
       punchLightCone(pSx, pSy, aimX, aimY, 118f, 0.38f, 1.0f);
     }
@@ -2634,8 +2633,7 @@ private static final int[] ITEM_MAX_STACK = {
       if (sx < -90 || sx > viewW + 90 || sy < -90 || sy > viewH + 90) continue;
       if (st.type == ST_FIRE) {
         float flicker = (float) Math.sin(survivalSeconds * 11f + st.gx) * 2.5f;
-        punchLightCircle(sx, sy, 66f + flicker, 1.0f);
-      } else if (st.type == ST_TOWER) {
+        punchLightCircle(sx, sy, 125f + flicker, 1.0f);      } else if (st.type == ST_TOWER) {
         punchLightCircle(sx, sy - 6f, 40f, 0.85f);
       }
     }
@@ -4221,8 +4219,8 @@ private static final int[] ITEM_MAX_STACK = {
 
     survivalSeconds += dt;
     float oldDayTime = dayTime;
-    dayTime = (dayTime + dt / 500f) % 1.0f;
-    if (dayTime < oldDayTime) dayCount++;
+    float timeRate = (dayTime >= 0.65f || dayTime < 0.08f) ? (dt * 0.45f) : dt;
+dayTime = (dayTime + timeRate / 260f) % 1.0f;    if (dayTime < oldDayTime) dayCount++;
 
     checkProceduralSpawns();
     checkBuildingScavenge();
@@ -4335,9 +4333,8 @@ private static final int[] ITEM_MAX_STACK = {
           activeComp.moving = true;
         }
 
-        int ramDmg = (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) ? 6 : 4;
-        for (Zombie z : zombies) {
-          if (z.alive && Math.hypot(z.x - px, z.y - py) < 18f) {
+        int ramDmg = (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) ? 35 : 25;        for (Zombie z : zombies) {
+          if (z.alive && Math.hypot(z.x - px, z.y - py) < 18f) 
             damageZombie(z, ramDmg, moveX * 220f, moveY * 220f);
             sfxFlags |= 2;
           }
@@ -4531,7 +4528,7 @@ private static final int[] ITEM_MAX_STACK = {
             if (d < bestD) { bestD = d; bestX = fn.x; bestY = fn.y; foundTarget = true; }
           }
           if (foundTarget) {
-            st.fireTimer = 1.05f; float d = Math.max(1f, bestD);
+            st.fireTimer = 0.50f; float d = Math.max(1f, bestD);
             bolts.add(new TowerBolt(cx, cy - 10f, ((bestX - cx) / d) * 215f, ((bestY - cy) / d) * 215f));
             sfxFlags |= 1;
           } else st.fireTimer = 0.25f;
@@ -4560,7 +4557,7 @@ private static final int[] ITEM_MAX_STACK = {
       if (b.life <= 0f) { bolts.remove(i); continue; }
       boolean hit = false;
       for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - b.x, (z.y - 6f) - b.y) < 9f) {
-        damageZombie(z, 1, b.vx * 0.28f, b.vy * 0.28f); sfxFlags |= 2; bolts.remove(i); hit = true; break;
+        damageZombie(z, 3, b.vx * 0.28f, b.vy * 0.28f); sfxFlags |= 2; bolts.remove(i); hit = true; break;
       }
       if (!hit) {
         for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
@@ -4736,7 +4733,7 @@ private static final int[] ITEM_MAX_STACK = {
 
       Structure under = structures.get(gridKey((int) Math.floor(z.x / GRID_SIZE), (int) Math.floor(z.y / GRID_SIZE)));
       boolean onSpikes = (under != null && under.type == ST_SPIKE);
-      if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 1, 0f, 0f); if (!z.alive) continue; }
+      if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 4, 0f, 0f); if (!z.alive) continue; }
 
       if (activeShambleRange > 0f && targetDist <= activeShambleRange) {
         float dx = targetX - z.x, dy = targetY - z.y, d = Math.max(1f, targetDist);
@@ -5657,7 +5654,7 @@ private static final int[] ITEM_MAX_STACK = {
     float cx = (gx + 0.5f) * GRID_SIZE, cy = (gy + 0.5f) * GRID_SIZE;
     if (fc.cropType >= 0 && fc.stage >= 3) {
       if (fc.cropType == 0) {
-        giveOrDropItem(ITEM_WHEAT, 2, cx, cy, "+2 Wheat", 0xffffd859);
+        giveOrDropItem(ITEM_WHEAT, 2, cx, cy, "+6 Wheat", 0xffffd859);
         giveOrDropItem(ITEM_SEEDS, 1 + random.nextInt(2), cx, cy - 4f, "+Seeds", 0xffe8c266);
       } else if (fc.cropType == 1) {
         giveOrDropItem(ITEM_CARROT, 2 + random.nextInt(2), cx, cy, "+Carrots", 0xffff9e4d);
