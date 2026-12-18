@@ -152,7 +152,7 @@ private static final int[] ITEM_MAX_STACK = {
   private Bitmap farmlandDryBmp, farmlandWetBmp, bobberBmp;
 
   private Bitmap sidewalkBmp, ruinWallBmp, rubbleBmp, wreckedCarBmp, workingCarBmp, trashCanBmp, streetlampBmp, pebblePatchBmp, lilyPadBmp;
-  private Bitmap pineTreeBmp, oakTreeBmp, snowPineBmp, logBmp, rockBmp, snowRockBmp, cactusBmp, chestBmp, bedBmp;
+  private Bitmap abandonedTankBmp, policeCarBmp, barricadeBmp, barrelBmp, coneBmp, milCrateBmp;  private Bitmap pineTreeBmp, oakTreeBmp, snowPineBmp, logBmp, rockBmp, snowRockBmp, cactusBmp, chestBmp, bedBmp;
   private Bitmap pondFullBmp, pondDryBmp, berryBushRipeBmp, berryBushBareBmp;
   private Bitmap woodWallBmp, stoneWallBmp, gateClosedBmp, gateOpenBmp, spikeTrapBmp, towerBmp;
   private Bitmap iconHeart, iconHunger, iconThirst, iconStamina, iconGear;
@@ -1001,11 +1001,10 @@ private static final int[] ITEM_MAX_STACK = {
       trashCans.add(new TrashCan(65f, -65f));
       trashCans.add(new TrashCan(-75f, -65f));
     } else if (isCitySector(sx, sy)) {
-      addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
-      addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY,     bBiome, "Market");
-      addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,       bBiome, "Clinic");
-      addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_HARDWARE,     bBiome, "Workshop");
-
+      addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_HARDWARE,     bBiome, "Gun & Armory");
+      addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY,     bBiome, "Med Supply");
+      addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,       bBiome, "City Clinic");
+      addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_DINER,        bBiome, "Bank & Trade");
       for (int lx = 0; lx < 16; lx++) {
         for (int ly = 0; ly < 16; ly++) {
           if (isCitySidewalk(lx, ly)) {
@@ -2126,8 +2125,34 @@ private static boolean isHighwayTile(int tx, int ty) {
     }
   }
 
-  private void collectVisibleCityProps(float viewW, float viewH) {
+private void collectVisibleCityProps(float viewW, float viewH) {
     int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
+    int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
+    for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
+      float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
+      if (getBiome(wx, wy) != BIOME_CITY && !isCityTile(gx, gy)) continue;
+      if (overlapsBuilding(wx, wy, 16f) || isInsideAnySafeZone(wx, wy, 16f)) continue;
+      float sx = gx * GRID_SIZE - cameraX, sy = gy * GRID_SIZE - cameraY, wY = (gy + 1f) * GRID_SIZE;
+      int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
+      int h = cellHash(gx, gy);
+
+      if (isStreetlampTile(gx, gy)) {
+        addSpriteItem(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 3f, 1.5f, false, false);
+      } else if (isRubbleTile(gx, gy)) {
+        addSpriteItem(rubbleBmp, wY - 2f, sx + 8f, sy + 13f, 6f, 2.2f, false, false);
+      } else if (isCitySidewalk(lx, ly)) {
+        int m = h % 38;
+        if (m == 0) addSpriteItem(abandonedTankBmp, wY - 1f, sx + 8f, sy + 13f, 12f, 4.5f, false, false);
+        else if (m == 1 || m == 2) addSpriteItem(policeCarBmp, wY - 1f, sx + 8f, sy + 13f, 11f, 4.2f, false, false);
+        else if (m == 3 || m == 4) addSpriteItem(barricadeBmp, wY - 2f, sx + 8f, sy + 12f, 6f, 2f, false, false);
+        else if (m == 5 || m == 6) addSpriteItem(barrelBmp, wY - 2f, sx + 8f, sy + 13f, 4f, 1.5f, false, false);
+        else if (m == 7) addSpriteItem(milCrateBmp, wY - 2f, sx + 8f, sy + 13f, 5f, 2f, false, false);
+        else if (m == 8 || m == 9) addSpriteItem(coneBmp, wY - 2f, sx + 8f, sy + 13f, 2.5f, 1f, false, false);
+      } else if (isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9)) {
+        if (h % 29 == 0) addSpriteItem(coneBmp, wY - 2f, sx + 8f, sy + 13f, 2.5f, 1f, false, false);
+      }
+    }
+  }    int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
     int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
     for (int gx = sX; gx <= eX; gx++) for (int gy = sY; gy <= eY; gy++) {
       float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
@@ -6745,23 +6770,27 @@ if (drivenCar != null) {
       sandTiles[v] = b;
     }
 
-    for (int v = 0; v < 2; v++) {
+   for (int v = 0; v < 2; v++) {
       Bitmap b = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
       for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
         int h = Math.abs((x * 73856093) ^ (y * 19349663) ^ (v * 83492791));
-        b.setPixel(x, y, h % 9 == 0 ? 0xff30343b : (h % 13 == 0 ? 0xff4a4f59 : (h % 29 == 0 ? 0xff4c6b36 : 0xff3d4149)));
+        b.setPixel(x, y, h % 9 == 0 ? 0xff26292e : (h % 13 == 0 ? 0xff3d414a : (h % 31 == 0 ? 0xff3a522a : 0xff2f333a)));
       }
-      b.setPixel(3, 4, 0xff26292e); b.setPixel(11, 11, 0xff26292e); b.setPixel(12, 10, 0xff4c6b36);
-      if (v == 1) for (int i = 2; i < 14; i++) { b.setPixel(i, 7, (i % 3 == 0) ? 0xff857034 : 0xffbfa047); b.setPixel(i, 8, 0xff9e833a); }
+      if (v == 1) {
+        for (int i = 0; i < 16; i++) {
+          b.setPixel(i, 6, (i % 4 == 0) ? 0xff9e822e : 0xffcfa836);
+          b.setPixel(i, 9, (i % 4 == 0) ? 0xff9e822e : 0xffcfa836);
+        }
+      }
       roadTiles[v] = b;
     }
 
     sidewalkBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
     for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
       int h = Math.abs((x * 19349663) ^ (y * 83492791));
-      sidewalkBmp.setPixel(x, y, (x == 0 || y == 0 || x == 8 || y == 8) ? 0xff545961 : (h % 19 == 0 ? 0xff4e6e38 : (h % 7 == 0 ? 0xff6c727a : 0xff7b828c)));
+      boolean grout = (x % 4 == 0 || y % 4 == 0);
+      sidewalkBmp.setPixel(x, y, grout ? 0xff42464d : (h % 17 == 0 ? 0xff4b6338 : (h % 7 == 0 ? 0xff646a73 : 0xff737982)));
     }
-
     farmlandDryBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
     farmlandWetBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
     for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
@@ -6894,7 +6923,12 @@ if (drivenCar != null) {
     workingCarBmp = s("....kkkkkkkkkkkkkk..../..kkBBBBBBBBBBBBBBkk../.kBBWWWWWWWWWWWWWWBBk./kGGGGGGGGGGGGGGGGGGGGk/kGGGGGGGGGGGGGGGGGGGGk/kDDDDDDDDDDDDDDDDDDDDk/kDDkkDDDDDDDDDDDDkkDDk/kDkDDkDDDDDDDDDDkDDkDk/.kkkk  kkkkkkkk  kkkk.", "kGDbBW", p(0xff1c1917, 0xff3b82f6, 0xff243447, 0xff1e40af, 0xff93c5fd, 0xff262a2e));
 
     trashCanBmp = s(".kkkkkkkk./kLLLLLLLLk/kMMMMMMMMk/kLLkLLkLLk/kMMkMMkMMk/kLLkLLkLLk/kMMMMMMMMk/.kkkkkkkk.", "kLM", p(0xff1a1d21, 0xff7a828e, 0xff545a63));
-    streetlampBmp = s("..kkkkk../.kYYYYYk./kYYLYYYk./.kkkkkkk./...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../..kMMMk../..kkkkk..", "kMLY", p(0xff1c1f24, 0xff4f565e, 0xff77808a, 0xffffe380));
+    coneBmp = s("..kk../..kOk./.kWWk./.kOOk./kOOOOOk/kkkkkkk", "kOW", p(0xff1a1816, 0xffe85d1a, 0xfff5f5f5));
+    barrelBmp = s(".kkkkkk./kYYYYYYk/kOOOOOOk/kYYYYYYk/kYYddYYk/kOOOOOOk/kddddddk/.kkkkkk.", "kYOd", p(0xff1a1814, 0xffd9a726, 0xffb8731d, 0xff704b18));
+    barricadeBmp = s("kkkkkkkkkkkk/kLLYYLLYYLLk/kddYYddYYddk/kLLLLLLLLLLk/kddddddddddk/kkkkkkkkkkkk", "kLYd", p(0xff1c1e22, 0xff8c929c, 0xffd9a726, 0xff5c6066));
+    milCrateBmp = s(".kkkkkkkkkk./kGGGGGGGGGGk/kGddddddddGk/kGdGGGGGGdGk/kGdGGGGGGdGk/kddddddddddk/.kkkkkkkkkk.", "kGdg", p(0xff141812, 0xff4b5c3a, 0xff323d26, 0xff6c8256));
+    policeCarBmp = s("....kkkkkkkkkkkkkk..../..kkGGGGGGGGGGGGGGkk../.kGGWWWWWWWWWWWWWWGGk./kWWWWWWkRRLLkWWWWWWWWk/kBBBBBBWWWWWWWWBBBBBBk/kBBBBBBBBBBBBBBBBBBBBk/kBBkkBBBBBBBBBBBBkkBBk/kBkBBkBBBBBBBBBBkBBkBk/.kkkk..kkkkkkkk..kkkk.", "kWGBRL", p(0xff14171c, 0xffeef2f7, 0xff4c6775, 0xff22262e, 0xffe03131, 0xff2b8cff));
+    abandonedTankBmp = s("......kkkkkkkkkk......../.....kLLLLLLLLLLk......./....kGGGGGGGGGGGGkkkkkkk/....kGGGGGGGGGGGGMMMMMMk/..kkDDDDDDDDDDDDDDkkkkkk/.kTTTTTTTTTTTTTTTTTTTTk./kTTkTTkTTkTTkTTkTTkTTkTTk/kGGGGGGGGGGGGGGGGGGGGGGk/kDDDDDDDDDDDDDDDDDDDDDDk/.kTTTTTTTTTTTTTTTTTTTTk./.kkkkkkkkkkkkkkkkkkkkkk.", "kGLDTM", p(0xff141812, 0xff4d5e3b, 0xff6b7d54, 0xff313d26, 0xff2b2926, 0xff3d4239));    streetlampBmp = s("..kkkkk../.kYYYYYk./kYYLYYYk./.kkkkkkk./...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../..kMMMk../..kkkkk..", "kMLY", p(0xff1c1f24, 0xff4f565e, 0xff77808a, 0xffffe380));
     spikeTrapBmp = s("kBkkkkkkkkkkkkBk/kBBSSSSSSSSSSBBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSkSSSSSSSSkSBk/kBSMkSSSSSSkMSBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSSSSSSSSSSSSBk/kbbSSSSSSSSSSbbk/kbbbbbbbbbbbbbbk/kkkkkkkkkkkkkkkk", "kBbMS", p(0xff241810, 0xff85542d, 0xff5c381c, 0xff8a949e, 0xffd2dce6));
     towerBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLkkLLLLLLLLkkLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/.kBBBBMMMMBBBBk./.kBbbBMMMMBbbBk./.kBBBBDDDDbbbbk./.kkkkkkkkkkkkkk./.kBBkMMMMMMkBBk./.kbbkMLLLLMkbbk./.kBBkMMMMMMkBBk./.kbbkDDDDDDkbbk./..kBBkDDDDkBBk../..kbbkDDDDkbbk../..kbbkddddkbbk../..kkkkkkkkkkkk..", "kBbMD", p(0xff1f160f, 0xff9e6838, 0xff6b4423, 0xff87919b, 0xff5a626b));
     snowRockBmp = s("....kkkk....../..kkWWWWkk../.kWWLLLLWWk./kWLLMMMMLLWk/kWLMMMMMMMLWk/kLMMMMMMMMMLk/kMMMMDDDDMMDk/.kDDDDDDDDk./..kkkkkkkk..", "kLMWD", p(0xff23282e, 0xff737d87, 0xff9aa4b0, 0xffd4e2f0, 0xff5c646b));
