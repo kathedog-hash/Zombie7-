@@ -974,55 +974,55 @@ private static final int[] ITEM_MAX_STACK = {
     }
   }
 
-private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
+private boolean addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
     GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
-    float cx = b.x + b.w / 2f, cy = b.y + b.h / 2f;
-    if (isInsideAnySafeZone(cx, cy, Math.max(b.w, b.h) / 2f + 28f)) return;
+    boolean cabin = GameBuildings.isCabin(type, bBiome, name);
+    if (isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, Math.max(b.w, b.h) / 2f + 20f)) return false;
 
-    int gx0 = (int) Math.floor((b.x - 24f) / GRID_SIZE);
-    int gx1 = (int) Math.floor((b.x + b.w + 24f) / GRID_SIZE);
-    int gy0 = (int) Math.floor((b.y - 24f) / GRID_SIZE);
-    int gy1 = (int) Math.floor((b.y + b.h + 24f) / GRID_SIZE);
+    float pad = cabin ? 10f : 4f;
+    int gx0 = (int) Math.floor((b.x - pad) / GRID_SIZE), gx1 = (int) Math.floor((b.x + b.w + pad) / GRID_SIZE);
+    int gy0 = (int) Math.floor((b.y - pad) / GRID_SIZE), gy1 = (int) Math.floor((b.y + b.h + pad) / GRID_SIZE);
     for (int gx = gx0; gx <= gx1; gx++) {
       for (int gy = gy0; gy <= gy1; gy++) {
-        if (isHighwayTile(gx, gy)) return;
+        if (isHighwayTile(gx, gy)) return false;
       }
     }
+    if (overlapsLakeRect(b.x, b.y, b.w, b.h)) return false;
 
-    if (overlapsLakeRect(b.x, b.y, b.w, b.h)) return;
-
-    float minSpacing = GameBuildings.isCabin(type, bBiome, name) ? 260f : 12f;
     for (GameBuildings.Building ex : buildingManager.buildings) {
-      if (b.x + b.w + minSpacing > ex.x && b.x - minSpacing < ex.x + ex.w
-          && b.y + b.h + minSpacing > ex.y && b.y - minSpacing < ex.y + ex.h) {
-        return;
+      float gap = (cabin && GameBuildings.isCabin(ex.type, ex.biome, ex.name)) ? 180f : 24f;
+      if (b.x + b.w + gap > ex.x && b.x - gap < ex.x + ex.w && b.y + b.h + gap > ex.y && b.y - gap < ex.y + ex.h) {
+        return false;
       }
     }
-
     buildingManager.buildings.add(b);
     if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
+    return true;
   }
 
   private void spawnSectorBuildings(int sx, int sy) {
     float cx = sx * 256f, cy = sy * 256f;
     int bType = getBiome(cx, cy);
-    int bBiome = GameBuildings.BIOME_GRASS;
-    if (bType == BIOME_DESERT) bBiome = GameBuildings.BIOME_DESERT;
-    else if (bType == BIOME_SNOW) bBiome = GameBuildings.BIOME_SNOW;
-    else if (bType == BIOME_CITY) bBiome = GameBuildings.BIOME_CITY;
+    int bBiome = (bType == BIOME_DESERT) ? GameBuildings.BIOME_DESERT
+        : (bType == BIOME_SNOW ? GameBuildings.BIOME_SNOW
+        : (bType == BIOME_CITY ? GameBuildings.BIOME_CITY : GameBuildings.BIOME_GRASS));
 
     float bw = 96f, bh = 74f;
     int h = cellHash(sx, sy);
     if (sx == 0 && sy == 0) {
-      addBuildingIfDry(120f, -205f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
+      if (!addBuildingIfDry(120f, -140f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage")) {
+        if (!addBuildingIfDry(-210f, 110f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage")) {
+          addBuildingIfDry(120f, 110f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
+        }
+      }
       addBuildingIfDry(-155f, -120f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Workshop");
       trashCans.add(new TrashCan(65f, -65f));
       trashCans.add(new TrashCan(-75f, -65f));
     } else if (isCitySector(sx, sy)) {
-      addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_HARDWARE,     bBiome, "Gun & Armory");
-      addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY,     bBiome, "Med Supply");
-      addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,       bBiome, "City Clinic");
-      addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_DINER,        bBiome, "Bank & Trade");
+      addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Gun & Armory");
+      addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY, bBiome, "Med Supply");
+      addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CLINIC,   bBiome, "City Clinic");
+      addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_DINER,    bBiome, "Bank & Trade");
       for (int lx = 0; lx < 16; lx++) {
         for (int ly = 0; ly < 16; ly++) {
           if (isCitySidewalk(lx, ly)) {
@@ -1035,18 +1035,22 @@ private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, 
           }
         }
       }
-      if (!isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) {
-        cars.add(new Car(cx + 50f, cy + 18f, false));
-      }
-      if ((h % 5) == 0) {
-        addBuildingIfDry(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven");
-      }
-    } else if ((h % 14) == 0) {
+      if (!isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) cars.add(new Car(cx + 50f, cy + 18f, false));
+      if ((h % 5) == 0) addBuildingIfDry(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven");
+    } else if ((h % 5) == 0) {
       float offX = ((h % 7) - 3) * 20f, offY = (((h >> 4) % 7) - 3) * 20f;
-      addBuildingIfDry(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cabin");
+      float[][] spots = {
+          {cx + offX - 48f, cy + offY - 37f},
+          {cx + offX - 48f, cy - 175f},
+          {cx + offX - 48f, cy + 125f},
+          {cx - 175f, cy + offY - 37f},
+          {cx + 125f, cy + offY - 37f}
+      };
+      for (float[] p : spots) {
+        if (addBuildingIfDry(p[0], p[1], bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cabin")) break;
+      }
     }
   }
-
 
   private void syncResources() {
     wood = getItemCount(ITEM_WOOD);
