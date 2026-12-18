@@ -6823,17 +6823,17 @@ if (drivenCar != null) {
     int[] olivePal   = p(0xff334210, 0xff526e18, 0xff789c22, 0xff9ec232, 0xffc7de4e);
     int[] autumnPal  = p(0xff4a210c, 0xff7a3b14, 0xffab571c, 0xffd47928, 0xffeba542);
     int[] saplingPal = p(0xff194214, 0xff2b691c, 0xff479928, 0xff6ec23a, 0xff9be055);
-    int[] pinePal    = p(0xff123318, 0xff1f5425, 0xff307834, 0xff479c43, 0xff6ec25b);
+    int[] pinePal    = p(0xff0c2411, 0xff16471f, 0xff226e2d, 0xff32993d, 0xff4ec756);
+    int[] tealPine   = p(0xff0b211a, 0xff134034, 0xff1b634e, 0xff268a68, 0xff3ab882);
     int[] snowPal    = p(0xff1c3638, 0xff2c5657, 0xff457878, 0xffa8c7d9, 0xffeaf4fc);
 
-    forestTrees[0] = buildTreeSprite(38, 46, emeraldPal, false, 101L);
+    forestTrees[0] = buildPineSprite(38, 54, pinePal,    101L); // Medium fluffy pine
     forestTrees[1] = buildTreeSprite(42, 48, blossomPal, true,  202L);
-    forestTrees[2] = buildTreeSprite(38, 46, olivePal,   false, 303L);
+    forestTrees[2] = buildPineSprite(46, 70, tealPine,   303L); // Giant tall teal pine
     forestTrees[3] = buildTreeSprite(36, 44, autumnPal,  false, 404L);
-    forestTrees[4] = buildTreeSprite(26, 33, saplingPal, false, 505L);
-    forestTrees[5] = buildPineSprite(32, 48, pinePal,    606L);
-    snowPineBmp    = buildPineSprite(32, 48, snowPal,    707L);
-    oakTreeBmp     = forestTrees[0];
+    forestTrees[4] = buildPineSprite(28, 38, pinePal,    505L); // Small young pine
+    forestTrees[5] = buildPineSprite(42, 64, pinePal,    606L); // Tall emerald pine
+    snowPineBmp    = buildPineSprite(42, 64, snowPal,    707L); // Tall snow pine    oakTreeBmp     = forestTrees[0];
     pineTreeBmp    = forestTrees[5];
 
     fernBmps[0] = buildFernSprite(14, 12, false);
@@ -7035,21 +7035,26 @@ itemIcons[ITEM_GAS_FULL] = s("..kkkk..../.kYYk..../.kRRkkkk../kRRRRRRRk./kRRddRR
     return b;
   }
 
-  private Bitmap buildPineSprite(int w, int h, int[] pal, long seed) {
+ private Bitmap buildPineSprite(int w, int h, int[] pal, long seed) {
     Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
     float cx = w / 2f;
     int baseY = h - 2;
-    drawTrunkAndRoots(b, cx, baseY, (int) (h * 0.58f), 2.8f);
-    float[] tierY = {h * 0.65f, h * 0.49f, h * 0.34f, h * 0.20f};
-    float[] tierRx = {13.5f, 11.5f, 9f, 6f};
-    float[] tierRy = {7.5f, 7f, 6.5f, 6f};
-    for (int t = 0; t < 4; t++) {
-      drawLeafBlob(b, cx - 1.5f, tierY[t], tierRx[t], tierRy[t], pal, false, seed + t * 17L);
-      drawLeafBlob(b, cx + 2f, tierY[t] + 0.5f, tierRx[t] * 0.85f, tierRy[t] * 0.9f, pal, false, seed + t * 31L);
+    drawTrunkAndRoots(b, cx, baseY, (int) (h * 0.68f), Math.max(2.4f, w * 0.085f));
+
+    float[] tierY  = {h * 0.71f, h * 0.58f, h * 0.45f, h * 0.33f, h * 0.22f, h * 0.12f};
+    float[] tierRx = {w * 0.26f, w * 0.23f, w * 0.20f, w * 0.16f, w * 0.12f, w * 0.09f};
+    float[] tierRy = {h * 0.105f, h * 0.10f, h * 0.095f, h * 0.09f, h * 0.085f, h * 0.08f};
+    float[] spread = {w * 0.16f, w * 0.14f, w * 0.11f, w * 0.08f, w * 0.04f, 0f};
+
+    for (int t = 0; t < 6; t++) {
+      if (spread[t] > 1f) {
+        drawLeafBlob(b, cx - spread[t], tierY[t] + 1.5f, tierRx[t] * 0.9f, tierRy[t], pal, false, seed + t * 17L);
+        drawLeafBlob(b, cx + spread[t], tierY[t] + 1.5f, tierRx[t] * 0.9f, tierRy[t], pal, false, seed + t * 31L);
+      }
+      drawLeafBlob(b, cx, tierY[t] - 1.0f, tierRx[t], tierRy[t], pal, false, seed + t * 47L);
     }
     return b;
   }
-
   private Bitmap buildBushSprite(int w, int h, boolean ripe) {
     Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
     int[] pal = p(0xff153812, 0xff245c19, 0xff3b8724, 0xff59ad31, 0xff80cc47);
