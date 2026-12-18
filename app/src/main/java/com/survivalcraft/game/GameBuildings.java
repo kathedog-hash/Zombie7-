@@ -26,8 +26,18 @@ public class GameBuildings {
 
   public static boolean isCabin(int type, int biome, String name) {
     if (type == TYPE_CABIN) return true;
-    if (name != null && name.toLowerCase(Locale.ROOT).contains("cabin")) return true;
-    return type == TYPE_FAMILY_HOUSE && (biome == BIOME_GRASS || biome == BIOME_SNOW);
+    return name != null && name.toLowerCase(Locale.ROOT).contains("cabin");
+  }
+
+  public static float getDoorCenterX(Building b) {
+    if (isCabin(b.type, b.biome, b.name)) {
+      return b.x + b.w * 0.56f;
+    }
+    return b.x + b.w * 0.5f;
+  }
+
+  public static float getDoorWidth(Building b) {
+    return 34f;
   }
 
   public static class Building {
@@ -82,6 +92,26 @@ public class GameBuildings {
     pStroke.setAntiAlias(true);
   }
 
+  public boolean canPlaceBuilding(float x, float y, float w, float h, float minSpacing) {
+    for (Building existing : buildings) {
+      if (x + w + minSpacing > existing.x &&
+          x - minSpacing < existing.x + existing.w &&
+          y + h + minSpacing > existing.y &&
+          y - minSpacing < existing.y + existing.h) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public boolean tryAddBuilding(Building b, float minSpacing) {
+    if (!canPlaceBuilding(b.x, b.y, b.w, b.h, minSpacing)) {
+      return false;
+    }
+    buildings.add(b);
+    return true;
+  }
+
   public void updateAndRender(Canvas c, float cameraX, float cameraY, float playerX, float playerY) {
     for (Building b : buildings) {
       float l = b.x - cameraX, t = b.y - cameraY;
@@ -119,57 +149,48 @@ public class GameBuildings {
   }
 
   // =========================================================================
-  // WOODS CABIN (Multi-Wing Stone & Half-Timbered Exterior + 4-Room Interior)
+  // WOODS CABIN (Multi-Wing Wood Log & Timber Exterior + 4-Room Interior)
   // =========================================================================
   private void drawCabinExterior(Canvas c, float l, float t, float r, float btm, Building b) {
     float w = b.w;
     float h = b.h;
 
-    // Layout anchors
     float mainL = l + w * 0.25f;
     float mainR = r - w * 0.13f;
     float mw = mainR - mainL;
-    float gableMidX = (mainL + mainR) * 0.5f;
+    float gableMidX = l + w * 0.56f;
 
     float leftWallTop = t + h * 0.36f;
     float leftRoofTop = t + h * 0.10f;
-    float leftBtm = btm - h * 0.12f;
+    float leftBtm = btm - 2f;
 
     float groundTop = btm - h * 0.27f;
     float upperTop = t + h * 0.34f;
     float ridgeTopY = t - h * 0.14f;
     float gableApexY = upperTop - h * 0.22f;
 
-    // Soft ground shadows
     pFill.setColor(0x55000000);
     c.drawRect(l - 6f, leftBtm - 4f, mainL + 6f, leftBtm + 8f, pFill);
     c.drawRect(mainL - 6f, btm - 4f, mainR + 8f, btm + 9f, pFill);
     c.drawRect(mainR - 2f, btm - 16f, r + 6f, btm - 4f, pFill);
 
-    // Warm dirt path apron at front door
-    float doorW = 24f;
+    // Front door aligned with collision getDoorCenterX(b)
+    float doorW = 30f;
     float doorH = 26f;
-    float doorL = gableMidX + 4f;
+    float doorL = gableMidX - doorW * 0.5f;
     pFill.setColor(0x88c9b382);
     c.drawRect(doorL - 6f, btm, doorL + doorW + 6f, btm + 10f, pFill);
 
-    // -----------------------------------------------------------------------
-    // 1. LEFT STONE WING + SIDE DECK BENCH + CORNER BARREL
-    // -----------------------------------------------------------------------
-    // Wooden bench/deck along far-left wall
+    // Left wood wing
     pFill.setColor(0xff8c603b);
     c.drawRect(l - 6f, leftWallTop + 16f, l + 2f, leftBtm - 6f, pFill);
     pStroke.setColor(0xff4a2c16);
     pStroke.setStrokeWidth(1.5f);
     c.drawRect(l - 6f, leftWallTop + 16f, l + 2f, leftBtm - 6f, pStroke);
 
-    // Left wing stone wall
-    drawStoneMasonry(c, l, leftWallTop, mainL + 4f, leftBtm);
-
-    // Small window on left stone wall
+    drawCabinWoodWalls(c, l, leftWallTop, mainL + 4f, leftBtm);
     drawCabinWindow(c, l + 10f, leftWallTop + 12f, 14f, 16f);
 
-    // Left wing pitched slate roof
     tmpPath.reset();
     tmpPath.moveTo(l - 6f, leftWallTop + 4f);
     tmpPath.lineTo(l + 4f, leftRoofTop);
@@ -183,24 +204,18 @@ public class GameBuildings {
     pStroke.setStrokeWidth(2.2f);
     c.drawPath(tmpPath, pStroke);
 
-    // Wooden barrel tucked in left-front corner
-    drawWoodenBarrel(c, mainL - 10f, leftBtm - 12f, 14f, 18f);
+    drawWoodenBarrel(c, mainL - 10f, leftBtm - 22f, 14f, 18f);
 
-    // -----------------------------------------------------------------------
-    // 2. RIGHT LEAN-TO STRIPED AWNING & HAY BALES
-    // -----------------------------------------------------------------------
+    // Right lean-to striped awning & hay bales
     float awnTop = upperTop + 4f;
     float awnBtm = btm - 10f;
 
-    // Support posts under awning
     pFill.setColor(0xff543318);
     c.drawRect(r - 4f, groundTop - 4f, r, awnBtm, pFill);
 
-    // Stacked golden hay bales under awning
     drawHayBale(c, mainR + 2f, awnBtm - 22f, r - mainR - 5f, 12f);
     drawHayBale(c, mainR + 3f, awnBtm - 12f, r - mainR - 5f, 12f);
 
-    // Sloped cloth awning with blue-grey & cream stripes
     int stripes = 7;
     float awnW = (r + 3f) - mainR;
     for (int i = 0; i < stripes; i++) {
@@ -231,13 +246,10 @@ public class GameBuildings {
     tmpPath.close();
     c.drawPath(tmpPath, pStroke);
 
-    // -----------------------------------------------------------------------
-    // 3. MAIN FRONT WING - STONE GROUND FLOOR
-    // -----------------------------------------------------------------------
-    drawStoneMasonry(c, mainL, groundTop, mainR, btm);
+    // Main front wing ground floor
+    drawCabinWoodWalls(c, mainL, groundTop, mainR, btm);
 
-    // Ground floor left window + green/yellow flower planter box
-    float gWinX = mainL + 12f;
+    float gWinX = mainL + 10f;
     float gWinY = groundTop + 7f;
     drawCabinWindow(c, gWinX, gWinY, 17f, 16f);
 
@@ -252,7 +264,7 @@ public class GameBuildings {
     c.drawCircle(gWinX + 8f, btm - 8f, 2f, pFill);
     c.drawCircle(gWinX + 15f, btm - 7f, 1.8f, pFill);
 
-    // Front oak plank door + iron ring handle
+    // Front oak plank door
     float doorTop = btm - doorH;
     pFill.setColor(0xff6b4728);
     c.drawRect(doorL, doorTop, doorL + doorW, btm, pFill);
@@ -263,17 +275,13 @@ public class GameBuildings {
     for (float dx = doorL + 6f; dx < doorL + doorW - 2f; dx += 6f) {
       c.drawLine(dx, doorTop + 1f, dx, btm - 1f, pStroke);
     }
-    // Stone lintel & iron ring
-    pFill.setColor(0xff5a5e63);
+    pFill.setColor(0xff4a2d16);
     c.drawRect(doorL - 2f, doorTop - 4f, doorL + doorW + 2f, doorTop, pFill);
     pStroke.setColor(0xff221e1b);
     pStroke.setStrokeWidth(1.8f);
     c.drawCircle(doorL + doorW - 6f, doorTop + doorH * 0.55f, 3f, pStroke);
 
-    // -----------------------------------------------------------------------
-    // 4. MAIN FRONT WING - HALF-TIMBERED UPPER STORY & GABLE
-    // -----------------------------------------------------------------------
-    // Warm ochre plaster body + gable triangle
+    // Half-timbered upper story & gable
     tmpPath.reset();
     tmpPath.moveTo(mainL, groundTop);
     tmpPath.lineTo(mainL, upperTop);
@@ -284,24 +292,20 @@ public class GameBuildings {
     pFill.setColor(0xffd9b47c);
     c.drawPath(tmpPath, pFill);
 
-    // Subtle vertical plaster shading under eave
     pFill.setColor(0x28543318);
     c.drawRect(mainL, upperTop, mainR, upperTop + 6f, pFill);
 
-    // Dark oak timber framing beams
     pFill.setColor(0xff543318);
-    c.drawRect(mainL - 2f, groundTop - 5f, mainR + 2f, groundTop + 1f, pFill); // sill beam
-    c.drawRect(mainL, upperTop - 3f, mainR, upperTop + 3f, pFill); // eave beam
-    c.drawRect(mainL, upperTop, mainL + 5f, groundTop, pFill); // left post
-    c.drawRect(mainR - 5f, upperTop, mainR, groundTop, pFill); // right post
-    c.drawRect(gableMidX - 2.5f, gableApexY + 6f, gableMidX + 2.5f, groundTop, pFill); // center post
+    c.drawRect(mainL - 2f, groundTop - 5f, mainR + 2f, groundTop + 1f, pFill);
+    c.drawRect(mainL, upperTop - 3f, mainR, upperTop + 3f, pFill);
+    c.drawRect(mainL, upperTop, mainL + 5f, groundTop, pFill);
+    c.drawRect(mainR - 5f, upperTop, mainR, groundTop, pFill);
+    c.drawRect(gableMidX - 2.5f, gableApexY + 6f, gableMidX + 2.5f, groundTop, pFill);
 
-    // Two upper casement windows
     float uWinY = upperTop + 10f;
     drawCabinWindow(c, mainL + mw * 0.14f, uWinY, 17f, 17f);
     drawCabinWindow(c, mainR - mw * 0.14f - 17f, uWinY, 17f, 17f);
 
-    // Small decorative wooden railing / trim panel at gable center
     pFill.setColor(0xff704826);
     c.drawRect(gableMidX - 13f, upperTop - 1f, gableMidX + 13f, upperTop + 8f, pFill);
     pStroke.setColor(0xff3e2511);
@@ -311,10 +315,7 @@ public class GameBuildings {
       c.drawLine(rx, upperTop - 1f, rx, upperTop + 8f, pStroke);
     }
 
-    // -----------------------------------------------------------------------
-    // 5. STEEP PITCHED SLATE ROOF & STONE CHIMNEY
-    // -----------------------------------------------------------------------
-    // Left roof slope (North-South ridge down to left eave)
+    // Steep pitched slate roof & chimney
     tmpPath.reset();
     tmpPath.moveTo(gableMidX, ridgeTopY);
     tmpPath.lineTo(mainL - 8f, ridgeTopY + 18f);
@@ -324,7 +325,6 @@ public class GameBuildings {
     pFill.setColor(0xff6b615c);
     c.drawPath(tmpPath, pFill);
 
-    // Right roof slope (North-South ridge down to right eave)
     tmpPath.reset();
     tmpPath.moveTo(gableMidX, ridgeTopY);
     tmpPath.lineTo(mainR + 8f, ridgeTopY + 18f);
@@ -334,11 +334,9 @@ public class GameBuildings {
     pFill.setColor(0xff5e5550);
     c.drawPath(tmpPath, pFill);
 
-    // Staggered slate shingle tiles on left & right slopes
     drawGableSlateShingles(c, mainL - 6f, gableMidX, ridgeTopY, gableApexY, upperTop + 5f, true);
     drawGableSlateShingles(c, gableMidX, mainR + 6f, ridgeTopY, gableApexY, upperTop + 5f, false);
 
-    // Ridge beam & front gable bargeboard trim
     pStroke.setColor(0xff3b322e);
     pStroke.setStrokeWidth(3f);
     c.drawLine(gableMidX, ridgeTopY, gableMidX, gableApexY, pStroke);
@@ -348,19 +346,17 @@ public class GameBuildings {
     c.drawLine(mainL - 8f, upperTop + 7f, gableMidX, gableApexY, pStroke);
     c.drawLine(gableMidX, gableApexY, mainR + 8f, upperTop + 7f, pStroke);
 
-    // Stone chimney rising from upper-left roof slope
     float chimL = gableMidX - mw * 0.28f;
     float chimR = chimL + 16f;
     float chimT = ridgeTopY - 6f;
     float chimB = ridgeTopY + 24f;
-    drawStoneMasonry(c, chimL, chimT, chimR, chimB);
+    drawChimneyStone(c, chimL, chimT, chimR, chimB);
     pFill.setColor(0xff4d4744);
     c.drawRect(chimL - 2f, chimT - 4f, chimR + 2f, chimT + 2f, pFill);
     pStroke.setColor(0xff2d2826);
     pStroke.setStrokeWidth(1.5f);
     c.drawRect(chimL - 2f, chimT - 4f, chimR + 2f, chimT + 2f, pStroke);
 
-    // Snow caps if in snow biome
     if (b.biome == BIOME_SNOW) {
       pFill.setColor(0xfff4f8fc);
       c.drawRect(chimL - 2f, chimT - 5f, chimR + 2f, chimT, pFill);
@@ -376,29 +372,58 @@ public class GameBuildings {
     }
   }
 
-  private void drawStoneMasonry(Canvas c, float l, float t, float r, float btm) {
+  private void drawCabinWoodWalls(Canvas c, float l, float t, float r, float btm) {
+    pFill.setColor(0xff9c693b);
+    c.drawRect(l, t, r, btm, pFill);
+
+    float logH = 7f;
+    int row = 0;
+    for (float ly = t; ly < btm - 1f; ly += logH) {
+      float bh = Math.min(logH, btm - ly);
+      pFill.setColor((row % 2 == 0) ? 0xffa67242 : 0xff8f5e33);
+      c.drawRect(l, ly, r, ly + bh, pFill);
+
+      pFill.setColor(0x22ffe4b5);
+      c.drawRect(l, ly, r, ly + 1.5f, pFill);
+      pStroke.setColor(0xff59371b);
+      pStroke.setStrokeWidth(1.3f);
+      c.drawLine(l, ly + bh, r, ly + bh, pStroke);
+      row++;
+    }
+
+    pFill.setColor(0xff5c3a1e);
+    c.drawRect(l, t, l + 4.5f, btm, pFill);
+    c.drawRect(r - 4.5f, t, r, btm, pFill);
+
+    pFill.setColor(0x33181a1c);
+    c.drawRect(l, btm - 5f, r, btm, pFill);
+
+    pStroke.setColor(0xff3e2511);
+    pStroke.setStrokeWidth(1.4f);
+    c.drawRect(l, t, r, btm, pStroke);
+  }
+
+  private void drawChimneyStone(Canvas c, float l, float t, float r, float btm) {
     pFill.setColor(0xff7e8287);
     c.drawRect(l, t, r, btm, pFill);
 
     float rowH = 7f;
-    int rowIdx = 0;
+    int row = 0;
     for (float sy = t + 1f; sy < btm - 2f; sy += rowH) {
-      float offset = (rowIdx % 2 == 0) ? 0f : 6f;
-      for (float sx = l + offset; sx < r - 3f; sx += 12f) {
-        float bw = Math.min(10f, r - sx - 1f);
+      float offset = (row % 2 == 0) ? 0f : 5f;
+      int col = 0;
+      for (float sx = l + offset; sx < r - 3f; sx += 9f) {
+        float bw = Math.min(8f, r - sx - 1f);
         float bh = Math.min(rowH - 1.5f, btm - sy - 1f);
         if (bw > 2f && bh > 2f) {
-          int shade = ((int) (sx * 3 + sy * 5) % 3);
+          int shade = (row * 3 + col) % 3;
           pFill.setColor(shade == 0 ? 0xff8d9196 : (shade == 1 ? 0xff6f7378 : 0xff7b7f85));
           c.drawRect(sx + 0.5f, sy, sx + bw, sy + bh, pFill);
         }
+        col++;
       }
-      rowIdx++;
+      row++;
     }
-
-    // Subtle foundation dirt shadow
-    pFill.setColor(0x33181a1c);
-    c.drawRect(l, btm - 5f, r, btm, pFill);
 
     pStroke.setColor(0xff4a4d52);
     pStroke.setStrokeWidth(1.4f);
@@ -410,9 +435,11 @@ public class GameBuildings {
     int row = 0;
     for (float sy = t + 2f; sy < btm - 3f; sy += rowH) {
       float off = (row % 2 == 0) ? 0f : 5f;
+      int col = 0;
       for (float sx = l + off; sx < r - 4f; sx += 10f) {
-        pFill.setColor(((row + (int) sx) % 2 == 0) ? 0xff7a706b : 0xff5a514d);
+        pFill.setColor(((row + col) % 2 == 0) ? 0xff7a706b : 0xff5a514d);
         c.drawRect(sx, sy, Math.min(r - 1f, sx + 8f), Math.min(btm - 1f, sy + 5.5f), pFill);
+        col++;
       }
       row++;
     }
@@ -421,20 +448,25 @@ public class GameBuildings {
   private void drawGableSlateShingles(Canvas c, float x0, float x1, float ridgeTopY,
       float gableApexY, float eaveBtmY, boolean isLeft) {
     float rowH = 8f;
+    float stepX = 10f;
     float spanX = x1 - x0;
     int rows = Math.max(4, (int) ((eaveBtmY - ridgeTopY) / rowH));
+    int maxCols = Math.max(1, (int) (spanX / stepX));
 
     for (int r = 0; r < rows; r++) {
       float f = (float) r / rows;
       float sy = ridgeTopY + 14f + (eaveBtmY - (ridgeTopY + 14f)) * f;
       float off = (r % 2 == 0) ? 0f : 5f;
 
-      for (float sx = x0 + 2f + off; sx < x1 - 7f; sx += 10f) {
+      for (int cIdx = 0; cIdx < maxCols; cIdx++) {
+        float sx = x0 + 2f + off + cIdx * stepX;
+        if (sx >= x1 - 7f) break;
+
         float slopeFactor = isLeft ? ((sx - x0) / spanX) : ((x1 - sx) / spanX);
         float maxTop = ridgeTopY + (1f - slopeFactor) * 18f;
         float maxBtm = eaveBtmY - slopeFactor * (eaveBtmY - gableApexY);
         if (sy >= maxTop && sy + 6f <= maxBtm) {
-          int tone = (r * 7 + (int) sx) % 3;
+          int tone = (r * 7 + cIdx * 3) % 3;
           pFill.setColor(tone == 0 ? 0xff7c726c : (tone == 1 ? 0xff625954 : 0xff524a46));
           c.drawRect(sx, sy, sx + 8.5f, sy + 6.5f, pFill);
           pStroke.setColor(0xff3e3734);
@@ -483,12 +515,10 @@ public class GameBuildings {
   private void drawCabinInterior(Canvas c, float l, float t, float r, float btm, Building b) {
     float w = b.w;
     float h = b.h;
-    float splitX = l + w * 0.48f;
+    float splitX = l + w * 0.45f;
     float splitY = t + h * 0.49f;
 
-    // -----------------------------------------------------------------------
-    // 1. FLOORING (Aged left-wing wood & warm right-wing oak planks)
-    // -----------------------------------------------------------------------
+    // 1. Flooring
     pFill.setColor(0xffb5895a);
     c.drawRect(l, t, splitX, btm, pFill);
     pFill.setColor(0xffcca06e);
@@ -503,58 +533,47 @@ public class GameBuildings {
       c.drawLine(l + 5f, fy, r - 5f, fy, pStroke);
     }
 
-    // Stone kitchen hearth floor in top-left corner
     pFill.setColor(0xff7d828a);
     c.drawRect(l + 6f, t + 6f, l + 46f, t + 36f, pFill);
     pStroke.setColor(0xff585c63);
     pStroke.setStrokeWidth(1.2f);
     c.drawRect(l + 6f, t + 6f, l + 46f, t + 36f, pStroke);
 
-    // -----------------------------------------------------------------------
-    // 2. OUTER WALLS + MAIN FRONT DOORWAY
-    // -----------------------------------------------------------------------
+    // 2. Outer walls + front doorway aligned with getDoorCenterX(b)
     pFill.setColor(0xff42362f);
-    c.drawRect(l, t, r, t + 6f, pFill);       // Top wall
-    c.drawRect(l, t, l + 6f, btm, pFill);     // Left wall
-    c.drawRect(r - 6f, t, r, btm, pFill);     // Right wall
+    c.drawRect(l, t, r, t + 6f, pFill);
+    c.drawRect(l, t, l + 6f, btm, pFill);
+    c.drawRect(r - 6f, t, r, btm, pFill);
 
-    float doorW = 30f;
-    float doorL = splitX + (r - splitX) * 0.5f - doorW * 0.5f;
+    float doorW = getDoorWidth(b);
+    float doorL = l + w * 0.56f - doorW * 0.5f;
     float doorR = doorL + doorW;
     c.drawRect(l, btm - 6f, doorL, btm, pFill);
     c.drawRect(doorR, btm - 6f, r, btm, pFill);
 
-    // Window light highlights along outer walls
     pFill.setColor(0xff80b3cc);
     c.drawRect(l + 18f, t + 1f, l + 34f, t + 5f, pFill);
     c.drawRect(splitX + 20f, t + 1f, splitX + 38f, t + 5f, pFill);
     c.drawRect(l + 16f, btm - 5f, l + 34f, btm - 1f, pFill);
 
-    // -----------------------------------------------------------------------
-    // 3. INTERIOR PARTITION WALLS (4 Rooms with Wide Connecting Doorways)
-    // -----------------------------------------------------------------------
+    // 3. Interior partition walls (matching collision exact 30px doorways)
     pFill.setColor(0xff543d2b);
-    float hDoorW = 26f;
+    float hDoorW = 30f;
     float leftHallX = l + (splitX - l) * 0.5f - hDoorW * 0.5f;
     float rightHallX = splitX + (r - splitX) * 0.5f - hDoorW * 0.5f;
 
-    // Horizontal divider wall (with doorway into Kitchen & doorway into Bedroom)
     c.drawRect(l + 6f, splitY - 2.5f, leftHallX, splitY + 2.5f, pFill);
     c.drawRect(leftHallX + hDoorW, splitY - 2.5f, rightHallX, splitY + 2.5f, pFill);
     c.drawRect(rightHallX + hDoorW, splitY - 2.5f, r - 6f, splitY + 2.5f, pFill);
 
-    // Vertical divider wall (with upper & lower connecting doorways)
-    float vDoorH = 26f;
+    float vDoorH = 30f;
     float topDoorY = t + (splitY - t) * 0.5f - vDoorH * 0.5f;
     float btmDoorY = splitY + (btm - splitY) * 0.5f - vDoorH * 0.5f;
     c.drawRect(splitX - 2.5f, t + 6f, splitX + 2.5f, topDoorY, pFill);
     c.drawRect(splitX - 2.5f, topDoorY + vDoorH, splitX + 2.5f, btmDoorY, pFill);
     c.drawRect(splitX - 2.5f, btmDoorY + vDoorH, splitX + 2.5f, btm - 6f, pFill);
 
-    // -----------------------------------------------------------------------
-    // ROOM 1 (TOP-LEFT): KITCHEN & HEARTH
-    // -----------------------------------------------------------------------
-    // Stone hearth / wood-burning stove
+    // Room 1 (Top-Left): Kitchen & Hearth
     pFill.setColor(0xff4a4e54);
     c.drawRect(l + 10f, t + 8f, l + 38f, t + 24f, pFill);
     pFill.setColor(0xffe67e22);
@@ -562,8 +581,7 @@ public class GameBuildings {
     pFill.setColor(0xfff1c40f);
     c.drawCircle(l + 24f, t + 18f, 2.2f, pFill);
 
-    // Kitchen dining table + benches + bread/plates
-    float ktL = l + 54f, ktT = t + 22f, ktR = splitX - 14f, ktB = t + 48f;
+    float ktL = l + 50f, ktT = t + 22f, ktR = splitX - 12f, ktB = t + 48f;
     pFill.setColor(0xff784f2b);
     c.drawRect(ktL, ktT, ktR, ktB, pFill);
     pFill.setColor(0xff9c6b3b);
@@ -574,19 +592,14 @@ public class GameBuildings {
     pFill.setColor(0xffd49b4b);
     c.drawRect(ktR - 14f, ktT + 8f, ktR - 5f, ktT + 16f, pFill);
 
-    // Pantry barrel
     drawWoodenBarrel(c, l + 10f, splitY - 26f, 15f, 17f);
 
-    // -----------------------------------------------------------------------
-    // ROOM 2 (TOP-RIGHT): MASTER BEDROOM
-    // -----------------------------------------------------------------------
-    // Bedroom rug
+    // Room 2 (Top-Right): Master Bedroom
     pFill.setColor(0xff8c3b32);
     c.drawRect(splitX + 18f, t + 42f, r - 22f, splitY - 12f, pFill);
     pFill.setColor(0xffd9a75b);
     c.drawRect(splitX + 23f, t + 46f, r - 27f, splitY - 16f, pFill);
 
-    // Double wooden bed
     float bedL = r - 44f, bedT = t + 8f, bedR = r - 9f, bedB = t + 42f;
     pFill.setColor(0xff5c3b21);
     c.drawRect(bedL, bedT, bedR, bedB, pFill);
@@ -596,26 +609,20 @@ public class GameBuildings {
     c.drawRect(bedL + 3f, bedT + 3f, bedL + 15f, bedT + 9f, pFill);
     c.drawRect(bedL + 19f, bedT + 3f, bedR - 3f, bedT + 9f, pFill);
 
-    // Nightstand + glowing lantern
     pFill.setColor(0xff6e472a);
     c.drawRect(bedL - 16f, t + 9f, bedL - 3f, t + 22f, pFill);
     pFill.setColor(0xfff1c40f);
     c.drawCircle(bedL - 9.5f, t + 15.5f, 3f, pFill);
 
-    // Wooden wardrobe / chest on left side of bedroom
     pFill.setColor(0xff5c3b21);
     c.drawRect(splitX + 10f, t + 8f, splitX + 34f, t + 22f, pFill);
 
-    // -----------------------------------------------------------------------
-    // ROOM 3 (BOTTOM-LEFT): WORKSHOP & STORAGE ROOM
-    // -----------------------------------------------------------------------
-    // Workbench along left wall
+    // Room 3 (Bottom-Left): Workshop & Storage
     pFill.setColor(0xff6e472a);
     c.drawRect(l + 8f, splitY + 12f, l + 24f, btm - 28f, pFill);
     pFill.setColor(0xff95a5a6);
     c.drawRect(l + 12f, splitY + 20f, l + 18f, splitY + 29f, pFill);
 
-    // Supply crates & barrels
     pFill.setColor(0xff8c6239);
     c.drawRect(l + 32f, btm - 28f, l + 50f, btm - 10f, pFill);
     pStroke.setColor(0xff4a2c16);
@@ -623,17 +630,10 @@ public class GameBuildings {
     c.drawRect(l + 32f, btm - 28f, l + 50f, btm - 10f, pStroke);
     c.drawLine(l + 32f, btm - 28f, l + 50f, btm - 10f, pStroke);
 
-    pFill.setColor(0xffa67c4e);
-    c.drawRect(l + 54f, btm - 24f, l + 69f, btm - 10f, pFill);
-    c.drawRect(l + 54f, btm - 24f, l + 69f, btm - 10f, pStroke);
-
     drawWoodenBarrel(c, splitX - 24f, splitY + 10f, 15f, 18f);
 
-    // -----------------------------------------------------------------------
-    // ROOM 4 (BOTTOM-RIGHT): ENTRY & LIVING ROOM
-    // -----------------------------------------------------------------------
-    // Ornate living room rug
-    float rugL = splitX + 18f, rugR = r - 24f;
+    // Room 4 (Bottom-Right): Entry & Living Room
+    float rugL = splitX + 32f, rugR = r - 24f;
     float rugT = splitY + 18f, rugB = btm - 20f;
     pFill.setColor(0xff36506c);
     c.drawRect(rugL, rugT, rugR, rugB, pFill);
@@ -642,13 +642,6 @@ public class GameBuildings {
     pFill.setColor(0xffdfa85b);
     c.drawRect(rugL + 9f, rugT + 8f, rugR - 9f, rugB - 8f, pFill);
 
-    // Wooden armchair / sofa + small coffee table
-    pFill.setColor(0xff7d3c2e);
-    c.drawRect(splitX + 12f, splitY + 26f, splitX + 26f, splitY + 52f, pFill);
-    pFill.setColor(0xff5c3b21);
-    c.drawRect(splitX + 12f, splitY + 26f, splitX + 16f, splitY + 52f, pFill);
-
-    // Bookshelf along right wall
     float shelfL = r - 18f, shelfR = r - 7f, shelfT = splitY + 12f, shelfB = btm - 20f;
     pFill.setColor(0xff6e472a);
     c.drawRect(shelfL, shelfT, shelfR, shelfB, pFill);
@@ -661,7 +654,6 @@ public class GameBuildings {
   // GRITTY POST-APOCALYPTIC CITY BUILDINGS (Guns / Meds / Bank / Urban)
   // =========================================================================
   private void drawCityExterior(Canvas c, float l, float t, float r, float btm, Building b) {
-    // Deep drop shadow
     pFill.setColor(0x66000000);
     c.drawRect(l - 5f, btm - 4f, r + 7f, btm + 8f, pFill);
 
@@ -670,19 +662,16 @@ public class GameBuildings {
     boolean isArmory = (b.type == TYPE_HARDWARE || b.type == TYPE_POLICE);
     boolean isBank = (b.type == TYPE_DINER);
 
-    // Wall color by district role
-    int wallCol = 0xff6b7078; // Concrete gray
+    int wallCol = 0xff6b7078;
     int blockLine = 0xff4c5159;
     if (isMed) { wallCol = 0xff9aa1ab; blockLine = 0xff707680; }
     else if (isArmory) { wallCol = 0xff4c5259; blockLine = 0xff32363b; }
     else if (isBank) { wallCol = 0xff5e5852; blockLine = 0xff3e3935; }
-    else if (b.style % 2 == 0) { wallCol = 0xff6b4238; blockLine = 0xff472922; } // Weathered dark brick
+    else if (b.style % 2 == 0) { wallCol = 0xff6b4238; blockLine = 0xff472922; }
 
-    // Draw main wall
     pFill.setColor(wallCol);
     c.drawRect(l, roofBottom - 2f, r, btm, pFill);
 
-    // Cinderblock / brick lines
     pStroke.setColor(blockLine);
     pStroke.setStrokeWidth(1.5f);
     for (float ly = roofBottom + 6f; ly < btm; ly += 7f) {
@@ -692,27 +681,22 @@ public class GameBuildings {
       c.drawLine(lx, roofBottom, lx, btm, pStroke);
     }
 
-    // Grime & dirt along bottom foundation
     pFill.setColor(0x55181a1c);
     c.drawRect(l, btm - 9f, r, btm, pFill);
 
-    // Graffiti tag marks on left wall
     pStroke.setColor((b.style % 2 == 0) ? 0xaaeceff4 : 0xaaeb4d4b);
     pStroke.setStrokeWidth(1.4f);
     c.drawLine(l + 6f, btm - 18f, l + 14f, btm - 12f, pStroke);
     c.drawLine(l + 14f, btm - 18f, l + 7f, btm - 11f, pStroke);
     c.drawLine(l + 16f, btm - 15f, l + 22f, btm - 15f, pStroke);
 
-    // Flat weathered tar/gravel roof
     pFill.setColor(0xff2c3036);
     c.drawRect(l - 4f, t - 4f, r + 4f, roofBottom, pFill);
 
-    // Raised concrete parapet border around roof
     pStroke.setColor(0xff5a6069);
     pStroke.setStrokeWidth(3f);
     c.drawRect(l - 3f, t - 3f, r + 3f, roofBottom - 1f, pStroke);
 
-    // Rooftop AC Unit & Vent Box
     float acX = l + b.w * 0.62f, acY = t + 4f;
     pFill.setColor(0xff6c7480);
     c.drawRect(acX, acY, acX + 18f, acY + 13f, pFill);
@@ -721,13 +705,11 @@ public class GameBuildings {
     pFill.setColor(0xff23272e);
     c.drawCircle(acX + 9f, acY + 6.5f, 4f, pFill);
 
-    // Snow cap if in snow biome
     if (b.biome == BIOME_SNOW) {
       pFill.setColor(0xfff0f6fc);
       c.drawRect(l - 4f, t - 4f, r + 4f, t + 4f, pFill);
     }
 
-    // Overgrown creeping vines on roof & left corner
     pFill.setColor(0xff1e471a);
     c.drawCircle(l + 2f, t + 3f, 7f, pFill);
     c.drawCircle(l + 10f, t + 1f, 6f, pFill);
@@ -738,7 +720,6 @@ public class GameBuildings {
     c.drawCircle(l + 12f, t + 3f, 4f, pFill);
     c.drawCircle(l + 3f, roofBottom + 1f, 4f, pFill);
 
-    // Dark broken windows + wooden planks nailed across
     float winY = roofBottom + 8f, winW = 16f, winH = 16f;
     float wL = l + 10f, wR = r - 10f - winW;
     pFill.setColor(0xff15191f);
@@ -748,7 +729,6 @@ public class GameBuildings {
     c.drawRect(wL, winY, wL + winW, winY + winH, pStroke);
     c.drawRect(wR, winY, wR + winW, winY + winH, pStroke);
 
-    // Boarded planks or Bank bars
     if (isBank) {
       pStroke.setColor(0xff9aa3ad); pStroke.setStrokeWidth(1.5f);
       for (float bx = wL + 4f; bx < wL + winW; bx += 4f) c.drawLine(bx, winY, bx, winY + winH, pStroke);
@@ -761,25 +741,21 @@ public class GameBuildings {
       c.drawRect(wR - 1f, winY + 11f, wR + winW + 1f, winY + 15f, pFill);
     }
 
-    // Doorway & steel shutter frame
     float doorW = 32f, doorL = l + (b.w - doorW) / 2f;
     pFill.setColor(0xff14171a);
     c.drawRect(doorL, btm - 22f, doorL + doorW, btm, pFill);
     pFill.setColor(isArmory ? 0xff3b424a : 0xff4c535e);
     c.drawRect(doorL - 2f, btm - 25f, doorL + doorW + 2f, btm - 21f, pFill);
 
-    // Thematic Sign Badges on Roof Fascia (Tied to Meds / Guns / Money)
     float midX = l + b.w * 0.5f;
     float signY = roofBottom - 7f;
     if (isMed) {
-      // Bold White/Red Cross Medical Badge
       pFill.setColor(0xfff0f4f8);
       c.drawRect(midX - 9f, signY - 6f, midX + 9f, signY + 6f, pFill);
       pFill.setColor(0xffd63031);
       c.drawRect(midX - 2f, signY - 4.5f, midX + 2f, signY + 4.5f, pFill);
       c.drawRect(midX - 5f, signY - 1.8f, midX + 5f, signY + 1.8f, pFill);
     } else if (isArmory) {
-      // Tactical Armory Orange/Black Sign
       pFill.setColor(0xff22262b);
       c.drawRect(midX - 14f, signY - 5f, midX + 14f, signY + 5f, pFill);
       pFill.setColor(0xffe67e22);
@@ -787,7 +763,6 @@ public class GameBuildings {
       pFill.setColor(0xff1a1d21);
       c.drawCircle(midX, signY, 2f, pFill);
     } else if (isBank) {
-      // Bank Gold Trim Emblem
       pFill.setColor(0xff24211c);
       c.drawRect(midX - 12f, signY - 5f, midX + 12f, signY + 5f, pFill);
       pFill.setColor(0xfff1c40f);
@@ -796,7 +771,6 @@ public class GameBuildings {
   }
 
   private void drawCityInterior(Canvas c, float l, float t, float r, float btm, Building b) {
-    // Gritty tiled concrete floor
     pFill.setColor(0xff4a5058);
     c.drawRect(l, t, r, btm, pFill);
 
@@ -805,7 +779,6 @@ public class GameBuildings {
     for (float fx = l + 10f; fx < r - 4f; fx += 10f) c.drawLine(fx, t + 4f, fx, btm - 4f, pStroke);
     for (float fy = t + 10f; fy < btm - 4f; fy += 10f) c.drawLine(l + 4f, fy, r - 4f, fy, pStroke);
 
-    // Concrete interior walls
     pFill.setColor(0xff262a30);
     c.drawRect(l, t, r, t + 5f, pFill);
     c.drawRect(l, t, l + 5f, btm, pFill);
@@ -817,11 +790,9 @@ public class GameBuildings {
     boolean isMed = (b.type == TYPE_CLINIC || b.type == TYPE_PHARMACY);
     boolean isArmory = (b.type == TYPE_HARDWARE || b.type == TYPE_POLICE);
 
-    // Metal Supply Counter
     pFill.setColor(isMed ? 0xffcbd3de : (isArmory ? 0xff3b424d : 0xff6e573e));
     c.drawRect(r - 36f, t + 8f, r - 7f, t + 22f, pFill);
 
-    // Supply Crates / Med Beds
     if (isMed) {
       pFill.setColor(0xffdde3eb);
       c.drawRect(l + 8f, t + 8f, l + 34f, t + 18f, pFill);
@@ -841,13 +812,11 @@ public class GameBuildings {
 
     float roofBottom = t + b.h * 0.36f;
 
-    // Cream & brick mini-mart walls
     pFill.setColor(0xffe6dfd1);
     c.drawRect(l, roofBottom - 2f, r, btm, pFill);
     pFill.setColor(0xff9e4131);
     c.drawRect(l, btm - 12f, r, btm, pFill);
 
-    // Flat retro canopy roof with red & yellow stripe
     pFill.setColor(0xff3a424d);
     c.drawRect(l - 4f, t - 4f, r + 4f, roofBottom, pFill);
     pFill.setColor(0xffd63c2e);
@@ -860,7 +829,6 @@ public class GameBuildings {
       c.drawRect(l - 4f, t - 4f, r + 4f, t + 4f, pFill);
     }
 
-    // Storefront glass windows
     float winY = roofBottom + 8f, winH = 17f, winW = 18f;
     pFill.setColor(0xff7ec8f2);
     c.drawRect(l + 10f, winY, l + 10f + winW, winY + winH, pFill);
@@ -869,7 +837,6 @@ public class GameBuildings {
     c.drawRect(l + 10f, winY, l + 10f + winW, winY + winH, pStroke);
     c.drawRect(r - 10f - winW, winY, r - 10f, winY + winH, pStroke);
 
-    // Doorway
     float doorW = 32f, doorL = l + (b.w - doorW) / 2f;
     pFill.setColor(0xff221711);
     c.drawRect(doorL, btm - 22f, doorL + doorW, btm, pFill);
@@ -881,7 +848,6 @@ public class GameBuildings {
     pFill.setColor(0xffcfd4db);
     c.drawRect(l, t, r, btm, pFill);
 
-    // Checkered mini-mart floor
     pFill.setColor(0xffb8bfc9);
     for (float fx = l + 6f; fx < r - 10f; fx += 12f) {
       for (float fy = t + 6f; fy < btm - 10f; fy += 12f) {
@@ -899,7 +865,6 @@ public class GameBuildings {
     c.drawRect(l, btm - 5f, doorL, btm, pFill);
     c.drawRect(doorR, btm - 5f, r, btm, pFill);
 
-    // Checkout counter & snack shelves
     pFill.setColor(0xff8c4332);
     c.drawRect(r - 34f, t + 8f, r - 7f, t + 22f, pFill);
     pFill.setColor(0xff525c6b);
