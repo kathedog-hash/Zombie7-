@@ -976,6 +976,8 @@ private static final int[] ITEM_MAX_STACK = {
 
   private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
     if (isInsideAnySafeZone(bx + bw / 2f, by + bh / 2f, 54f)) return;
+  if (isHighway(bx + bw / 2f, by + bh / 2f, Math.max(bw, bh) / 2f + 16f)) return; 
+  if (!overlapsLakeRect(bx, by, bw, bh)) {    if (isInsideAnySafeZone(bx + bw / 2f, by + bh / 2f, 54f)) return;
     if (!overlapsLakeRect(bx, by, bw, bh)) {
       GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
       buildingManager.buildings.add(b);
@@ -3784,7 +3786,7 @@ private static boolean isHighwayTile(int tx, int ty) {
     boolean[] ok = (craftPage == 0) ? ok0 : ok1;
 
     float gap = 5f * dp, colW = (mW - 34f * dp) / 2f, itemH = (mH - 60f * dp - gap * 5f) / 6f;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 3; i++) {
       int col = i % 2, row = i / 2;
       float x = mL + 14f * dp + col * (colW + gap);
       float y = mT + 44f * dp + row * (itemH + gap);
@@ -4602,7 +4604,7 @@ if (drivenCar != null) {
 
     for (int i = resources.size() - 1; i >= 0; i--) {
       Resource r = resources.get(i); float d = (float) Math.hypot(r.x - px, r.y - py);
-      if (d < 13f) {
+      if (r.type == 0) { resources.remove(i); continue; }      if (d < 13f) {
         if (r.type == 0) giveOrDropItem(ITEM_WOOD, 1, r.x, r.y, "+1 Wood", 0xffe6ba7a);
         else giveOrDropItem(ITEM_STONE, 1, r.x, r.y, "+1 Stone", 0xffcfd8e0);
         resources.remove(i);
@@ -5053,7 +5055,7 @@ if (drivenCar != null) {
 
     if (babiesToAdd != null) animals.addAll(babiesToAdd);
 
-    if (wildCount < 14 && (animalSpawnTimer += dt) >= 2.0f) {
+    if (wildCount < 4 && (animalSpawnTimer += dt) >= 30.0f) {
       animalSpawnTimer = 0f;
       spawnAnimalNearPlayer(95f, 225f);
     }
