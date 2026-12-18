@@ -3790,54 +3790,86 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     drawSmallButton(c, dp, chestTakeAllRect, "⬅ ALL", 0xff366e3d, 9f);
   }
 
-  // Chest touch handling helper called from onTouchEvent
-  private boolean handleChestTouch(float tx, float ty) {
+ private boolean handleChestTouch(float tx, float ty) {
     if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
       chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; return true;
     }
+    
+    // Check grid selections
     for (int i = 0; i < INV_SLOTS; i++) {
-      if (chestSlotRects[i].contains(tx, ty)) { selectedChestSlot = i; chestLastFocusedChest = true; return true; }
-      if (invSlotRects[i].contains(tx, ty)) { selectedInvSlot = i; chestLastFocusedChest = false; return true; }
+      if (chestSlotRects[i].contains(tx, ty)) { 
+        selectedChestSlot = i; 
+        chestLastFocusedChest = true; 
+        return true; 
+      }
+      if (invSlotRects[i].contains(tx, ty)) { 
+        selectedInvSlot = i; 
+        chestLastFocusedChest = false; 
+        return true; 
+      }
     }
+
     InvSlot[] slots = getOpenContainerSlots();
     if (slots == null) return true;
 
+    // STORE 1: Takes 1 count from selected backpack slot and puts it in the chest
     if (chestStoreOneRect.contains(tx, ty)) {
       if (selectedInvSlot >= 0 && selectedInvSlot < INV_SLOTS) {
         InvSlot s = inventory[selectedInvSlot];
         if (!s.isEmpty() && addItemToSlots(slots, s.type, 1)) {
-          s.count--; if (s.count <= 0) s.clear();
-          syncResources(); sfxFlags |= 8;
+          s.count--; 
+          if (s.count <= 0) s.clear();
+          syncResources(); 
+          sfxFlags |= 8;
         }
       }
       return true;
     }
+
+    // TAKE 1: Takes 1 count from selected chest slot and puts it in backpack
     if (chestTakeOneRect.contains(tx, ty)) {
       if (selectedChestSlot >= 0 && selectedChestSlot < INV_SLOTS) {
         InvSlot cs = slots[selectedChestSlot];
         if (!cs.isEmpty() && addItem(cs.type, 1)) {
-          cs.count--; if (cs.count <= 0) cs.clear();
-          syncResources(); sfxFlags |= 8;
+          cs.count--; 
+          if (cs.count <= 0) cs.clear();
+          syncResources(); 
+          sfxFlags |= 8;
         }
       }
       return true;
     }
+
+    // STORE ALL: Dumps everything from backpack into chest
     if (chestStoreAllRect.contains(tx, ty)) {
       for (InvSlot s : inventory) {
-        if (!s.isEmpty()) { addItemToSlots(slots, s.type, s.count); s.clear(); }
+        if (!s.isEmpty()) { 
+          addItemToSlots(slots, s.type, s.count); 
+          s.clear(); 
+        }
       }
-      syncResources(); sfxFlags |= 8;
+      syncResources(); 
+      sfxFlags |= 8;
+      floatingTexts.add(new FloatingText(px, py - 15f, "Stored All Items!", 0xff7ae070));
       return true;
     }
+
+    // TAKE ALL: Grabs everything from chest into backpack
     if (chestTakeAllRect.contains(tx, ty)) {
       for (InvSlot cs : slots) {
-        if (!cs.isEmpty()) { addItem(cs.type, cs.count); cs.clear(); }
+        if (!cs.isEmpty()) { 
+          addItem(cs.type, cs.count); 
+          cs.clear(); 
+        }
       }
-      syncResources(); sfxFlags |= 8;
+      syncResources(); 
+      sfxFlags |= 8;
+      floatingTexts.add(new FloatingText(px, py - 15f, "Took All Items!", 0xff7ae070));
       return true;
     }
+
     return true;
-  }
+  }  
   private void drawSubGrid(Canvas c, float dp, float left, float top, float width, String title, InvSlot[] slots, RectF[] rects, int selIdx) {
     uiPaint.setTextSize(9.5f * dp);
     drawShadowTextCol(c, title, left + 2f * dp, top + 9f * dp, dp, 0xffcfd8e6);
