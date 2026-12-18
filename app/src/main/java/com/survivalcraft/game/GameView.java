@@ -4014,7 +4014,10 @@ private static boolean isHighwayTile(int tx, int ty) {
     coldLevel = 0f;
     wetness = 0f;
     playerHurtFlash = 0f;
-    for (Zombie z : zombies) {
+    for (InvSlot s : inventory) s.clear();
+    currentWeapon = WEP_BAT;
+    flashlightOn = false;
+    syncResources();    for (Zombie z : zombies) {
       if (z.alive && Math.hypot(z.x - px, z.y - py) < 120f) z.alive = false;
     }
     saveGameState();
