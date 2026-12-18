@@ -1046,7 +1046,7 @@ private void addBuildingIfDry(float bx, float by, float bw, float bh, int type, 
       addBuildingIfDry(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cabin");
     }
   }
-}
+
 
   private void syncResources() {
     wood = getItemCount(ITEM_WOOD);
