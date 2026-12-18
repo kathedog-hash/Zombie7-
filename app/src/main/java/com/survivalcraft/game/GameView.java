@@ -1918,7 +1918,7 @@ public class GameView extends View {
 
   private static int getBiome(float wx, float wy) {
     if (isInsideAnySafeZone(wx, wy, 12f)) return BIOME_FOREST;
-    int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
+   int gx = (int) Math.floor(wX / GRID_SIZE), gy = (int) Math.floor(wY / GRID_SIZE);
     if (isCitySector((gx + 8) >> 4, (gy + 8) >> 4)) return BIOME_CITY;
     if (Math.hypot(wx, wy) < 150f) return BIOME_FOREST;
     float temp = fbmNoise(wx * 0.0014f + 3.1f, wy * 0.0014f - 2.7f);
