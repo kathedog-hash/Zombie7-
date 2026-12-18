@@ -4314,8 +4314,7 @@ dayTime = (dayTime + timeRate / 260f) % 1.0f;    if (dayTime < oldDayTime) dayCo
     moving = kbMoving || touchMoving;
 
     GameSettlements.Npc activeComp = settlementManager.getActiveCompanion();
-
-    if (drivenCar != null) {
+if (drivenCar != null) {
       float carSpeed = 125f;
       if (moving && drivenCar.fuel > 0f) {
         float fuelRate = 1.2f;
@@ -4358,19 +4357,8 @@ dayTime = (dayTime + timeRate / 260f) % 1.0f;    if (dayTime < oldDayTime) dayCo
           activeComp.moving = false;
         }
       }
-    } else {        if (moving && drivenCar.fuel <= 0f && lowFuelMsgCooldown <= 0f) {
-          lowFuelMsgCooldown = 2.0f;
-          floatingTexts.add(new FloatingText(px, py - 18f,
-              getItemCount(ITEM_BATTERY) > 0 ? "Out of Fuel! Tap FUEL+ [R]" : "Out of Fuel! Need Battery", 0xffff7a7a));
-        }
-        drivenCar.x = px; drivenCar.y = py;
-        if (activeComp != null && !activeComp.waiting) {
-          activeComp.x = px; activeComp.y = py;
-          activeComp.moving = false;
-        }
-      }
-    } else {
-      boolean sprinting = moving && !over && !fractured && stamina > 6f
+    } else {   
+  boolean sprinting = moving && !over && !fractured && stamina > 6f
           && (kbShift || (touchMoving && Math.hypot(joyX, joyY) > 0.90f));
 
       if (moving) {
