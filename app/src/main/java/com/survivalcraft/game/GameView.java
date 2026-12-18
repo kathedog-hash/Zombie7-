@@ -1734,8 +1734,14 @@ private static final int[] ITEM_MAX_STACK = {
 
       float sx = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
       float sy = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
-      cameraX = px - viewW / 2f + sx; cameraY = py - viewH / 2f + sy;
+     // --- Modern Indie Game Camera ---
+      float lookLead = (drivenCar != null) ? 46f : 22f;
+      float targetCamX = (px + aimX * lookLead) - viewW / 2f + sx;
+      float targetCamY = (py + aimY * lookLead) - viewH / 2f + sy;
+      float glideSpeed = Math.min(1.0f, dt * 7.5f);
 
+      cameraX += (targetCamX - cameraX) * glideSpeed;
+      cameraY += (targetCamY - cameraY) * glideSpeed;
       c.drawColor(0xff3f7a1b);
       c.save(); c.scale(worldScale, worldScale);
       drawGround(c, viewW, viewH);
