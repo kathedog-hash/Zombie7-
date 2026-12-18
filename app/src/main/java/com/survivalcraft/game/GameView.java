@@ -288,7 +288,7 @@ private static final int[] ITEM_MAX_STACK = {
   private final ArrayList<PlantedTree> plantedTrees = new ArrayList<>();
   private final ArrayList<Waypoint> waypoints = new ArrayList<>();
   private final HashSet<Long> choppedTrees = new HashSet<>();
-  private final HashMap<Long, Float> choppedTreeTimers = new HashMap<>();
+  private final HashSet<Long> brokenRubble = new HashSet<>();  private final HashMap<Long, Float> choppedTreeTimers = new HashMap<>();
   private final HashMap<Long, FarmCrop> farmCrops = new HashMap<>();
   private final HashMap<Long, Structure> structures = new HashMap<>();
   private final ArrayList<DrawItem> drawList = new ArrayList<>();
@@ -1602,7 +1602,8 @@ private static final int[] ITEM_MAX_STACK = {
   }
 
   private boolean isRubbleTile(int gx, int gy) {
-    if (!isCityTile(gx, gy)) return false;
+    if (brokenRubble.contains(gridKey(gx, gy))) return false; 
+    if (!isCityTile(gx, gy)) return false;    if (!isCityTile(gx, gy)) return false;
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
     if (overlapsBuilding(wx, wy, 18f) || isInsideAnySafeZone(wx, wy, 16f)) return false;
     int lx = (gx + 8) & 15, ly = (gy + 8) & 15;
