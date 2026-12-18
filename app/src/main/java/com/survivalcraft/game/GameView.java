@@ -288,10 +288,10 @@ public class GameView extends View {
   private final RectF tmpR1 = new RectF(), tmpR2 = new RectF(), tmpR3 = new RectF(), arcRect = new RectF();
   private final Rect srcGlowRect = new Rect(0, 0, 128, 128), srcConeRect = new Rect(0, 0, 128, 128);
 
-  private int movePointerId = -1;
+ private int movePointerId = -1, aimPointerId = -1;
   private float joyX = 0f, joyY = 0f, joyOriginX = 0f, joyOriginY = 0f;
-  private boolean touchMoving = false, moving = false;
-
+  private float aimOriginX = 0f, aimOriginY = 0f, aimStickX = 0f, aimStickY = 0f;
+  private boolean touchMoving = false, touchAiming = false, moving = false, mouseFiring = false;
   private final boolean isChromebook;
   private boolean usedKeyboardOrMouse = false;
   private boolean kbUp = false, kbDown = false, kbLeft = false, kbRight = false, kbShift = false;
@@ -988,12 +988,16 @@ public class GameView extends View {
     return Math.max(base, insetR + 12f * dp);
   }
 
-  private void clearInputState() {
+ private void clearInputState() {
     kbUp = kbDown = kbLeft = kbRight = kbShift = false;
     touchMoving = false;
+    touchAiming = false;
+    mouseFiring = false;
     moving = false;
     movePointerId = -1;
+    aimPointerId = -1;
     joyX = joyY = 0f;
+    aimStickX = aimStickY = 0f;
     draggingSlider = 0;
     mapDragging = false;
   }
@@ -2107,6 +2111,7 @@ public class GameView extends View {
       drawBottomButtons(c, w, h, dp, rSafe);
       if (buildMode && health > 0) drawBuildToolbar(c, h, dp);
       if (touchMoving && health > 0) drawJoystick(c, dp);
+      if (touchAiming && health > 0 && currentWeapon == WEP_PISTOL && !buildMode) drawAimJoystick(c, dp);
 
       if (health <= 0) drawGameOverOverlay(c, w, h, dp);
       else if (settingsOpen) drawSettingsModal(c, w, h, dp);
@@ -3223,8 +3228,104 @@ public class GameView extends View {
     drawShadowTextCol(c, lbl, tmpR1.centerX(), tmpR1.bottom + 8.5f * dp, dp, border);
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
+private float[] findAimLockTarget(float maxDist, float coneCos) {
+    float bestScore = maxDist + 1f;
+    float[] best = null;
+    for (Zombie z : zombies) {
+      if (!z.alive) continue;
+      float dx = z.x - px, dy = (z.y - 5f) - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 4f && d < maxDist) {
+        float dot = (dx / d) * aimX + (dy / d) * aimY;
+        if (dot >= coneCos && d < bestScore) {
+          bestScore = d;
+          best = new float[]{z.x, z.y - 5f};
+        }
+      }
+    }
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+      float dx = fn.x - px, dy = (fn.y - 5f) - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 4f && d < maxDist) {
+        float dot = (dx / d) * aimX + (dy / d) * aimY;
+        if (dot >= coneCos && d < bestScore) {
+          bestScore = d;
+          best = new float[]{fn.x, fn.y - 5f};
+        }
+      }
+    }
+    return best;
+  }
 
-  private void drawJoystick(Canvas c, float dp) {
+  private void drawAimTarget(Canvas c) {
+    float gunRange = getGunBulletSpeed(equippedGunItem) * getGunRangeLife(equippedGunItem);
+    float sightDist = Math.min(gunRange * 0.55f,
+        (equippedGunItem == ITEM_GUN_SNIPER || equippedGunItem == ITEM_GUN_RAILGUN) ? 105f : 72f);
+
+    float tx, ty;
+    if (mouseAiming && getHeight() > 0) {
+      float wS = getHeight() / VIRTUAL_HEIGHT;
+      tx = cameraX + mouseScreenX / wS;
+      ty = cameraY + mouseScreenY / wS;
+    } else {
+      tx = px + aimX * sightDist;
+      ty = (py - 5f) + aimY * sightDist;
+    }
+
+    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.96f);
+    boolean onTarget = (locked != null);
+    if (onTarget && !mouseAiming) {
+      tx = locked[0];
+      ty = locked[1];
+    }
+
+    float sx0 = px - cameraX + aimX * 6f, sy0 = (py - 5f) - cameraY + aimY * 6f;
+    float sx1 = tx - cameraX, sy1 = ty - cameraY;
+
+    // Subtle aim line from barrel to target
+    uiPaint.setColor(onTarget ? 0x55ff4d4d : (equippedGunItem == ITEM_GUN_RAILGUN ? 0x4438bdf8 : 0x33fff2b3));
+    uiPaint.setStrokeWidth(0.75f);
+    c.drawLine(sx0, sy0, sx1, sy1, uiPaint);
+
+    // Small crisp target reticle
+    float kick = (gunShootCooldown > 0.05f) ? 1.8f : 0f;
+    float rad = (onTarget ? 4.8f : 5.5f) + kick;
+    int col = onTarget ? 0xffff4444 : (equippedGunItem == ITEM_GUN_RAILGUN ? 0xff38bdf8 : 0xffffe875);
+
+    uiPaint.setStyle(Paint.Style.STROKE);
+    uiPaint.setStrokeWidth(1.1f);
+    uiPaint.setColor(0xbb10141c);
+    c.drawCircle(sx1, sy1, rad + 0.5f, uiPaint);
+    uiPaint.setColor(col);
+    c.drawCircle(sx1, sy1, rad, uiPaint);
+
+    // 4 short crosshair ticks
+    float tIn = rad - 1.5f, tOut = rad + 2.4f;
+    c.drawLine(sx1 - tOut, sy1, sx1 - tIn, sy1, uiPaint);
+    c.drawLine(sx1 + tIn, sy1, sx1 + tOut, sy1, uiPaint);
+    c.drawLine(sx1, sy1 - tOut, sx1, sy1 - tIn, uiPaint);
+    c.drawLine(sx1, sy1 + tIn, sx1, sy1 + tOut, uiPaint);
+
+    uiPaint.setStyle(Paint.Style.FILL);
+    uiPaint.setColor(col);
+    c.drawCircle(sx1, sy1, 1.1f, uiPaint);
+  }
+
+  private void drawAimJoystick(Canvas c, float dp) {
+    float maxR = 42f * dp;
+    uiPaint.setColor(0x28ff4d4d);
+    c.drawCircle(aimOriginX, aimOriginY, maxR, uiPaint);
+    uiPaint.setStyle(Paint.Style.STROKE);
+    uiPaint.setStrokeWidth(1.5f * dp);
+    uiPaint.setColor(0x66ffe875);
+    c.drawCircle(aimOriginX, aimOriginY, maxR * 0.35f, uiPaint);
+    uiPaint.setStyle(Paint.Style.FILL);
+    float kx = aimOriginX + aimStickX * maxR, ky = aimOriginY + aimStickY * maxR;
+    boolean firing = Math.hypot(aimStickX, aimStickY) > 0.35f;
+    uiPaint.setColor(firing ? 0xccff5555 : 0x99ffe875);
+    c.drawCircle(kx, ky, 14f * dp, uiPaint);
+  }  private void drawJoystick(Canvas c, float dp) {
     float maxR = 46f * dp;
     uiPaint.setColor(0x33ffffff);
     c.drawCircle(joyOriginX, joyOriginY, maxR, uiPaint);
@@ -4550,6 +4651,12 @@ public class GameView extends View {
     if (campfireHealTimer > 0f) campfireHealTimer = Math.max(0f, campfireHealTimer - dt);
     if (shakeTimer > 0f) shakeTimer = Math.max(0f, shakeTimer - dt);
     if (gunShootCooldown > 0f) gunShootCooldown = Math.max(0f, gunShootCooldown - dt);
+    if (gameState == STATE_PLAYING && health > 0 && currentWeapon == WEP_PISTOL && drivenCar == null && !buildMode) {
+      boolean holdFire = mouseFiring || (touchAiming && Math.hypot(aimStickX, aimStickY) > 0.35f);
+      if (holdFire && gunShootCooldown <= 0f && getItemCount(ITEM_AMMO) > 0) {
+        triggerAttack();
+      }
+    }
     if (lowFuelMsgCooldown > 0f) lowFuelMsgCooldown = Math.max(0f, lowFuelMsgCooldown - dt);
     if (docHarrowHealCd > 0f) docHarrowHealCd = Math.max(0f, docHarrowHealCd - dt);
     if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
@@ -6193,7 +6300,7 @@ public class GameView extends View {
       return;
     }
 
-    if (currentWeapon == WEP_PISTOL) {
+  if (currentWeapon == WEP_PISTOL) {
       if (getItemCount(equippedGunItem) <= 0) { currentWeapon = WEP_BAT; return; }
       if (gunShootCooldown > 0f) return;
       if (consumeItem(ITEM_AMMO, 1)) {
@@ -6204,18 +6311,27 @@ public class GameView extends View {
         float bSpeed = getGunBulletSpeed(equippedGunItem);
         float life = getGunRangeLife(equippedGunItem);
         int pellets = getGunPellets(equippedGunItem);
-        float baseAng = (float) Math.atan2(aimY, aimX);
+
+        float shotDx = aimX, shotDy = aimY;
+        if (!mouseAiming) {
+          float[] lock = findAimLockTarget(bSpeed * life, 0.96f);
+          if (lock != null) {
+            float ldx = lock[0] - px, ldy = lock[1] - (py - 5f);
+            float ld = (float) Math.hypot(ldx, ldy);
+            if (ld > 1f) { shotDx = ldx / ld; shotDy = ldy / ld; }
+          }
+        }
+        float baseAng = (float) Math.atan2(shotDy, shotDx);
         for (int p = 0; p < pellets; p++) {
           float spread = (pellets > 1) ? ((p - (pellets - 1) * 0.5f) * 0.13f + (random.nextFloat() - 0.5f) * 0.05f) : 0f;
           float ang = baseAng + spread;
-          bullets.add(new Bullet(px + aimX * 6f, py - 5f + aimY * 6f, (float) Math.cos(ang) * bSpeed, (float) Math.sin(ang) * bSpeed, life, dmg));
+          bullets.add(new Bullet(px + shotDx * 6f, py - 5f + shotDy * 6f, (float) Math.cos(ang) * bSpeed, (float) Math.sin(ang) * bSpeed, life, dmg));
         }
       } else {
         floatingTexts.add(new FloatingText(px, py - 15f, "Out of Ammo!", 0xffff7a7a));
       }
       return;
     }
-
     swingTimer = SWING_DURATION; sfxFlags |= 1;
 
     int dmg = batDamage;
@@ -6884,13 +7000,14 @@ public class GameView extends View {
       float wS = getHeight() / VIRTUAL_HEIGHT;
       float wX = cameraX + tx / wS, wY = cameraY + ty / wS;
 
-      if (isMouse) {
+    if (isMouse) {
         if ((e.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0) {
           buildMode = !buildMode;
           if (!buildMode) demolishMode = false;
           return true;
         }
         mouseAiming = true;
+        mouseFiring = !buildMode && (currentWeapon == WEP_PISTOL);
         updateAimTowardWorld(wX, wY);
         if (buildMode) handleBuildTap(wX, wY);
         else triggerAttack();
@@ -6904,6 +7021,13 @@ public class GameView extends View {
           joyX = 0f; joyY = 0f;
           touchMoving = true;
         }
+      } else if (currentWeapon == WEP_PISTOL && !buildMode && drivenCar == null) {
+        if (aimPointerId == -1) {
+          aimPointerId = pid;
+          aimOriginX = tx; aimOriginY = ty;
+          aimStickX = 0f; aimStickY = 0f;
+          touchAiming = true;
+        }
       } else {
         updateAimTowardWorld(wX, wY);
         if (buildMode) handleBuildTap(wX, wY);
@@ -6913,22 +7037,53 @@ public class GameView extends View {
     }
 
     if (action == MotionEvent.ACTION_MOVE) {
-      if (isMouse) { mouseAiming = true; return true; }
+      if (isMouse) {
+        mouseScreenX = e.getX(); mouseScreenY = e.getY();
+        mouseAiming = true;
+        return true;
+      }
       if (movePointerId != -1) {
         int mIdx = e.findPointerIndex(movePointerId);
         if (mIdx >= 0) updateJoystick(e.getX(mIdx), e.getY(mIdx));
-        return true;
       }
+      if (aimPointerId != -1) {
+        int aIdx = e.findPointerIndex(aimPointerId);
+        if (aIdx >= 0) {
+          float dp = getResources().getDisplayMetrics().density;
+          float maxR = 42f * dp;
+          float dx = e.getX(aIdx) - aimOriginX, dy = e.getY(aIdx) - aimOriginY;
+          float len = (float) Math.hypot(dx, dy);
+          if (len > 1f) {
+            aimStickX = dx / Math.max(maxR, len);
+            aimStickY = dy / Math.max(maxR, len);
+            float l = (float) Math.hypot(aimStickX, aimStickY);
+            if (l > 0.14f) {
+              aimX = aimStickX / l;
+              aimY = aimStickY / l;
+              if (Math.abs(aimX) > 0.08f) facingRight = aimX >= 0f;
+            }
+          }
+        }
+      }
+      return true;
     }
 
     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
+      if (isMouse || action == MotionEvent.ACTION_CANCEL) mouseFiring = false;
       if (!isMouse && (pid == movePointerId || action == MotionEvent.ACTION_CANCEL)) {
         movePointerId = -1; touchMoving = false; joyX = joyY = 0f;
+      }
+      if (!isMouse && (pid == aimPointerId || action == MotionEvent.ACTION_CANCEL)) {
+        if (action != MotionEvent.ACTION_CANCEL && Math.hypot(aimStickX, aimStickY) < 0.18f && currentWeapon == WEP_PISTOL && !buildMode) {
+          float wS = getHeight() / VIRTUAL_HEIGHT;
+          updateAimTowardWorld(cameraX + tx / wS, cameraY + ty / wS);
+          triggerAttack();
+        }
+        aimPointerId = -1; touchAiming = false; aimStickX = aimStickY = 0f;
       }
     }
     return true;
   }
-
   private static float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
 
   private void updateJoystick(float x, float y) {
