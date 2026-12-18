@@ -977,9 +977,9 @@ private static final int[] ITEM_MAX_STACK = {
 private boolean addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
     GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
     boolean cabin = GameBuildings.isCabin(type, bBiome, name);
-    if (isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, Math.max(b.w, b.h) / 2f + 20f)) return false;
+    if (isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, Math.max(b.w, b.h) / 2f + 24f)) return false;
 
-    float pad = cabin ? 10f : 4f;
+    float pad = cabin ? 48f : 6f;
     int gx0 = (int) Math.floor((b.x - pad) / GRID_SIZE), gx1 = (int) Math.floor((b.x + b.w + pad) / GRID_SIZE);
     int gy0 = (int) Math.floor((b.y - pad) / GRID_SIZE), gy1 = (int) Math.floor((b.y + b.h + pad) / GRID_SIZE);
     for (int gx = gx0; gx <= gx1; gx++) {
@@ -990,14 +990,82 @@ private boolean addBuildingIfDry(float bx, float by, float bw, float bh, int typ
     if (overlapsLakeRect(b.x, b.y, b.w, b.h)) return false;
 
     for (GameBuildings.Building ex : buildingManager.buildings) {
-      float gap = (cabin && GameBuildings.isCabin(ex.type, ex.biome, ex.name)) ? 180f : 24f;
+      float gap = (cabin || GameBuildings.isCabin(ex.type, ex.biome, ex.name)) ? 260f : 16f;
       if (b.x + b.w + gap > ex.x && b.x - gap < ex.x + ex.w && b.y + b.h + gap > ex.y && b.y - gap < ex.y + ex.h) {
         return false;
       }
     }
+
     buildingManager.buildings.add(b);
-    if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
+    String bKey = buildingKey(b);
+    if (lootedBuildingKeys.contains(bKey)) {
+      lootedBuildings.add(b);
+    } else {
+      lootedBuildingKeys.add(bKey);
+      lootedBuildings.add(b);
+      spawnBuildingLootChest(b);
+    }
     return true;
+  }
+
+  private void spawnBuildingLootChest(GameBuildings.Building b) {
+    float cx = GameBuildings.isCabin(b.type, b.biome, b.name) ? (b.x + b.w * 0.24f) : (b.x + b.w * 0.30f);
+    float cy = GameBuildings.isCabin(b.type, b.biome, b.name) ? (b.y + b.h * 0.72f) : (b.y + 22f);
+    int gx = (int) Math.floor(cx / GRID_SIZE), gy = (int) Math.floor(cy / GRID_SIZE);
+    long sKey = gridKey(gx, gy);
+    if (structures.containsKey(sKey)) return;
+
+    Structure chest = new Structure(gx, gy, ST_CHEST);
+    Random rng = new Random(((long) Math.round(b.x) * 73856093L) ^ ((long) Math.round(b.y) * 19349663L) ^ 0x5bd1e995L);
+
+    boolean isCabin = GameBuildings.isCabin(b.type, b.biome, b.name);
+    boolean isMed = (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY);
+    boolean isHardware = (b.type == GameBuildings.TYPE_HARDWARE || b.type == GameBuildings.TYPE_POLICE);
+    boolean isDiner = (b.type == GameBuildings.TYPE_DINER);
+
+    // DayZ-style scarcity: most regular buildings are picked clean/empty, rare cabins have a bit more
+    float emptyChance = isCabin ? 0.25f : (isMed || isHardware ? 0.50f : 0.58f);
+    if (rng.nextFloat() >= emptyChance) {
+      int rolls = isCabin ? (rng.nextFloat() < 0.35f ? 2 : 1) : 1;
+      for (int r = 0; r < rolls; r++) {
+        float roll = rng.nextFloat();
+        if (isCabin) {
+          if (roll < 0.22f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
+          else if (roll < 0.42f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
+          else if (roll < 0.58f) addItemToSlots(chest.chestSlots, ITEM_BANDAGE, 1);
+          else if (roll < 0.72f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 3 + rng.nextInt(4));
+          else if (roll < 0.84f) addItemToSlots(chest.chestSlots, ITEM_WOOD, 3 + rng.nextInt(3));
+          else if (roll < 0.94f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_ALCOHOL : ITEM_ANTIBIOTICS, 1);
+          else addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_SLEDGE : ITEM_ROD, 1);
+        } else if (isMed) {
+          if (roll < 0.38f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1 + rng.nextInt(2));
+          else if (roll < 0.63f) addItemToSlots(chest.chestSlots, ITEM_ALCOHOL, 1);
+          else if (roll < 0.82f) addItemToSlots(chest.chestSlots, ITEM_BANDAGE, 1);
+          else if (roll < 0.93f) addItemToSlots(chest.chestSlots, ITEM_SPLINT, 1);
+          else addItemToSlots(chest.chestSlots, ITEM_ANTIBIOTICS, 1);
+        } else if (isHardware) {
+          if (roll < 0.32f) addItemToSlots(chest.chestSlots, ITEM_SCRAP, 1 + rng.nextInt(2));
+          else if (roll < 0.57f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_WOOD : ITEM_STONE, 2);
+          else if (roll < 0.77f) addItemToSlots(chest.chestSlots, ITEM_BATTERY, 1);
+          else if (roll < 0.91f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 2 + rng.nextInt(4));
+          else if (roll < 0.97f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_REPAIRKIT : ITEM_FLASHLIGHT, 1);
+          else addItemToSlots(chest.chestSlots, ITEM_PISTOL, 1);
+        } else if (isDiner) {
+          if (roll < 0.35f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
+          else if (roll < 0.65f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
+          else if (roll < 0.85f) addItemToSlots(chest.chestSlots, ITEM_SCRAP, 1);
+          else addItemToSlots(chest.chestSlots, ITEM_AMMO, 2 + rng.nextInt(3));
+        } else {
+          if (roll < 0.32f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1);
+          else if (roll < 0.54f) addItemToSlots(chest.chestSlots, ITEM_SEEDS, 1 + rng.nextInt(2));
+          else if (roll < 0.70f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_POTATO : ITEM_CARROT, 1);
+          else if (roll < 0.84f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
+          else if (roll < 0.94f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
+          else addItemToSlots(chest.chestSlots, ITEM_BATTERY, 1);
+        }
+      }
+    }
+    structures.put(sKey, chest);
   }
 
   private void spawnSectorBuildings(int sx, int sy) {
@@ -1010,11 +1078,7 @@ private boolean addBuildingIfDry(float bx, float by, float bw, float bh, int typ
     float bw = 96f, bh = 74f;
     int h = cellHash(sx, sy);
     if (sx == 0 && sy == 0) {
-      if (!addBuildingIfDry(120f, -140f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage")) {
-        if (!addBuildingIfDry(-210f, 110f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage")) {
-          addBuildingIfDry(120f, 110f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
-        }
-      }
+      addBuildingIfDry(120f, -110f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cottage");
       addBuildingIfDry(-155f, -120f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Workshop");
       trashCans.add(new TrashCan(65f, -65f));
       trashCans.add(new TrashCan(-75f, -65f));
@@ -1037,21 +1101,17 @@ private boolean addBuildingIfDry(float bx, float by, float bw, float bh, int typ
       }
       if (!isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) cars.add(new Car(cx + 50f, cy + 18f, false));
       if ((h % 5) == 0) addBuildingIfDry(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven");
-    } else if ((h % 5) == 0) {
-      float offX = ((h % 7) - 3) * 20f, offY = (((h >> 4) % 7) - 3) * 20f;
-      float[][] spots = {
-          {cx + offX - 48f, cy + offY - 37f},
-          {cx + offX - 48f, cy - 175f},
-          {cx + offX - 48f, cy + 125f},
-          {cx - 175f, cy + offY - 37f},
-          {cx + 125f, cy + offY - 37f}
-      };
-      for (float[] p : spots) {
-        if (addBuildingIfDry(p[0], p[1], bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "Cabin")) break;
+    } else if (bType == BIOME_FOREST && Math.hypot(cx, cy) > 900f && (h % 100) == 0) {
+      float forestDensity = fbmNoise(cx * 0.0055f + 11.3f, cy * 0.0055f + 4.7f);
+      if (forestDensity > 0.40f) {
+        float offX = ((h % 7) - 3) * 20f, offY = (((h >> 4) % 7) - 3) * 20f;
+        addBuildingIfDry(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_CABIN, bBiome, "Cabin");
       }
+    } else if ((h % 11) == 0) {
+      float offX = ((h % 7) - 3) * 20f, offY = (((h >> 4) % 7) - 3) * 20f;
+      addBuildingIfDry(cx + offX - 48f, cy + offY - 37f, bw, bh, GameBuildings.TYPE_FAMILY_HOUSE, bBiome, "House");
     }
   }
-
   private void syncResources() {
     wood = getItemCount(ITEM_WOOD);
     stone = getItemCount(ITEM_STONE);
@@ -1666,14 +1726,16 @@ private static boolean isHighwayTile(int tx, int ty) {
       }
     }
     return false;
-  }  private boolean isSolidImpassable(int gx, int gy) {
-    if (isHighwayTile(gx, gy)) return false;    if (isLakeTile(gx, gy)) return true;
+  private boolean isSolidImpassable(int gx, int gy) {
+    if (isHighwayTile(gx, gy)) return false;
+    if (isLakeTile(gx, gy)) return true;
     float wx = (gx + 0.5f) * GRID_SIZE, wy = (gy + 0.5f) * GRID_SIZE;
     int biome = getBiome(wx, wy);
     if (biome == BIOME_CITY || isCityTile(gx, gy)) {
       if (isCityBuildingTile(gx, gy) || isRubbleTile(gx, gy)) return true;
     }
-    for (GameBuildings.Building b : buildingManager.buildings) {
+    return false;
+  }    for (GameBuildings.Building b : buildingManager.buildings) {
       if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
         float wallT = 6f, doorW = 34f;
         float doorL = b.x + (b.w - doorW) / 2f, doorR = doorL + doorW;
@@ -4174,35 +4236,13 @@ private void addProp(Bitmap bmp, float sortY, float sx, float sy, float scale, f
     return false;
   }
 
-  private void checkBuildingScavenge() {
+ private void checkBuildingScavenge() {
     for (GameBuildings.Building b : buildingManager.buildings) {
-      if (lootedBuildings.contains(b)) continue;
-      if (px >= b.x + 12f && px <= b.x + b.w - 12f && py >= b.y + 12f && py <= b.y + b.h - 12f) {
-        lootedBuildings.add(b);
-        lootedBuildingKeys.add(buildingKey(b));
-        float cx = b.x + b.w / 2f, cy = b.y + b.h / 2f;
-        if (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY) {
-          giveOrDropItem(ITEM_BANDAGE, 1, cx - 8f, cy, "+1 Sterile Bandage", 0xff7ae070);
-          giveOrDropItem(ITEM_ALCOHOL, 1, cx + 8f, cy, "+1 Alcohol Wipes", 0xff8ce0ff);
-          if (random.nextFloat() < 0.7f) giveOrDropItem(ITEM_ANTIBIOTICS, 1, cx, cy + 8f, "+1 Antibiotics", 0xffffd859);
-          else giveOrDropItem(ITEM_SPLINT, 1, cx, cy + 8f, "+1 Splint", 0xffe8c266);
-        } else if (b.type == GameBuildings.TYPE_HARDWARE) {
-          giveOrDropItem(ITEM_WOOD, 2, cx - 8f, cy, "+2 Wood", 0xffe6ba7a);
-          giveOrDropItem(ITEM_STONE, 2, cx + 8f, cy, "+2 Stone", 0xffcfd8e0);
-          giveOrDropItem(ITEM_SCRAP, 2, cx, cy + 8f, "+2 Scrap Metal", 0xffcfd8e0);
-          giveOrDropItem(ITEM_BATTERY, 1, cx, cy - 8f, "+1 Battery", 0xffffe27a);
-        } else {
-          giveOrDropItem(ITEM_RAGS, 2, cx - 8f, cy, "+2 Rags", 0xfff0e6d2);
-          giveOrDropItem(ITEM_RATION, 1, cx + 8f, cy, "+1 Ration", 0xffffbe55);
-          giveOrDropItem(ITEM_WATER, 1, cx, cy + 8f, "+1 Clean Water", 0xff5ec2ff);
-          if (random.nextFloat() < 0.65f) giveOrDropItem(ITEM_SEEDS, 2, cx - 6f, cy + 6f, "+2 Seeds", 0xffe8c266);
-          if (random.nextFloat() < 0.45f) giveOrDropItem(ITEM_POTATO, 1, cx + 6f, cy + 6f, "+1 Potato", 0xffd6a669);
-        }
-        break;
+      if (!b.discovered && px >= b.x + 12f && px <= b.x + b.w - 12f && py >= b.y + 12f && py <= b.y + b.h - 12f) {
+        b.discovered = true;
       }
     }
   }
-
   private void checkTrashCanLoot(float x, float y) {
     for (TrashCan tc : trashCans) {
       if (!tc.searched && Math.hypot(tc.x - x, tc.y - y) < 18f) {
@@ -4403,9 +4443,8 @@ if (drivenCar != null) {
         float fuelRate = 1.2f;
         if (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) fuelRate *= 0.75f;
         drivenCar.fuel = Math.max(0f, drivenCar.fuel - fuelRate * dt);
-        px += moveX * carSpeed * dt; resolvePlayerCollisions();
-        py += moveY * carSpeed * dt; resolvePlayerCollisions();
-        drivenCar.x = px; drivenCar.y = py;
+       px += moveX * carSpeed * dt; resolvePlayerCollisions(true);
+     py += moveY * carSpeed * dt; resolvePlayerCollisions(true);        drivenCar.x = px; drivenCar.y = py;
         hasMoved = true;
         aimX = moveX; aimY = moveY;
         facingRight = moveX >= 0f;
@@ -5256,7 +5295,77 @@ if (drivenCar != null) {
     } else floatingTexts.add(new FloatingText(z.x, z.y - 14f, "-" + dmg, 0xffffffff));
   }
 
+  private void pushPlayerOutOfRect(float minX, float minY, float maxX, float maxY, float rad) {
+    float cx = Math.max(minX, Math.min(px, maxX));
+    float cy = Math.max(minY, Math.min(py, maxY));
+    float dx = px - cx, dy = py - cy, d2 = dx * dx + dy * dy;
+    if (d2 < rad * rad) {
+      if (d2 > 0.0001f) {
+        float d = (float) Math.sqrt(d2);
+        px = cx + (dx / d) * rad;
+        py = cy + (dy / d) * rad;
+      } else {
+        float l = px - minX, r = maxX - px, t = py - minY, b = maxY - py;
+        float m = Math.min(Math.min(l, r), Math.min(t, b));
+        if (m == l) px = minX - rad;
+        else if (m == r) px = maxX + rad;
+        else if (m == t) py = minY - rad;
+        else py = maxY + rad;
+      }
+    }
+  }
+
+  private void resolveBuildingCollisions(float rad, boolean inCar) {
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (px + rad < b.x - 2f || px - rad > b.x + b.w + 2f
+          || py + rad < b.y - 2f || py - rad > b.y + b.h + 2f) continue;
+
+      if (inCar) {
+        pushPlayerOutOfRect(b.x, b.y, b.x + b.w, b.y + b.h, rad);
+        continue;
+      }
+
+      float wallT = 6f;
+      float doorW = GameBuildings.getDoorWidth(b);
+      float doorCenter = GameBuildings.getDoorCenterX(b);
+      float doorL = doorCenter - doorW * 0.5f;
+      float doorR = doorCenter + doorW * 0.5f;
+
+      pushPlayerOutOfRect(b.x, b.y, b.x + b.w, b.y + wallT, rad);
+      pushPlayerOutOfRect(b.x, b.y, b.x + wallT, b.y + b.h, rad);
+      pushPlayerOutOfRect(b.x + b.w - wallT, b.y, b.x + b.w, b.y + b.h, rad);
+      pushPlayerOutOfRect(b.x, b.y + b.h - wallT, doorL, b.y + b.h, rad);
+      pushPlayerOutOfRect(doorR, b.y + b.h - wallT, b.x + b.w, b.y + b.h, rad);
+
+      if (GameBuildings.isCabin(b.type, b.biome, b.name)) {
+        float splitX = b.x + b.w * 0.45f;
+        float splitY = b.y + b.h * 0.49f;
+        float hDoorW = 30f;
+        float leftHallX = b.x + (splitX - b.x) * 0.5f - hDoorW * 0.5f;
+        float rightHallX = splitX + (b.x + b.w - splitX) * 0.5f - hDoorW * 0.5f;
+        pushPlayerOutOfRect(b.x + wallT, splitY - 2.5f, leftHallX, splitY + 2.5f, rad);
+        pushPlayerOutOfRect(leftHallX + hDoorW, splitY - 2.5f, rightHallX, splitY + 2.5f, rad);
+        pushPlayerOutOfRect(rightHallX + hDoorW, splitY - 2.5f, b.x + b.w - wallT, splitY + 2.5f, rad);
+
+        float vDoorH = 30f;
+        float topDoorY = b.y + (splitY - b.y) * 0.5f - vDoorH * 0.5f;
+        float btmDoorY = splitY + (b.y + b.h - splitY) * 0.5f - vDoorH * 0.5f;
+        pushPlayerOutOfRect(splitX - 2.5f, b.y + wallT, splitX + 2.5f, topDoorY, rad);
+        pushPlayerOutOfRect(splitX - 2.5f, topDoorY + vDoorH, splitX + 2.5f, btmDoorY, rad);
+        pushPlayerOutOfRect(splitX - 2.5f, btmDoorY + vDoorH, splitX + 2.5f, b.y + b.h - wallT, rad);
+      }
+    }
+  }
+
   private void resolvePlayerCollisions() {
+    resolvePlayerCollisions(false);
+  }
+
+  private void resolvePlayerCollisions(boolean inCar) {
+    float treeRad = inCar ? 10.5f : 5.2f;
+    float structRad = inCar ? 10.5f : 5.5f;
+    resolveBuildingCollisions(inCar ? 11f : 5.5f, inCar);
+
     int ptx = (int) Math.floor(px / TREE_CELL), pty = (int) Math.floor(py / TREE_CELL);
     for (int tx = ptx - 1; tx <= ptx + 1; tx++) for (int ty = pty - 1; ty <= pty + 1; ty++) {
       int hash = cellHash(tx, ty);
@@ -5264,32 +5373,51 @@ if (drivenCar != null) {
       float trX = treeWorldX(tx, hash), trY = treeWorldY(ty, hash);
       if (overlapsBuilding(trX, trY, 22f)) continue;
       float dx = px - trX, dy = py - trY, d = (float) Math.hypot(dx, dy);
-      if (d < 5.2f && d > 0.001f) { px = trX + (dx / d) * 5.2f; py = trY + (dy / d) * 5.2f; }
+      if (d < treeRad && d > 0.001f) { px = trX + (dx / d) * treeRad; py = trY + (dy / d) * treeRad; }
     }
     for (PlantedTree pt : plantedTrees) {
       if (!pt.grown) continue;
       float dx = px - pt.x, dy = py - pt.y, d = (float) Math.hypot(dx, dy);
-      if (d < 5.2f && d > 0.001f) { px = pt.x + (dx / d) * 5.2f; py = pt.y + (dy / d) * 5.2f; }
+      if (d < treeRad && d > 0.001f) { px = pt.x + (dx / d) * treeRad; py = pt.y + (dy / d) * treeRad; }
     }
     int pgx = (int) Math.floor(px / GRID_SIZE), pgy = (int) Math.floor(py / GRID_SIZE);
     for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
       Structure st = structures.get(gridKey(gx, gy));
-      if ((st != null && isSolidToPlayer(st.type)) || isSolidImpassable(gx, gy)) pushPoint(true, null, gx, gy, 5.5f);
+      if ((st != null && isSolidToPlayer(st.type)) || isSolidImpassable(gx, gy)) pushPoint(true, null, gx, gy, structRad);
     }
   }
 
   private void resolveZombieCollision(Zombie z) {
     float rad = (z.variant == 2) ? 8.2f : 7.2f;
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (z.x + rad >= b.x && z.x - rad <= b.x + b.w && z.y + rad >= b.y && z.y - rad <= b.y + b.h) {
+        float cx = Math.max(b.x, Math.min(z.x, b.x + b.w));
+        float cy = Math.max(b.y, Math.min(z.y, b.y + b.h));
+        float dx = z.x - cx, dy = z.y - cy, d2 = dx * dx + dy * dy;
+        if (d2 < rad * rad) {
+          if (d2 > 0.0001f) {
+            float d = (float) Math.sqrt(d2);
+            z.x = cx + (dx / d) * rad;
+            z.y = cy + (dy / d) * rad;
+          } else {
+            float l = z.x - b.x, r = b.x + b.w - z.x, t = z.y - b.y, bt = b.y + b.h - z.y;
+            float m = Math.min(Math.min(l, r), Math.min(t, bt));
+            if (m == l) z.x = b.x - rad;
+            else if (m == r) z.x = b.x + b.w + rad;
+            else if (m == t) z.y = b.y - rad;
+            else z.y = b.y + b.h + rad;
+          }
+        }
+      }
+    }
     int zgx = (int) Math.floor(z.x / GRID_SIZE), zgy = (int) Math.floor(z.y / GRID_SIZE);
     for (int gx = zgx - 1; gx <= zgx + 1; gx++) for (int gy = zgy - 1; gy <= zgy + 1; gy++) {
       Structure st = structures.get(gridKey(gx, gy));
-      boolean buildingBlocked = buildingManager.isBlockedForZombies(z.x, z.y);
-      if ((st != null && isSolidToZombies(st.type)) || isSolidImpassable(gx, gy) || buildingBlocked) {
+      if ((st != null && isSolidToZombies(st.type)) || isSolidImpassable(gx, gy)) {
         pushPoint(false, z, gx, gy, rad);
       }
     }
   }
-
   private void pushPoint(boolean isP, Zombie z, int gx, int gy, float rad) {
     float x = isP ? px : z.x, y = isP ? py : z.y;
     float minX = gx * GRID_SIZE, maxX = (gx + 1) * GRID_SIZE, minY = gy * GRID_SIZE, maxY = (gy + 1) * GRID_SIZE;
