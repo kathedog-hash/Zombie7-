@@ -2160,8 +2160,7 @@ private void addProp(Bitmap bmp, float sortY, float sx, float sy, float scale, f
         if (h % 29 == 0) addProp(coneBmp, wY - 2f, sx + 8f, sy + 13f, 1.4f, 2.5f, 1f);
       }
     }
-  }    int sX = (int) Math.floor((cameraX - 24) / GRID_SIZE), eX = (int) Math.floor((cameraX + viewW + 24) / GRID_SIZE);
-    int sY = (int) Math.floor((cameraY - 24) / GRID_SIZE), eY = (int) Math.floor((cameraY + viewH + 32) / GRID_SIZE);
+  }   
  
   
 
