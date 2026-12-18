@@ -1726,6 +1726,7 @@ private static boolean isHighwayTile(int tx, int ty) {
       }
     }
     return false;
+  }
   private boolean isSolidImpassable(int gx, int gy) {
     if (isHighwayTile(gx, gy)) return false;
     if (isLakeTile(gx, gy)) return true;
