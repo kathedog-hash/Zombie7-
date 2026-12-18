@@ -1735,23 +1735,7 @@ private static boolean isHighwayTile(int tx, int ty) {
       if (isCityBuildingTile(gx, gy) || isRubbleTile(gx, gy)) return true;
     }
     return false;
-  }    for (GameBuildings.Building b : buildingManager.buildings) {
-      if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
-        float wallT = 6f, doorW = 34f;
-        float doorL = b.x + (b.w - doorW) / 2f, doorR = doorL + doorW;
-        if (wy <= b.y + wallT) return true;
-        if (wx <= b.x + wallT) return true;
-        if (wx >= b.x + b.w - wallT) return true;
-        if (wy >= b.y + b.h - wallT) {
-          if (wx >= doorL && wx <= doorR) return false;
-          return true;
-        }
-        return false;
-      }
-    }
-    return false;
   }
-
   private static boolean isSolidToZombies(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_GATE || t == ST_TOWER || t == ST_COLLECTOR || t == ST_CHEST; }
   private static boolean isSolidToPlayer(int t) { return t == ST_WOOD || t == ST_STONE || t == ST_TOWER || t == ST_COLLECTOR || t == ST_CHEST; }
   private boolean isGateOpen(Structure st) {
