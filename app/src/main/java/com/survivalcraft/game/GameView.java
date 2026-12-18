@@ -239,8 +239,7 @@ public class GameView extends View {
   private float stamina = 100f;
   private boolean newBestThisRun = false;
   private int batDamage = 1, batLevel = 1, reachLevel = 1, packLevel = 1;
-  private float maxWeight = 22.0f;
-
+  private float maxWeight = 45.0f;
   private float baseCoreX = 0f, baseCoreY = 0f;
   private boolean hasBasePlaced = false;
 
@@ -4223,7 +4222,7 @@ public class GameView extends View {
 
     survivalSeconds += dt;
     float oldDayTime = dayTime;
-    dayTime = (dayTime + dt / 260f) % 1.0f;
+    dayTime = (dayTime + dt / 500f) % 1.0f;
     if (dayTime < oldDayTime) dayCount++;
 
     checkProceduralSpawns();
@@ -5886,7 +5885,7 @@ public class GameView extends View {
         choppedTrees.add(key);
         choppedTreeTimers.put(key, 180f);
         sfxFlags |= 2; shakeTimer = 0.08f; shakeIntensity = 1.1f;
-        giveOrDropItem(ITEM_WOOD, 1, trX, trY, "+1 Wood", 0xffe6ba7a);
+        giveOrDropItem(ITEM_WOOD, 3, trX, trY, "+3 Wood" 0xffe6ba7a);
         if (++treesChoppedForSapling >= 5) {
           treesChoppedForSapling = 0;
           giveOrDropItem(ITEM_SAPLING, 1, trX, trY - 4f, "+1 Sapling", 0xff8ce06c);
