@@ -7029,48 +7029,10 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
 
    if (chestOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
-        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
-          chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; return true;
-        }
-        for (int i = 0; i < INV_SLOTS; i++) {
-          if (chestSlotRects[i].contains(tx, ty)) { selectedChestSlot = i; chestLastFocusedChest = true; return true; }
-          if (invSlotRects[i].contains(tx, ty)) { selectedInvSlot = i; chestLastFocusedChest = false; return true; }
-        }
-        if (chestStoreAllRect.contains(tx, ty)) {
-          InvSlot[] slots = getOpenContainerSlots();
-          if (slots != null) {
-            for (InvSlot s : inventory) {
-              if (!s.isEmpty()) {
-                addItemToSlots(slots, s.type, s.count);
-                s.clear();
-              }
-            }
-            syncResources();
-            sfxFlags |= 8;
-            floatingTexts.add(new FloatingText(px, py - 15f, "Stored All Items!", 0xff7ae070));
-          }
-          return true;
-        }
-        if (chestTakeAllRect.contains(tx, ty)) {
-          InvSlot[] slots = getOpenContainerSlots();
-          if (slots != null) {
-            for (InvSlot cs : slots) {
-              if (!cs.isEmpty()) {
-                addItem(cs.type, cs.count);
-                cs.clear();
-              }
-            }
-            syncResources();
-            sfxFlags |= 8;
-            floatingTexts.add(new FloatingText(px, py - 15f, "Took All Items!", 0xff7ae070));
-          }
-          return true;
-        }
+        return handleChestTouch(tx, ty);
       }
       return true;
-    }
-
-    if (bagOpen) {
+    }    if (bagOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { bagOpen = false; return true; }
         long now = System.currentTimeMillis();
