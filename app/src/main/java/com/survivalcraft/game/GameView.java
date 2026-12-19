@@ -2960,19 +2960,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
         (equippedGunItem == ITEM_GUN_SNIPER || equippedGunItem == ITEM_GUN_RAILGUN) ? 105f : 72f);
 
     float tx, ty;
-   if (mouseAiming && getHeight() > 0) {
-      float wS = getHeight() / VIRTUAL_HEIGHT;
-      updateAimTowardWorld(cameraX + mouseScreenX / wS, cameraY + mouseScreenY / wS);
-    } else if (touchAiming && Math.hypot(aimStickX, aimStickY) > 0.14f) {
-      float len = (float) Math.hypot(aimStickX, aimStickY);
-      aimX = aimStickX / len;
-      aimY = aimStickY / len;
-      if (Math.abs(aimX) > 0.08f) facingRight = aimX >= 0f;
-    } else if (moving) {
-      if (Math.abs(moveX) > 0.08f) facingRight = moveX >= 0;
-      float len = (float) Math.hypot(moveX, moveY);
-      if (len > 0.15f) { aimX = moveX / len; aimY = moveY / len; }
-    }
+  
 
     float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.96f);
     boolean onTarget = (locked != null);
@@ -5161,9 +5149,14 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
       }
     }
 
-    if (mouseAiming && getHeight() > 0) {
+    iif (mouseAiming && getHeight() > 0) {
       float wS = getHeight() / VIRTUAL_HEIGHT;
       updateAimTowardWorld(cameraX + mouseScreenX / wS, cameraY + mouseScreenY / wS);
+    } else if (touchAiming && Math.hypot(aimStickX, aimStickY) > 0.14f) {
+      float len = (float) Math.hypot(aimStickX, aimStickY);
+      aimX = aimStickX / len;
+      aimY = aimStickY / len;
+      if (Math.abs(aimX) > 0.08f) facingRight = aimX >= 0f;
     } else if (moving) {
       if (Math.abs(moveX) > 0.08f) facingRight = moveX >= 0;
       float len = (float) Math.hypot(moveX, moveY);
