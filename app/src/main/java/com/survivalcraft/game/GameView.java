@@ -946,8 +946,8 @@ public class GameView extends View {
         for (int i = 0; i < facArr.length(); i++) {
           JSONObject o = facArr.getJSONObject(i);
           GameFactions.FactionNpc fn = new GameFactions.FactionNpc(
-              (float) o.optDouble("x", px), (float) o.optDouble("y", py),
-              o.optInt("t", GameFactions.TYPE_RAIDER), random);
+            (float) o.optDouble("x", px), (float) o.optDouble("y", py),
+            o.optInt("t", GameFactions.TYPE_RAIDER), random, false);
           fn.hp = o.optInt("hp", fn.maxHp);
           fn.helped = o.optBoolean("help", false);
           if (o.has("dlg")) fn.dialogue = o.optString("dlg", fn.dialogue);
