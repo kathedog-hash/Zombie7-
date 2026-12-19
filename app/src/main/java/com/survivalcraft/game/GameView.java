@@ -2959,7 +2959,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     float sightDist = Math.min(gunRange * 0.55f,
         (equippedGunItem == ITEM_GUN_SNIPER || equippedGunItem == ITEM_GUN_RAILGUN) ? 105f : 72f);
 
-    float tx, ty;
+    float tx = 0f, ty = 0f;
   
 
     float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.96f);
