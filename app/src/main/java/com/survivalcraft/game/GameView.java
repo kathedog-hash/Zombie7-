@@ -6728,7 +6728,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
       return;
     }
 
-    if (currentWeapon == WEP_PISTOL) {
+   if (currentWeapon == WEP_PISTOL) {
       if (getItemCount(equippedGunItem) <= 0) { currentWeapon = WEP_BAT; return; }
       if (gunShootCooldown > 0f) return;
       if (consumeItem(ITEM_AMMO, 1)) {
@@ -6756,7 +6756,6 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
           bullets.add(new Bullet(px + shotDx * 6f, py - 5f + shotDy * 6f, (float) Math.cos(ang) * bSpeed, (float) Math.sin(ang) * bSpeed, life, dmg));
         }
       } else {
-       } else {
         gunShootCooldown = 0.5f;
         floatingTexts.add(new FloatingText(px, py - 15f, "Out of Ammo!", 0xffff7a7a));
       }
