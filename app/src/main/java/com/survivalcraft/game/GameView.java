@@ -7356,6 +7356,10 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         } else {
           GameSettlements.TradeOffer[] offers = (activeTalkNpc != null) ? activeTalkNpc.trades : null;
           if (offers != null) {
+            float dp = getResources().getDisplayMetrics().density;
+            float w = getWidth(), h = getHeight();
+            float mW = Math.min(w - 28f * dp, 510f * dp), mH = Math.min(h - 14f * dp, 300f * dp);
+            float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
             float bodyT = mT + 33f * dp + 22f * dp + 7f * dp;
             float tGap = 5f * dp, tH = 36f * dp;
             for (int i = 0; i < offers.length && i < 6; i++) {
@@ -7379,7 +7383,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         }
       }
       return true;
-    } 
+    }
 
     if (mapOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
@@ -7405,12 +7409,14 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
       return true;
     }
 
-   if (chestOpen) {
+    if (chestOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         return handleChestTouch(tx, ty);
       }
       return true;
-    }    if (bagOpen) {
+    }
+
+    if (bagOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { bagOpen = false; return true; }
         long now = System.currentTimeMillis();
@@ -7559,42 +7565,20 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         int mIdx = e.findPointerIndex(movePointerId);
         if (mIdx >= 0) updateJoystick(e.getX(mIdx), e.getY(mIdx));
       }
-     if (aimPointerId != -1) {
-        int aIdx = e.findPointerIndex(aimPointerId);
-        if (aIdx >= 0) {
-          float dp = getResources().getDisplayMetrics().density;
-          float maxR = 42f * dp;
-          float dx = e.getX(aIdx) - aimOriginX, dy = e.getY(aIdx) - aimOriginY;
-          float len = (float) Math.hypot(dx, dy);
-          if (len > 4f * dp) {
-            aimStickX = dx / Math.max(maxR, len);
-            aimStickY = dy / Math.max(maxR, len);
-            aimX = dx / len;
-            aimY = dy / len;
-            if (Math.abs(aimX) > 0.08f) facingRight = aimX >= 0f;
-          } else {
-            float wS = getHeight() / VIRTUAL_HEIGHT;
-            updateAimTowardWorld(cameraX + e.getX(aIdx) / wS, cameraY + e.getY(aIdx) / wS);
-          }
-        }
-      }
       return true;
     }
 
     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
       if (isMouse || action == MotionEvent.ACTION_CANCEL) mouseFiring = false;
-      if (!isMouse && (pid == movePointerId || action == MotionEvent.ACTION_CANCEL)) {
-        movePointerId = -1; touchMoving = false; joyX = joyY = 0f;
-      }
-     if (pid == shootPointerId || action == MotionEvent.ACTION_CANCEL) {
+      if (pid == shootPointerId || action == MotionEvent.ACTION_CANCEL) {
         isShootingButtonHeld = false;
         shootPointerId = -1;
       }
+      if (!isMouse && (pid == movePointerId || action == MotionEvent.ACTION_CANCEL)) {
+        movePointerId = -1; touchMoving = false; joyX = joyY = 0f;
+      }
       if (!isMouse && (pid == aimPointerId || action == MotionEvent.ACTION_CANCEL)) {
-        aimPointerId = -1;
-        touchAiming = false;
-        aimStickX = 0f;
-        aimStickY = 0f;
+        aimPointerId = -1; touchAiming = false; aimStickX = aimStickY = 0f;
       }
     }
     return true;
