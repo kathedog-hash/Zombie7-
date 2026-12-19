@@ -2929,23 +2929,6 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     uiPaint.setStyle(Paint.Style.FILL);
   }
 
- private void drawBuildPreview(Canvas c) {
-    int[] t = getPreviewGridTarget();
-    float sx = t[0] * GRID_SIZE - cameraX, sy = t[1] * GRID_SIZE - cameraY;
-    if (demolishMode) {
-      boolean hasSt = structures.containsKey(gridKey(t[0], t[1]));
-      uiPaint.setColor(hasSt ? 0x66ffaa33 : 0x33ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
-      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
-      uiPaint.setColor(hasSt ? 0xffffcc44 : 0xffff6666); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
-      uiPaint.setStyle(Paint.Style.FILL);
-      return;
-    }
-    boolean ok = isPlacementValid(t[0], t[1]) && wood >= COST_W[selectedStructure] && stone >= COST_S[selectedStructure];
-    uiPaint.setColor(ok ? 0x5544ff55 : 0x55ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
-    uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
-    uiPaint.setColor(ok ? 0xff77ff77 : 0xffff6666); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
-    uiPaint.setStyle(Paint.Style.FILL);
-  }
 
   private void autoAimAtNearestTarget() {
     float bestD = 240f;
