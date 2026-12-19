@@ -5149,7 +5149,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
       }
     }
 
-    iif (mouseAiming && getHeight() > 0) {
+    if (mouseAiming && getHeight() > 0) {
       float wS = getHeight() / VIRTUAL_HEIGHT;
       updateAimTowardWorld(cameraX + mouseScreenX / wS, cameraY + mouseScreenY / wS);
     } else if (touchAiming && Math.hypot(aimStickX, aimStickY) > 0.14f) {
