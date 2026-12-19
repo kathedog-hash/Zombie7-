@@ -7303,7 +7303,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
     if (tradeOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { tradeOpen = false; activeTalkNpc = null; return true; }
-        for (int t = 0; t < 3; t++) {
+        for (int t = 0; t < 4; t++) {
           if (shopTabRects[t].contains(tx, ty)) { shopTab = t; sfxFlags |= 8; return true; }
         }
         if (shopTab == 0) {
@@ -7377,25 +7377,9 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
             }
           }
         }
-              if (shopJobRects[i].contains(tx, ty)) {
-                GameSettlements.TradeOffer off = offers[i];
-                boolean hasEnough = (off.giveItem == ITEM_CASH) ? (getItemCount(ITEM_CASH) >= off.giveCount) : (getItemCount(off.giveItem) >= off.giveCount);
-                if (hasEnough) {
-                  if (off.giveItem == ITEM_CASH) consumeItem(ITEM_CASH, off.giveCount);
-                  else consumeItem(off.giveItem, off.giveCount);
-                  giveOrDropItem(off.getItem, off.getCount, px, py, "+" + ITEM_NAMES[off.getItem], 0xff8ce06c);
-                  sfxFlags |= 8;
-                } else {
-                  floatingTexts.add(new FloatingText(px, py - 16f, "Missing Requirements!", 0xffff7a7a));
-                }
-                return true;
-              }
-            }
-          }
-        }
       }
       return true;
-    }
+    } 
 
     if (mapOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
