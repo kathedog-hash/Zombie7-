@@ -216,7 +216,7 @@ public class GameView extends View {
       ITEM_GUN_POLICE, ITEM_GUN_ASSAULT, ITEM_GUN_BATTLE, ITEM_GUN_SNIPER, ITEM_GUN_RAILGUN
   };
   private static final int[] SHOP_GUN_PRICES = {
-      180, 320, 480, 700, 950, 1300, 1750, 2300, 3000, 4200
+      180, 450, 600, 1000, 1500, 3000, 4500, 5500, 6500, 9500
   };
   private static final String[] JOB_TITLES = {
       "Clear 5 Zombies", "Deliver 8 Wood", "Deliver 6 Stone",
@@ -241,7 +241,7 @@ public class GameView extends View {
 
   // Quick Hotbar (Set 7)
   private static final int HOTBAR_SLOTS = 4;
-  private final int[] hotbarItems = {ITEM_MEDKIT, ITEM_WATER, -1, -1};
+  private final int[] hotbarItems = {-1, -1, -1, -1};
 
   private final SharedPreferences prefs;
   private final GameBuildings buildingManager = new GameBuildings();
@@ -2086,21 +2086,33 @@ public class GameView extends View {
     else useInventorySlot(invIdx);
   }
 
+  private boolean isItemPinned(int type) {
+    for (int i = 0; i < HOTBAR_SLOTS; i++) if (hotbarItems[i] == type) return true;
+    return false;
+  }
+
   private void pinSelectedToHotbar() {
     if (selectedInvSlot < 0 || selectedInvSlot >= INV_SLOTS) return;
     InvSlot s = inventory[selectedInvSlot];
     if (s.isEmpty()) return;
     for (int i = 0; i < HOTBAR_SLOTS; i++) {
       if (hotbarItems[i] == s.type) {
-        floatingTexts.add(new FloatingText(px, py - 16f, "Already Pinned (H" + (i + 1) + ")", 0xffffd859));
+        hotbarItems[i] = -1;
+        sfxFlags |= SFX_PICKUP;
+        saveGameState();
+        floatingTexts.add(new FloatingText(px, py - 16f, "Unpinned " + ITEM_NAMES[s.type] + " (H" + (i + 1) + ")", 0xffffa666));
         return;
       }
     }
     int slot = -1;
     for (int i = 0; i < HOTBAR_SLOTS; i++) if (hotbarItems[i] < 0) { slot = i; break; }
-    if (slot < 0) slot = 3;
+    if (slot < 0) {
+      floatingTexts.add(new FloatingText(px, py - 16f, "Hotbar Full! Unpin an item first", 0xffff7a7a));
+      return;
+    }
     hotbarItems[slot] = s.type;
     sfxFlags |= SFX_PICKUP;
+    saveGameState();
     floatingTexts.add(new FloatingText(px, py - 16f, "Pinned " + ITEM_NAMES[s.type] + " -> H" + (slot + 1), 0xff8ce06c));
   }
 
@@ -2335,8 +2347,8 @@ public class GameView extends View {
     airdropTimer = 150f; encounterTimer = 75f; zombieGroanTimer = 6f;
 
     for (int i = 0; i < SKILL_COUNT; i++) { skillXp[i] = 0; skillLevel[i] = 1; }
-    hotbarItems[0] = ITEM_MEDKIT; hotbarItems[1] = ITEM_WATER;
-    hotbarItems[2] = -1; hotbarItems[3] = -1;
+    hotbarItems[0] = -1; hotbarItems[1] = -1;
+hotbarItems[2] = -1; hotbarItems[3] = -1;
 
     dayTime = 0.20f; dayCount = 1;
     raining = false; rainIntensity = 0f; weatherTimer = 220f;
@@ -4708,7 +4720,8 @@ public class GameView extends View {
       }
       drawSmallButton(c, dp, invDropOneRect, "DROP 1", 0xff59422b, 8.2f);
       drawSmallButton(c, dp, invDropAllRect, "DROP ALL", 0xff6e3236, 8.2f);
-      drawSmallButton(c, dp, invPinRect, "PIN", 0xff362c52, 8.5f);
+      boolean isPinned = isItemPinned(sel.type);
+drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e3236 : 0xff362c52, 8.5f);
     } else {
       invUseRect.set(0, 0, 0, 0); invHoldRect.set(0, 0, 0, 0); invDropOneRect.set(0, 0, 0, 0); invDropAllRect.set(0, 0, 0, 0); invPinRect.set(0, 0, 0, 0);
       uiPaint.setTextSize(10f * dp);
