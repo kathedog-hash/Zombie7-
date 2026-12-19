@@ -993,7 +993,14 @@ public class GameView extends View {
 
       checkProceduralSpawns();
       for (GameBuildings.Building b : buildingManager.buildings) {
-        if (lootedBuildingKeys.contains(buildingKey(b))) lootedBuildings.add(b);
+        String bk = buildingKey(b);
+        if (lootedBuildingKeys.contains(bk)) {
+          lootedBuildings.add(b);
+        } else if (GameBuildings.isCabin(b.type, b.biome, b.name) || b.type == GameBuildings.TYPE_GAS_STATION) {
+          lootedBuildings.add(b);
+          lootedBuildingKeys.add(bk);
+          spawnBuildingLootChest(b);
+        }
       }
 
       JSONArray carArr = root.optJSONArray("cars");
@@ -1147,12 +1154,19 @@ public class GameView extends View {
 
  private void spawnBuildingLootChest(GameBuildings.Building b) {
     boolean isCabin = GameBuildings.isCabin(b.type, b.biome, b.name);
-    float[][] spots = isCabin
-        ? new float[][]{
-            {b.x + b.w * 0.24f, b.y + b.h * 0.72f},
-            {b.x + b.w * 0.24f, b.y + b.h * 0.24f},
-            {b.x + b.w * 0.74f, b.y + b.h * 0.24f}
-          }
+   float[][] spots = isCabin
+        ? (b.w >= 120f
+            ? new float[][]{
+                {b.x + b.w * 0.24f, b.y + b.h * 0.72f},
+                {b.x + b.w * 0.24f, b.y + b.h * 0.24f},
+                {b.x + b.w * 0.74f, b.y + b.h * 0.24f},
+                {b.x + b.w * 0.74f, b.y + b.h * 0.72f}
+              }
+            : new float[][]{
+                {b.x + b.w * 0.24f, b.y + b.h * 0.72f},
+                {b.x + b.w * 0.24f, b.y + b.h * 0.24f},
+                {b.x + b.w * 0.74f, b.y + b.h * 0.24f}
+              })
         : new float[][]{
             {b.x + b.w * 0.26f, b.y + 22f},
             {b.x + b.w * 0.74f, b.y + 22f}
@@ -1877,6 +1891,10 @@ public class GameView extends View {
     settlementManager.populateSettlementBuildings(buildingManager);
     for (GameBuildings.Building b : buildingManager.buildings) {
       lootedBuildings.add(b);
+      if (GameBuildings.isCabin(b.type, b.biome, b.name) || b.type == GameBuildings.TYPE_GAS_STATION) {
+        lootedBuildingKeys.add(buildingKey(b));
+        spawnBuildingLootChest(b);
+      }
     }
     for (int[] sp : settlementManager.getSettlementStructureSpecs()) {
       structures.put(gridKey(sp[0], sp[1]), new Structure(sp[0], sp[1], sp[2]));
