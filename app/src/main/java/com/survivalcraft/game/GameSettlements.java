@@ -34,11 +34,11 @@ public class GameSettlements {
     }
   }
 
-  // Far from (0,0): Oakhaven ~2 min walk (~7,077u), Rustwater ~2.5 min drive (~18,600u), Belltower ~5 min drive (~36,878u)
+  // Enlarged settlements (496x416) with room for Gas Station + Big 4-Room Cabin
   public static final Settlement[] SETTLEMENTS = {
-      new Settlement(SET_OAKHAVEN, "Oakhaven Junction", "Timber & Farm Co-Op", 5200f, -4800f, 152f, 132f),
-      new Settlement(SET_RUSTWATER, "Rustwater Depot", "Mechanic & Scavenger Outpost", -15000f, 11000f, 152f, 132f),
-      new Settlement(SET_BELLTOWER, "Belltower Sanctuary", "Clinic & Radio Archive", 28000f, 24000f, 152f, 132f)
+      new Settlement(SET_OAKHAVEN, "Oakhaven Junction", "Timber & Farm Co-Op", 5200f, -4800f, 248f, 208f),
+      new Settlement(SET_RUSTWATER, "Rustwater Depot", "Mechanic & Scavenger Outpost", -15000f, 11000f, 248f, 208f),
+      new Settlement(SET_BELLTOWER, "Belltower Sanctuary", "Clinic & Radio Archive", 28000f, 24000f, 248f, 208f)
   };
 
   public static class TradeOffer {
@@ -170,7 +170,7 @@ public class GameSettlements {
         0, SET_OAKHAVEN, ROLE_COMPANION, COMP_CALEB, 0,
         "Caleb Vance", "Ex-Park Ranger",
         "Blames himself for failing to evacuate campers when the sirens went off.",
-        oak.cx - 55f, oak.cy + 15f, true, 2, GameView.ITEM_COOKED_FISH,
+        oak.cx - 58f, oak.cy - 18f, true, 2, GameView.ITEM_COOKED_FISH,
         "Keep your eyes on the treeline. Even quiet woods aren't empty anymore.",
         "Day 1, the state park radios jammed with emergency codes. By dusk, hikers started stumbling out of the fog.",
         "I've tracked migrations heading toward Rustwater Depot far to the southwest.",
@@ -182,7 +182,7 @@ public class GameSettlements {
         1, SET_OAKHAVEN, ROLE_COMPANION, COMP_BRICKS, 1,
         "Bricks Miller", "Former Linebacker",
         "Kept an entire elementary school safe until their gym walls gave out.",
-        oak.cx + 15f, oak.cy + 25f, false, 3, GameView.ITEM_COOKED_MEAT,
+        oak.cx + 22f, oak.cy - 18f, false, 3, GameView.ITEM_COOKED_MEAT,
         "Hey! Good to see someone still standing. Need heavy lifting or a human shield?",
         "Started at the stadium game. First folks thought it was heatstroke—until someone bit a paramedic.",
         "Heard mechanics at Rustwater Depot keep sedans running if you haul them hot food.",
@@ -194,7 +194,7 @@ public class GameSettlements {
         2, SET_OAKHAVEN, ROLE_TRADER, -1, 2,
         "Martha Jenkins", "Co-Op Seed Trader",
         "Runs Oakhaven's greenhouse and livestock pens.",
-        oak.cx + 42f, oak.cy - 18f, false, 1, GameView.ITEM_WHEAT,
+        oak.cx + 56f, oak.cy - 42f, false, 1, GameView.ITEM_WHEAT,
         "Welcome to Oakhaven Junction! Bring fish, meat, or grain and I'll set your farm up right.",
         "We felled half the mill's pine logs on Day 3 and walled the road before the city fell.",
         "Plant crops near lakes or rain barrels—they grow twice as fast.",
@@ -214,11 +214,11 @@ public class GameSettlements {
         3, SET_OAKHAVEN, ROLE_TOWNSFOLK, -1, 3,
         "Old Man Boone", "Mill Foreman",
         "Built the timber barricades on Day 3 of the outbreak.",
-        oak.cx - 85f, oak.cy - 22f, false, 2, GameView.ITEM_BREAD,
-        "Logs are thick, gardens are growing. Catch your breath by our fire, traveler.",
+        oak.cx - 88f, oak.cy - 22f, false, 2, GameView.ITEM_BREAD,
+        "Logs are thick, gardens are growing, and the old gas pump still has fuel.",
         "Saw the highway gridlock from the mill roof before smoke rose over the skyline.",
         "Belltower Sanctuary way southeast still has real antibiotics if you can afford the barter.",
-        "Craft a Wooden Bed and place it in your base so you always wake up safe.",
+        "Check the Big Cabin out east—we stored extra supplies inside the rooms.",
         "", "", null
     ));
 
@@ -226,7 +226,7 @@ public class GameSettlements {
         11, SET_OAKHAVEN, ROLE_TOWNSFOLK, -1, 6,
         "Hannah Cole", "Co-Op Gardener",
         "Tends the 24-plot wheat, carrot, and potato garden inside Oakhaven.",
-        oak.cx + 75f, oak.cy + 36f, false, 1, GameView.ITEM_CARROT,
+        oak.cx + 75f, oak.cy + 94f, false, 1, GameView.ITEM_CARROT,
         "Our garden feeds everyone behind these walls. Help yourself to water from the rain barrels.",
         "We hauled topsoil in wheelbarrows before the bridges went out.",
         "Always mark settlements with a Waypoint on your map so you don't lose them in the dark.",
@@ -238,8 +238,8 @@ public class GameSettlements {
         12, SET_OAKHAVEN, ROLE_TOWNSFOLK, -1, 5,
         "Deputy Wade", "Gate Watch",
         "Watches the south road and keeps the town's spare pickup fueled.",
-        oak.cx - 18f, oak.cy + 78f, true, 2, GameView.ITEM_RATION,
-        "Gates hold against the dead, and we've got cars parked inside if you're heading back out.",
+        oak.cx - 18f, oak.cy + 148f, true, 2, GameView.ITEM_RATION,
+        "Gates hold against the dead, and we've got cars and fuel pumps inside the lot.",
         "Ran out of squad cars by Day 4, so we salvaged two sedans right into the courtyard.",
         "Watch out for Raider camps out in the wilds—they're armed.",
         "Mark your base with a Bed before exploring far.",
@@ -266,7 +266,7 @@ public class GameSettlements {
         rust.cx + 30f, rust.cy - 18f, false, 1, GameView.ITEM_COOKED_MEAT,
         "Need gas cans, a storage box for your trunk, or a repair kit? Bring me hot food or scrap.",
         "Truckers rolled in on Day 2 with blown tires and empty tanks. We welded steel over the gate.",
-        "Refill empty gas cans at Abandoned Gas Stations along the highways—and keep spares in your trunk!",
+        "Refill empty gas cans right here at our Gas Station pump—and keep spares in your trunk!",
         "Good steel beats luck every night of the week.",
         "", "",
         new TradeOffer[]{
@@ -283,11 +283,11 @@ public class GameSettlements {
         6, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 6,
         "Big Joe Kowalski", "Depot Gate Guard",
         "Watches the rail yard perimeter and tracks road bounties.",
-        rust.cx - 8f, rust.cy + 75f, true, 2, GameView.ITEM_RATION,
+        rust.cx - 8f, rust.cy + 148f, true, 2, GameView.ITEM_RATION,
         "Gate's open for traders. Keep your weapon holstered unless a runner gets through.",
         "Lost half my rig crew at the county bridge. Only made it here because Maya hotwired a flatbed.",
         "There's a walled church clinic called Belltower Sanctuary far southeast.",
-        "Install a Storage Box in your car to double its trunk space to 40 slots.",
+        "Install a Storage Box in your car to double its trunk space.",
         "", "", null
     ));
 
@@ -295,8 +295,8 @@ public class GameSettlements {
         13, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 1,
         "Toby 'Wrench' Vance", "Salvage Runner",
         "Strips highway wrecks for spare headlights, spark plugs, and scrap.",
-        rust.cx + 76f, rust.cy + 34f, false, 2, GameView.ITEM_SCRAP,
-        "You drove all the way out here? Check our garage lot—we keep cars parked inside.",
+        rust.cx + 76f, rust.cy + 54f, false, 2, GameView.ITEM_SCRAP,
+        "You drove all the way out here? Check our garage lot and Big Cabin—we keep cars fueled inside.",
         "We dragged three rusted frames behind these walls before the second wave hit.",
         "Keep a Car Trunk loaded with Full Gas Cans and Scrap Metal on long drives.",
         "Every mile matters when night falls.",
@@ -307,8 +307,8 @@ public class GameSettlements {
         14, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 2,
         "Nora Chen", "Quartermaster",
         "Manages Rustwater's courtyard vegetable patch and fuel drums.",
-        rust.cx - 80f, rust.cy - 18f, false, 1, GameView.ITEM_POTATO,
-        "Even mechanics gotta eat. We squeezed a potato patch behind the diner.",
+        rust.cx - 80f, rust.cy + 16f, false, 1, GameView.ITEM_POTATO,
+        "Even mechanics gotta eat. We squeezed a potato patch behind the gas lot.",
         "Traded two alternators to Oakhaven for seed sacks last month.",
         "Don't forget to pin Rustwater on your map before heading out.",
         "Stay safe on the roads.",
@@ -332,7 +332,7 @@ public class GameSettlements {
         8, SET_BELLTOWER, ROLE_COMPANION, COMP_ELENA, 8,
         "Sister Elena", "Radio Archivist",
         "Intercepted the final military broadcast before the grid went dark.",
-        bell.cx + 58f, bell.cy + 22f, true, 2, GameView.ITEM_MILK,
+        bell.cx + 58f, bell.cy - 18f, true, 2, GameView.ITEM_MILK,
         "Peace be with you. Even in the dark, there are still voices on the shortwave.",
         "The bells rang for three days straight when the city fell.",
         "My crossbow doesn't draw crowds like gunfire. Move quietly and the dead walk past.",
@@ -368,7 +368,7 @@ public class GameSettlements {
         "Static on every channel tonight... except one repeating beacon every hour.",
         "We've archived 42 survivor tapes warning about staying outdoors after dusk.",
         "Rustwater Depot has spare batteries and gas cans if your car runs dry.",
-        "Record what you see out there.",
+        "Check our guest Big Cabin out east if you need rest or supplies.",
         "", "", null
     ));
 
@@ -376,8 +376,8 @@ public class GameSettlements {
         15, SET_BELLTOWER, ROLE_TOWNSFOLK, -1, 0,
         "Brother Jude", "Sanctuary Ambulance Driver",
         "Drove survivors out of the metro zone and keeps the sanctuary vehicles fueled.",
-        bell.cx + 28f, bell.cy + 72f, true, 2, GameView.ITEM_WATER,
-        "Long drive out here, friend. Rest inside the walls and check our herb garden.",
+        bell.cx + 28f, bell.cy + 140f, true, 2, GameView.ITEM_WATER,
+        "Long drive out here, friend. Fill up at our pump and check the Big Cabin.",
         "We blocked the highway off-ramp and walled the courtyard in stone.",
         "Sleep in a Wooden Bed if you want to wake up safe at dawn.",
         "Godspeed out on those roads.",
@@ -387,19 +387,25 @@ public class GameSettlements {
 
   public void populateSettlementBuildings(GameBuildings mgr) {
     Settlement oak = SETTLEMENTS[SET_OAKHAVEN];
-    mgr.buildings.add(new GameBuildings.Building(oak.cx - 122f, oak.cy - 102f, 82f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_GRASS, "Oakhaven Mill"));
-    mgr.buildings.add(new GameBuildings.Building(oak.cx - 28f,  oak.cy - 102f, 80f, 62f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Co-Op Lodge"));
-    mgr.buildings.add(new GameBuildings.Building(oak.cx + 62f,  oak.cy - 102f, 68f, 62f, GameBuildings.TYPE_DINER, GameBuildings.BIOME_GRASS, "Seed Barn"));
+    mgr.buildings.add(new GameBuildings.Building(oak.cx - 212f, oak.cy - 172f, 84f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_GRASS, "Oakhaven Mill"));
+    mgr.buildings.add(new GameBuildings.Building(oak.cx - 118f, oak.cy - 172f, 80f, 62f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Co-Op Lodge"));
+    mgr.buildings.add(new GameBuildings.Building(oak.cx - 212f, oak.cy - 102f, 114f, 68f, GameBuildings.TYPE_GAS_STATION, GameBuildings.BIOME_GRASS, "Oakhaven Gas"));
+    mgr.buildings.add(new GameBuildings.Building(oak.cx + 46f,  oak.cy - 172f, 146f, 108f, GameBuildings.TYPE_CABIN, GameBuildings.BIOME_GRASS, "Oakhaven Big Cabin"));
+    mgr.buildings.add(new GameBuildings.Building(oak.cx + 122f, oak.cy + 44f, 82f, 64f, GameBuildings.TYPE_DINER, GameBuildings.BIOME_GRASS, "Seed Barn"));
 
     Settlement rust = SETTLEMENTS[SET_RUSTWATER];
-    mgr.buildings.add(new GameBuildings.Building(rust.cx - 122f, rust.cy - 102f, 88f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_CITY, "Rustwater Garage"));
-    mgr.buildings.add(new GameBuildings.Building(rust.cx - 22f,  rust.cy - 102f, 80f, 62f, GameBuildings.TYPE_DINER, GameBuildings.BIOME_CITY, "Rail Diner"));
-    mgr.buildings.add(new GameBuildings.Building(rust.cx + 66f,  rust.cy - 102f, 66f, 62f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_CITY, "Bunkhouse"));
+    mgr.buildings.add(new GameBuildings.Building(rust.cx - 212f, rust.cy - 172f, 88f, 62f, GameBuildings.TYPE_HARDWARE, GameBuildings.BIOME_CITY, "Rustwater Garage"));
+    mgr.buildings.add(new GameBuildings.Building(rust.cx - 114f, rust.cy - 172f, 80f, 62f, GameBuildings.TYPE_DINER, GameBuildings.BIOME_CITY, "Rail Diner"));
+    mgr.buildings.add(new GameBuildings.Building(rust.cx - 212f, rust.cy - 102f, 114f, 68f, GameBuildings.TYPE_GAS_STATION, GameBuildings.BIOME_CITY, "Rustwater Gas"));
+    mgr.buildings.add(new GameBuildings.Building(rust.cx + 46f,  rust.cy - 172f, 146f, 108f, GameBuildings.TYPE_CABIN, GameBuildings.BIOME_GRASS, "Rustwater Big Cabin"));
+    mgr.buildings.add(new GameBuildings.Building(rust.cx + 122f, rust.cy + 44f, 82f, 64f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_CITY, "Bunkhouse"));
 
     Settlement bell = SETTLEMENTS[SET_BELLTOWER];
-    mgr.buildings.add(new GameBuildings.Building(bell.cx - 122f, bell.cy - 102f, 84f, 64f, GameBuildings.TYPE_CLINIC, GameBuildings.BIOME_GRASS, "Belltower Clinic"));
-    mgr.buildings.add(new GameBuildings.Building(bell.cx - 28f,  bell.cy - 102f, 78f, 64f, GameBuildings.TYPE_PHARMACY, GameBuildings.BIOME_GRASS, "Old Sanctuary"));
-    mgr.buildings.add(new GameBuildings.Building(bell.cx + 60f,  bell.cy - 102f, 70f, 64f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Radio Hall"));
+    mgr.buildings.add(new GameBuildings.Building(bell.cx - 212f, bell.cy - 172f, 84f, 64f, GameBuildings.TYPE_CLINIC, GameBuildings.BIOME_GRASS, "Belltower Clinic"));
+    mgr.buildings.add(new GameBuildings.Building(bell.cx - 118f, bell.cy - 172f, 78f, 64f, GameBuildings.TYPE_PHARMACY, GameBuildings.BIOME_GRASS, "Old Sanctuary"));
+    mgr.buildings.add(new GameBuildings.Building(bell.cx - 212f, bell.cy - 102f, 114f, 68f, GameBuildings.TYPE_GAS_STATION, GameBuildings.BIOME_GRASS, "Belltower Gas"));
+    mgr.buildings.add(new GameBuildings.Building(bell.cx + 46f,  bell.cy - 172f, 146f, 108f, GameBuildings.TYPE_CABIN, GameBuildings.BIOME_GRASS, "Belltower Big Cabin"));
+    mgr.buildings.add(new GameBuildings.Building(bell.cx + 122f, bell.cy + 44f, 82f, 64f, GameBuildings.TYPE_FAMILY_HOUSE, GameBuildings.BIOME_GRASS, "Radio Hall"));
   }
 
   public ArrayList<int[]> getSettlementStructureSpecs() {
@@ -466,16 +472,16 @@ public class GameSettlements {
   public ArrayList<float[]> getSettlementCarSpecs() {
     ArrayList<float[]> carList = new ArrayList<>();
     Settlement oak = SETTLEMENTS[SET_OAKHAVEN];
-    carList.add(new float[]{oak.cx - 64f, oak.cy + 62f, 1f});
-    carList.add(new float[]{oak.cx - 104f, oak.cy + 62f, 0f});
+    carList.add(new float[]{oak.cx - 120f, oak.cy + 96f, 1f});
+    carList.add(new float[]{oak.cx - 165f, oak.cy + 96f, 0f});
 
     Settlement rust = SETTLEMENTS[SET_RUSTWATER];
-    carList.add(new float[]{rust.cx + 36f, rust.cy + 64f, 1f});
-    carList.add(new float[]{rust.cx - 42f, rust.cy + 64f, 1f});
-    carList.add(new float[]{rust.cx + 84f, rust.cy + 64f, 0f});
+    carList.add(new float[]{rust.cx - 120f, rust.cy + 96f, 1f});
+    carList.add(new float[]{rust.cx - 165f, rust.cy + 96f, 1f});
+    carList.add(new float[]{rust.cx - 75f,  rust.cy + 132f, 0f});
 
     Settlement bell = SETTLEMENTS[SET_BELLTOWER];
-    carList.add(new float[]{bell.cx - 56f, bell.cy + 64f, 1f});
+    carList.add(new float[]{bell.cx - 120f, bell.cy + 96f, 1f});
     return carList;
   }
 
