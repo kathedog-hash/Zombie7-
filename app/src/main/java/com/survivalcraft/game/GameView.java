@@ -1,7 +1,6 @@
 package com.survivalcraft.game;
 
 import android.app.AlertDialog;
-import com.yourgame.Jeep;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
@@ -429,6 +428,123 @@ public class GameView extends View {
     Car(float x, float y, boolean working) {
       this.x = x; this.y = y; this.working = working;
       for (int i = 0; i < INV_SLOTS; i++) trunkSlots[i] = new InvSlot();
+    }
+  }
+  public static class Jeep {
+    private static final String[] ROWS = {
+        "..KKKKKKKKKK..",
+        ".KYYGggggGYYK.",
+        ".KGGGggggGGGK.",
+        "BKGGDDDDDDGGKB",
+        "BBKGggSSggGKBB",
+        "BBKGgSSSSgGKBB",
+        "BBKGggSSggGKBB",
+        "BKGGDDDDDDGGKB",
+        ".KWWWWWWWWWWK.",
+        ".KWWWWWWWWWWK.",
+        ".KGGGGGGGGGGK.",
+        ".KGDDGGGGDDGK.",
+        ".KGDDGGGGDDGK.",
+        ".KGGGGGGGGGGK.",
+        ".KGDDGGGGDDGK.",
+        ".KGDDGGGGDDGK.",
+        ".KGGGGGGGGGGK.",
+        "BBKTTTTTTTTKBB",
+        "BBKTDDTTDDTKBB",
+        "BBKTTTTTTTTKBB",
+        "BBKTDDTTDDTKBB",
+        "BBKTTTTTTTTKBB",
+        ".KGGGGGGGGGGK.",
+        ".KRRGGGGGGRRK.",
+        ".KKKKKKKKKKKK."
+    };
+
+    public float x, y, angle, vx, vy;
+    public boolean onRoad = true;
+    public boolean up, down, left, right;
+
+    private final Bitmap sprite;
+    private final Paint spritePaint = new Paint();
+    private final Paint shadowPaint = new Paint();
+    private final RectF shadowRect = new RectF(-26, -42, 26, 42);
+
+    public Jeep(float startX, float startY) {
+      x = startX;
+      y = startY;
+      sprite = buildSprite();
+      spritePaint.setFilterBitmap(false);
+      spritePaint.setAntiAlias(false);
+      shadowPaint.setColor(android.graphics.Color.argb(90, 0, 0, 0));
+      shadowPaint.setAntiAlias(true);
+    }
+
+    private static int colorFor(char c) {
+      switch (c) {
+        case 'K': return android.graphics.Color.parseColor("#1B1F14");
+        case 'G': return android.graphics.Color.parseColor("#5A6B32");
+        case 'g': return android.graphics.Color.parseColor("#6F8340");
+        case 'D': return android.graphics.Color.parseColor("#435022");
+        case 'W': return android.graphics.Color.parseColor("#7FB4C8");
+        case 'B': return android.graphics.Color.parseColor("#111111");
+        case 'T': return android.graphics.Color.parseColor("#8A7A4A");
+        case 'Y': return android.graphics.Color.parseColor("#FFF3A0");
+        case 'R': return android.graphics.Color.parseColor("#D23A2A");
+        case 'S': return android.graphics.Color.parseColor("#E8E8D0");
+        default:  return android.graphics.Color.TRANSPARENT;
+      }
+    }
+
+    private static Bitmap buildSprite() {
+      int w = ROWS[0].length(), h = ROWS.length;
+      Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+      for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++)
+          bmp.setPixel(i, j, colorFor(ROWS[j].charAt(i)));
+      return bmp;
+    }
+
+    public float update(float dt) {
+      float thr = (up ? 1 : 0) - (down ? 1 : 0);
+      float steer = (right ? 1 : 0) - (left ? 1 : 0);
+
+      float fx = (float) Math.sin(angle), fy = (float) -Math.cos(angle);
+      float rx = (float) Math.cos(angle), ry = (float) Math.sin(angle);
+      float vf = vx * fx + vy * fy;
+      float vr = vx * rx + vy * ry;
+
+      if (thr > 0) vf += 240f * dt;
+      else if (thr < 0) vf -= (vf > 0 ? 460f : 150f) * dt;
+      vf -= vf * (onRoad ? 0.9f : 1.9f) * dt;
+      vf = Math.max(-110f, Math.min(vf, onRoad ? 300f : 210f));
+      vr *= (float) Math.exp(-5f * dt);
+
+      angle += steer * 2.3f * dt * Math.min(1f, Math.abs(vf) / 70f) * (vf >= 0 ? 1 : -1);
+
+      fx = (float) Math.sin(angle); fy = (float) -Math.cos(angle);
+      rx = (float) Math.cos(angle); ry = (float) Math.sin(angle);
+      vx = fx * vf + rx * vr;
+      vy = fy * vf + ry * vr;
+      x += vx * dt;
+      y += vy * dt;
+      return vf;
+    }
+
+    public void draw(Canvas canvas, float scale) {
+      float deg = (float) Math.toDegrees(angle);
+
+      canvas.save();
+      canvas.translate(x + 4 * scale / 3f, y + 6 * scale / 3f);
+      canvas.rotate(deg);
+      canvas.scale(scale / 3f, scale / 3f);
+      canvas.drawOval(shadowRect, shadowPaint);
+      canvas.restore();
+
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(deg);
+      canvas.scale(scale, scale);
+      canvas.drawBitmap(sprite, -sprite.getWidth() / 2f, -sprite.getHeight() / 2f, spritePaint);
+      canvas.restore();
     }
   }
 
