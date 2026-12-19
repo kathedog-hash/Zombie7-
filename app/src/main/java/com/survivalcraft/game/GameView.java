@@ -2807,7 +2807,7 @@ public class GameView extends View {
         uiPaint.setTextAlign(Paint.Align.LEFT);
       }
     }
-  }
+  
   for (GameBuildings.Building b : buildingManager.buildings) {
       if (!isBuildingLooted(b)) continue;
       if (isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, 4f)) continue;
