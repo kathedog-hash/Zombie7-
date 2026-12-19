@@ -208,7 +208,7 @@ public class GameView extends View {
   private final Bitmap[] forestTrees = new Bitmap[6], fernBmps = new Bitmap[2], mushroomBmps = new Bitmap[3], flowerPatchBmps = new Bitmap[3];
   private final Bitmap[] playerRight = new Bitmap[2], playerLeft = new Bitmap[2];
   private final Bitmap[][] npcRight = new Bitmap[11][2], npcLeft = new Bitmap[11][2];
-  private final Bitmap[][] zombieRight = new Bitmap[3][2], zombieLeft = new Bitmap[3][2];
+  private final Bitmap[][] zombieRight = new Bitmap[8][2], zombieLeft = new Bitmap[8][2];
   private final Bitmap[][] animalRight = new Bitmap[ANIMAL_TYPE_COUNT][2], animalLeft = new Bitmap[ANIMAL_TYPE_COUNT][2];
   private final Bitmap[] itemIcons = new Bitmap[ITEM_COUNT], collectorBmps = new Bitmap[3];
   private final Bitmap[][] cropBmps = new Bitmap[3][4];
