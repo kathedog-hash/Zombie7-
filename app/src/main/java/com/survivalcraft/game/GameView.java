@@ -7892,9 +7892,3 @@ public class GameView extends View {
     return b;
   }
 }
-private void buildLightingBitmaps() {
-    radialGlowBmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
-    for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
-      float d = (float) Math.hypot(x - 64f, y - 64f) / 62f;
-      radialGlowBmp.setPixel(x, y, d >= 1f ? 0 : (((int) (Math.pow(1f - d, 1.45) * 255f) << 24) | 0x00ffffff));
-    }
