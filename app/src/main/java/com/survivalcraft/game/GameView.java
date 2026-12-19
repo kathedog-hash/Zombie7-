@@ -2817,7 +2817,9 @@ public class GameView extends View {
       uiPaint.setTextSize(5.0f);
       drawWorldPromptBadge(c, bx, by, "LOOTED ✓", 0xff9aa7ba);
     }
-    uiPaint.setTextAlign(Paint.Align.LEFT);private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, float rX, float rY, boolean wF, boolean rF) {
+    uiPaint.setTextAlign(Paint.Align.LEFT);
+}
+private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, float rX, float rY, boolean wF, boolean rF) {
     DrawItem it = new DrawItem();
     it.bmp = bmp; it.sortY = sortY; it.drawW = bmp.getWidth(); it.drawH = bmp.getHeight();
     it.drawX = sx - it.drawW / 2f; it.drawY = sy - it.drawH + 2f;
@@ -5562,7 +5564,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
       spawnTimer = 0f;
       spawnZombieNearPlayer(inActiveCity ? 120f : 230f, inActiveCity ? 260f : 420f);
     }
-
+}
   private void updateNpcs(float dt) {
     for (GameSettlements.Npc npc : settlementManager.npcs) {
       if (npc.hitFlash > 0f) npc.hitFlash -= dt;
