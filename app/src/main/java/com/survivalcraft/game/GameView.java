@@ -347,6 +347,7 @@ public class GameView extends View {
   private float bobberX = 0f, bobberY = 0f, fishWaitTimer = 0f, fishBiteWindow = 0f;
 
   private Car drivenCar = null;
+  private Jeep startJeep = null;
   private float lowFuelMsgCooldown = 0f;
 
   private volatile boolean raining = false;
@@ -422,6 +423,7 @@ public class GameView extends View {
 
   private static class Car {
     float x, y, speed = 0f, fuel = 100f;
+     boolean working, isJeep = false;
     boolean working;
     InvSlot[] trunkSlots = new InvSlot[INV_SLOTS];
     Car(float x, float y, boolean working) {
@@ -734,7 +736,7 @@ public class GameView extends View {
       JSONArray carArr = new JSONArray();
       for (Car c : cars) {
         JSONObject o = new JSONObject();
-        o.put("x", c.x); o.put("y", c.y); o.put("w", c.working); o.put("f", c.fuel);
+        o.put("x", c.x); o.put("y", c.y); o.put("w", c.working); o.put("f", c.fuel); o.put("j", c.isJeep);
         if (c.trunkSlots != null) {
           JSONArray trArr = new JSONArray();
           for (int i = 0; i < INV_SLOTS; i++) {
@@ -1015,6 +1017,11 @@ public class GameView extends View {
           JSONObject o = carArr.getJSONObject(i);
           Car c = new Car((float) o.getDouble("x"), (float) o.getDouble("y"), o.optBoolean("w", false));
           c.fuel = (float) o.optDouble("f", 100.0);
+          c.isJeep = o.optBoolean("j", i == 0);
+          if (c.isJeep) {
+            startJeep = new Jeep(c.x, c.y);
+            startJeep.angle = (float) (Math.PI / 2.0);
+          }
           JSONArray trArr = o.optJSONArray("trunk");
           if (trArr != null && c.trunkSlots != null) {
             for (int j = 0; j < INV_SLOTS && j < trArr.length(); j++) {
@@ -1912,7 +1919,11 @@ public class GameView extends View {
 
     checkProceduralSpawns();
 
-    cars.add(new Car(35f, 25f, true));
+    Car starter = new Car(35f, 25f, true);
+    starter.isJeep = true;
+    cars.add(starter);
+    startJeep = new Jeep(35f, 25f);
+    startJeep.angle = (float) (Math.PI / 2.0);
     for (float[] cs : settlementManager.getSettlementCarSpecs()) {
       cars.add(new Car(cs[0], cs[1], cs[2] > 0.5f));
     }
@@ -2716,6 +2727,7 @@ private static final String[] CITY_PREFIXES = {
 
     for (Car car : cars) {
       if (car == drivenCar) continue;
+      if (car.isJeep && startJeep != null) { startJeep.x = car.x; startJeep.y = car.y; continue; }
       float sx = car.x - cameraX, sy = car.y - cameraY;
       if (sx >= -50 && sx <= viewW + 50 && sy >= -50 && sy <= viewH + 50) {
         addProp(car.working ? workingCarBmp : wreckedCarBmp, car.y, sx, sy, 1.9f, 14f, 5.5f);
@@ -2817,11 +2829,23 @@ private static final String[] CITY_PREFIXES = {
     }
 
     if (drivenCar != null) {
-      addSpriteItem(workingCarBmp, py + 2f, px - cameraX, py - cameraY, 15f, 6f, false, false);
+      if (drivenCar.isJeep && startJeep != null) {
+        startJeep.x = px; startJeep.y = py;
+      } else {
+        addSpriteItem(workingCarBmp, py + 2f, px - cameraX, py - cameraY, 15f, 6f, false, false);
+      }
     } else {
       int pFr = moving ? (((int) walkCycle) % 2) : 0;
       addSpriteItem(facingRight ? playerRight[pFr] : playerLeft[pFr],
           py, px - cameraX, py - cameraY, 5f, 2f, false, playerHurtFlash > 0f).isPlayer = true;
+    }
+    drawSortedEntities(c);
+
+    if (startJeep != null && Math.abs(startJeep.x - px) < 420f && Math.abs(startJeep.y - py) < 320f) {
+      c.save();
+      c.translate(-cameraX, -cameraY);
+      startJeep.draw(c, 1.25f);
+      c.restore();
     }
     drawSortedEntities(c);
 
@@ -5213,9 +5237,20 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         drivenCar.fuel = Math.max(0f, drivenCar.fuel - fuelRate * dt);
         px += moveX * carSpeed * dt; resolvePlayerCollisions(true);
         py += moveY * carSpeed * dt; resolvePlayerCollisions(true);
-        drivenCar.x = px; drivenCar.y = py;
+       drivenCar.x = px; drivenCar.y = py;
         hasMoved = true;
-        aimX = moveX; aimY = moveY;
+        if (drivenCar.isJeep && startJeep != null) {
+          float targetAng = (float) Math.atan2(moveX, -moveY);
+          float diff = targetAng - startJeep.angle;
+          while (diff > (float) Math.PI) diff -= (float) (Math.PI * 2.0);
+          while (diff < -(float) Math.PI) diff += (float) (Math.PI * 2.0);
+          startJeep.angle += diff * Math.min(1f, dt * 10f);
+          startJeep.x = px; startJeep.y = py;
+          aimX = (float) Math.sin(startJeep.angle);
+          aimY = (float) -Math.cos(startJeep.angle);
+        } else {
+          aimX = moveX; aimY = moveY;
+        }
         facingRight = moveX >= 0f;
 
         if (activeComp != null && !activeComp.waiting) {
