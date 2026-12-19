@@ -3643,7 +3643,24 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
         }
       }
     }
-
+    if (GameDirector.MEGA_SETTLEMENTS != null) {
+      for (GameDirector.MegaSettlement ms : GameDirector.MEGA_SETTLEMENTS) {
+        float dx = ms.cx - centerX, dy = ms.cy - centerY;
+        if (Math.abs(dx) <= halfSpanX + ms.halfW && Math.abs(dy) <= halfSpanY + ms.halfH) {
+          float sx = cx + dx * sc, sy = cy + dy * sc;
+          float sw = Math.max(3f * dp, ms.halfW * sc), sh = Math.max(3f * dp, ms.halfH * sc);
+          uiPaint.setColor(0x35388ee6);
+          c.drawRect(sx - sw, sy - sh, sx + sw, sy + sh, uiPaint);
+          uiPaint.setColor(0xff5cb5ff);
+          c.drawCircle(sx, sy, 3.0f * dp, uiPaint);
+          if (!mini) {
+            uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(8f * dp);
+            drawShadowTextCol(c, ms.name, sx, sy - sh - 3f * dp, dp, 0xff8cd0ff);
+            uiPaint.setTextAlign(Paint.Align.LEFT);
+          }
+        }
+      }
+    }
     for (GameFactions.FactionCamp fc : factionManager.camps) {
       if (!fc.discovered) continue;
       float dx = fc.x - centerX, dy = fc.y - centerY;
