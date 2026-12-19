@@ -271,6 +271,9 @@ public class GameView extends View {
   private float mapDragLastX = 0f, mapDragLastY = 0f;
 
   private final RectF playBtnRect = new RectF(), continueBtnRect = new RectF(), restartBtnRect = new RectF(), respawnBedBtnRect = new RectF(), settingsBtnRect = new RectF();
+  private final RectF shootBtnRect = new RectF();
+  private boolean isShootingButtonHeld = false;
+  private int shootPointerId = -1;
   private final RectF lightBtnRect = new RectF(), bagBtnRect = new RectF(), buildBtnRect = new RectF(), demolishBtnRect = new RectF(), craftBtnRect = new RectF();
   private final RectF gunBtnRect = new RectF(), carBtnRect = new RectF(), trunkBtnRect = new RectF(), chargeCarBtnRect = new RectF(), minimapRect = new RectF(), hintRect = new RectF();
   private final RectF quickHealRect = new RectF(), quickEatRect = new RectF(), quickDrinkRect = new RectF();
@@ -1049,7 +1052,9 @@ public class GameView extends View {
   }
 
   private void clearInputState() {
-    kbUp = kbDown = kbLeft = kbRight = kbShift = false;
+    isShootingButtonHeld = false;
+    shootPointerId = -1;
+    kbUp = kbDown = kbLeft = kbRight = kbShift = false;    
     touchMoving = false;
     touchAiming = false;
     mouseFiring = false;
@@ -2961,8 +2966,37 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
 
     float tx = 0f, ty = 0f;
   
-
-    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.55f);
+private void autoAimAtNearestTarget() {
+    float bestD = 240f;
+    float targetX = -1f, targetY = -1f;
+    for (Zombie z : zombies) {
+      if (!z.alive) continue;
+      float d = (float) Math.hypot(z.x - px, z.y - py);
+      if (d < bestD) {
+        bestD = d;
+        targetX = z.x;
+        targetY = z.y - 5f;
+      }
+    }
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+      float d = (float) Math.hypot(fn.x - px, fn.y - py);
+      if (d < bestD) {
+        bestD = d;
+        targetX = fn.x;
+        targetY = fn.y - 5f;
+      }
+    }
+    if (targetX != -1f) {
+      float dx = targetX - px, dy = targetY - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 0.01f) {
+        aimX = dx / d;
+        aimY = dy / d;
+        if (Math.abs(dx) > 1f) facingRight = (dx >= 0f);
+      }
+    }
+  }    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.55f);
     boolean onTarget = (locked != null);
     if (onTarget && !mouseAiming) {
       tx = locked[0];
@@ -3922,7 +3956,30 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     drawSmallButton(c, dp, gunBtnRect, usedKeyboardOrMouse ? (wLabel + " [G]") : wLabel, 0xe65c4928, 7.2f);
     drawSmallButton(c, dp, bagBtnRect, usedKeyboardOrMouse ? "BAG [I]" : "BAG", isOverencumbered() ? 0xe66e2c2c : 0xe6293d38, 9.5f);
     drawSmallButton(c, dp, craftBtnRect, usedKeyboardOrMouse ? "CRAFT [C]" : "CRAFT", 0xe63b3324, 9.5f);
-    drawSmallButton(c, dp, buildBtnRect, buildMode ? "BUILD:ON" : (usedKeyboardOrMouse ? "BUILD [B]" : "BUILD"), buildMode ? 0xe6367538 : 0xe629303d, 9.5f);
+    if (health > 0 && drivenCar == null && !buildMode) {
+      float sBtnSz = 56f * dp;
+      float sBtnX = w - rSafe - sBtnSz;
+      float sBtnY = y - sBtnSz - 10f * dp;
+      shootBtnRect.set(sBtnX, sBtnY, sBtnX + sBtnSz, sBtnY + sBtnSz);
+
+      boolean isGun = (currentWeapon == WEP_PISTOL);
+      int ammo = getItemCount(ITEM_AMMO);
+      boolean canShoot = !isGun || ammo > 0;
+      int btnBg = isShootingButtonHeld ? 0xeecc3333 : (canShoot ? 0xdd8c2b2b : 0xaa423838);
+      int borderCol = isShootingButtonHeld ? 0xffff7777 : (canShoot ? 0xffff5555 : 0xff776666);
+
+      drawPanelBox(c, dp, shootBtnRect, btnBg, borderCol, 8f);
+      uiPaint.setTextAlign(Paint.Align.CENTER);
+      uiPaint.setTextSize(isGun ? 12f * dp : 11f * dp);
+      drawShadowTextCol(c, isGun ? "FIRE" : "HIT", shootBtnRect.centerX(), shootBtnRect.centerY() + (isGun ? -1.5f * dp : 3.5f * dp), dp, 0xffffffff);
+      if (isGun) {
+        uiPaint.setTextSize(8.5f * dp);
+        drawShadowTextCol(c, "(" + ammo + ")", shootBtnRect.centerX(), shootBtnRect.centerY() + 11f * dp, dp, ammo > 0 ? 0xffffd859 : 0xffff7a7a);
+      }
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+    } else {
+      shootBtnRect.set(0, 0, 0, 0);
+    }    drawSmallButton(c, dp, buildBtnRect, buildMode ? "BUILD:ON" : (usedKeyboardOrMouse ? "BUILD [B]" : "BUILD"), buildMode ? 0xe6367538 : 0xe629303d, 9.5f);
   }
 
   private void drawBuildToolbar(Canvas c, int h, float dp) {
@@ -4945,13 +5002,16 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     if (docHarrowHealCd > 0f) docHarrowHealCd = Math.max(0f, docHarrowHealCd - dt);
     if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
 
-    if (gameState == STATE_PLAYING && health > 0 && currentWeapon == WEP_PISTOL && drivenCar == null && !buildMode) {
-      boolean holdFire = mouseFiring || touchAiming;
-      if (holdFire && gunShootCooldown <= 0f) {
-        triggerAttack();
+    if (gameState == STATE_PLAYING && health > 0 && drivenCar == null && !buildMode) {
+      if (isShootingButtonHeld || mouseFiring) {
+        if (currentWeapon == WEP_PISTOL) {
+          autoAimAtNearestTarget();
+          if (gunShootCooldown <= 0f) triggerAttack();
+        } else if (swingTimer <= 0f) {
+          triggerAttack();
+        }
       }
     }
-
     if ((autoSaveTimer += dt) >= 20.0f) {
       autoSaveTimer = 0f;
       saveGameState();
@@ -5152,8 +5212,8 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
    if (mouseAiming && getHeight() > 0) {
       float wS = getHeight() / VIRTUAL_HEIGHT;
       updateAimTowardWorld(cameraX + mouseScreenX / wS, cameraY + mouseScreenY / wS);
-    } else if (touchAiming) {
-      // Keep aim direction locked to your right-thumb aiming, never let moving overwrite it!
+    } else if (isShootingButtonHeld || touchAiming) {
+      // Keeps your aim locked onto the zombie while you hold the FIRE button and walk!
     } else if (moving) {
       if (Math.abs(moveX) > 0.08f) facingRight = moveX >= 0;
       float len = (float) Math.hypot(moveX, moveY);
@@ -7414,6 +7474,14 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         return true;
       }
 
+      if (shootBtnRect.contains(tx, ty)) {
+        isShootingButtonHeld = true;
+        shootPointerId = pid;
+        if (currentWeapon == WEP_PISTOL) autoAimAtNearestTarget();
+        triggerAttack();
+        return true;
+      }
+
       if (tx < getWidth() * 0.45f) {
         if (movePointerId == -1) {
           movePointerId = pid;
@@ -7421,19 +7489,9 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
           joyX = 0f; joyY = 0f;
           touchMoving = true;
         }
-      } else if (currentWeapon == WEP_PISTOL && !buildMode && drivenCar == null) {
-        if (aimPointerId == -1) {
-          aimPointerId = pid;
-          aimOriginX = tx; aimOriginY = ty;
-          aimStickX = 0f; aimStickY = 0f;
-          touchAiming = true;
-          updateAimTowardWorld(wX, wY);
-          triggerAttack();
-        }
       } else {
         updateAimTowardWorld(wX, wY);
         if (buildMode) handleBuildTap(wX, wY);
-        else triggerAttack();
       }
       return true;
     }
@@ -7474,6 +7532,10 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
       if (isMouse || action == MotionEvent.ACTION_CANCEL) mouseFiring = false;
       if (!isMouse && (pid == movePointerId || action == MotionEvent.ACTION_CANCEL)) {
         movePointerId = -1; touchMoving = false; joyX = joyY = 0f;
+      }
+     if (pid == shootPointerId || action == MotionEvent.ACTION_CANCEL) {
+        isShootingButtonHeld = false;
+        shootPointerId = -1;
       }
       if (!isMouse && (pid == aimPointerId || action == MotionEvent.ACTION_CANCEL)) {
         aimPointerId = -1;
