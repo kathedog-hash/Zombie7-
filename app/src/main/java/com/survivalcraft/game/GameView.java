@@ -3452,8 +3452,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     GameDirector.MegaSettlement megaSet = GameDirector.getExpandedSettlementAt(px, py);
 
     uiPaint.setTextSize(9f * dp);
-    GameSettlements.Settlement localSet = GameSettlements.getSettlementAt(px, py);
-  GameDirector.MegaSettlement megaSet = GameDirector.getExpandedSettlementAt(px, py);
+   
     String cityTxt = null;
     if (isCityAt(px, py)) {
       long ck = getCityKeyAt(px, py);
