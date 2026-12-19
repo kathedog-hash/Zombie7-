@@ -2962,7 +2962,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     float tx = 0f, ty = 0f;
   
 
-    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.96f);
+    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.55f);
     boolean onTarget = (locked != null);
     if (onTarget && !mouseAiming) {
       tx = locked[0];
@@ -4946,8 +4946,8 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
 
     if (gameState == STATE_PLAYING && health > 0 && currentWeapon == WEP_PISTOL && drivenCar == null && !buildMode) {
-      boolean holdFire = mouseFiring || (touchAiming && Math.hypot(aimStickX, aimStickY) > 0.35f);
-      if (holdFire && gunShootCooldown <= 0f && getItemCount(ITEM_AMMO) > 0) {
+      boolean holdFire = mouseFiring || touchAiming;
+      if (holdFire && gunShootCooldown <= 0f) {
         triggerAttack();
       }
     }
@@ -5149,14 +5149,11 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
       }
     }
 
-    if (mouseAiming && getHeight() > 0) {
+   if (mouseAiming && getHeight() > 0) {
       float wS = getHeight() / VIRTUAL_HEIGHT;
       updateAimTowardWorld(cameraX + mouseScreenX / wS, cameraY + mouseScreenY / wS);
-    } else if (touchAiming && Math.hypot(aimStickX, aimStickY) > 0.14f) {
-      float len = (float) Math.hypot(aimStickX, aimStickY);
-      aimX = aimStickX / len;
-      aimY = aimStickY / len;
-      if (Math.abs(aimX) > 0.08f) facingRight = aimX >= 0f;
+    } else if (touchAiming) {
+      // Keep aim direction locked to your right-thumb aiming, never let moving overwrite it!
     } else if (moving) {
       if (Math.abs(moveX) > 0.08f) facingRight = moveX >= 0;
       float len = (float) Math.hypot(moveX, moveY);
@@ -6745,7 +6742,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
 
         float shotDx = aimX, shotDy = aimY;
         if (!mouseAiming) {
-          float[] lock = findAimLockTarget(bSpeed * life, 0.96f);
+          float[] lock = findAimLockTarget(bSpeed * life, 0.55f);
           if (lock != null) {
             float ldx = lock[0] - px, ldy = lock[1] - (py - 5f);
             float ld = (float) Math.hypot(ldx, ldy);
@@ -6759,6 +6756,8 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
           bullets.add(new Bullet(px + shotDx * 6f, py - 5f + shotDy * 6f, (float) Math.cos(ang) * bSpeed, (float) Math.sin(ang) * bSpeed, life, dmg));
         }
       } else {
+       } else {
+        gunShootCooldown = 0.5f;
         floatingTexts.add(new FloatingText(px, py - 15f, "Out of Ammo!", 0xffff7a7a));
       }
       return;
@@ -7429,6 +7428,8 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
           aimOriginX = tx; aimOriginY = ty;
           aimStickX = 0f; aimStickY = 0f;
           touchAiming = true;
+          updateAimTowardWorld(wX, wY);
+          triggerAttack();
         }
       } else {
         updateAimTowardWorld(wX, wY);
@@ -7448,22 +7449,22 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         int mIdx = e.findPointerIndex(movePointerId);
         if (mIdx >= 0) updateJoystick(e.getX(mIdx), e.getY(mIdx));
       }
-      if (aimPointerId != -1) {
+     if (aimPointerId != -1) {
         int aIdx = e.findPointerIndex(aimPointerId);
         if (aIdx >= 0) {
           float dp = getResources().getDisplayMetrics().density;
           float maxR = 42f * dp;
           float dx = e.getX(aIdx) - aimOriginX, dy = e.getY(aIdx) - aimOriginY;
           float len = (float) Math.hypot(dx, dy);
-          if (len > 1f) {
+          if (len > 4f * dp) {
             aimStickX = dx / Math.max(maxR, len);
             aimStickY = dy / Math.max(maxR, len);
-            float l = (float) Math.hypot(aimStickX, aimStickY);
-            if (l > 0.14f) {
-              aimX = aimStickX / l;
-              aimY = aimStickY / l;
-              if (Math.abs(aimX) > 0.08f) facingRight = aimX >= 0f;
-            }
+            aimX = dx / len;
+            aimY = dy / len;
+            if (Math.abs(aimX) > 0.08f) facingRight = aimX >= 0f;
+          } else {
+            float wS = getHeight() / VIRTUAL_HEIGHT;
+            updateAimTowardWorld(cameraX + e.getX(aIdx) / wS, cameraY + e.getY(aIdx) / wS);
           }
         }
       }
@@ -7476,12 +7477,10 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         movePointerId = -1; touchMoving = false; joyX = joyY = 0f;
       }
       if (!isMouse && (pid == aimPointerId || action == MotionEvent.ACTION_CANCEL)) {
-        if (action != MotionEvent.ACTION_CANCEL && Math.hypot(aimStickX, aimStickY) < 0.18f && currentWeapon == WEP_PISTOL && !buildMode) {
-          float wS = getHeight() / VIRTUAL_HEIGHT;
-          updateAimTowardWorld(cameraX + tx / wS, cameraY + ty / wS);
-          triggerAttack();
-        }
-        aimPointerId = -1; touchAiming = false; aimStickX = aimStickY = 0f;
+        aimPointerId = -1;
+        touchAiming = false;
+        aimStickX = 0f;
+        aimStickY = 0f;
       }
     }
     return true;
