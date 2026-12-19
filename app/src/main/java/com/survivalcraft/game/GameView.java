@@ -3452,6 +3452,8 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     GameDirector.MegaSettlement megaSet = GameDirector.getExpandedSettlementAt(px, py);
 
     uiPaint.setTextSize(9f * dp);
+    GameSettlements.Settlement localSet = GameSettlements.getSettlementAt(px, py);
+  GameDirector.MegaSettlement megaSet = GameDirector.getExpandedSettlementAt(px, py);
     String cityTxt = null;
     if (isCityAt(px, py)) {
       long ck = getCityKeyAt(px, py);
@@ -4979,16 +4981,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
     audioInWoods = (getBiome(px, py) == BIOME_FOREST) && !isPlayerIndoors() && gameState == STATE_PLAYING;
     audioIsDay = (dayTime >= 0.14f && dayTime <= 0.60f) && !raining;
 
-   String cityTxt = null;
-    if (isCityAt(px, py)) {
-      long ck = getCityKeyAt(px, py);
-      String cName = getCityNameAt(px, py);
-      if (clearedCities.contains(ck)) cityTxt = cName + " (Cleared ✓)";
-      else {
-        Integer kObj = cityZombieKills.get(ck);
-        cityTxt = cName + " Overrun (" + (kObj != null ? kObj : 0) + "/" + CITY_CLEAR_TARGET + ")";
-      }
-    }
+   
     String locTxt = (localSet != null) ? ("Safe: " + localSet.name)
         : (megaSet != null ? ("Safe: " + megaSet.name + " • " + megaSet.subtitle)
         : (cityTxt != null ? cityTxt
