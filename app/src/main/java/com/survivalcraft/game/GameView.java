@@ -282,7 +282,7 @@ public class GameView extends View {
   private final RectF mapAddWpHereRect = new RectF(), mapAddWpPinRect = new RectF(), mapDelWpRect = new RectF();
   private final RectF[] dlgBtnRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
   private final RectF[] tradeOfferRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
-  private final RectF[] shopTabRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] shopTabRects = {new RectF(), new RectF(), new RectF(), new RectF()};
   private final RectF[] shopGunRects = {
       new RectF(), new RectF(), new RectF(), new RectF(), new RectF(),
       new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
@@ -4307,11 +4307,11 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     modalCloseRect.set(mL + mW - 34f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 30f * dp);
     drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12f);
 
-    float tabY = mT + 33f * dp, tabH = 22f * dp, tabGap = 5f * dp, tabW = (mW - 28f * dp - tabGap * 2f) / 3f;
-    String[] tabNames = {"BUY GUNS (10)", "SELL ANYTHING", "JOBS & SUPPLIES"};
-    for (int t = 0; t < 3; t++) {
+    float tabY = mT + 33f * dp, tabH = 22f * dp, tabGap = 4f * dp, tabW = (mW - 28f * dp - tabGap * 3f) / 4f;
+    String[] tabNames = {"BUY GUNS", "SELL", "JOBS", "BOUNTY/TRADES"};
+    for (int t = 0; t < 4; t++) {
       shopTabRects[t].set(mL + 14f * dp + t * (tabW + tabGap), tabY, mL + 14f * dp + t * (tabW + tabGap) + tabW, tabY + tabH);
-      drawSmallButton(c, dp, shopTabRects[t], tabNames[t], shopTab == t ? 0xff2d6635 : 0xff1e242e, 8.8f);
+      drawSmallButton(c, dp, shopTabRects[t], tabNames[t], shopTab == t ? 0xff2d6635 : 0xff1e242e, 7.5f);
     }
 
     float bodyT = tabY + tabH + 7f * dp;
@@ -4357,7 +4357,7 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
         uiPaint.setTextSize(9.5f * dp);
         drawShadowTextCol(c, "Select an item to sell", rightX, bodyT + 30f * dp, dp, 0xff98a2b0);
       }
-    } else {
+   } else if (shopTab == 2) {
       uiPaint.setTextSize(9.5f * dp);
       drawShadowTextCol(c, "SETTLEMENT JOBS (Click to Accept / Claim Reward)", mL + 14f * dp, bodyT + 10f * dp, dp, 0xffffd859);
       float jGap = 4f * dp, jColW = (mW - 34f * dp) / 2f, jH = 34f * dp;
@@ -4380,6 +4380,27 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
       for (int i = 0; i < 5; i++) {
         shopSupplyRects[i].set(mL + 14f * dp + i * (supW + jGap), supY, mL + 14f * dp + i * (supW + jGap) + supW, supY + supH);
         drawSmallButton(c, dp, shopSupplyRects[i], supNames[i], cash >= supCosts[i] ? 0xff2b4730 : 0xff1e242e, 7.0f);
+      }
+    } else {
+      uiPaint.setTextSize(9.5f * dp);
+      drawShadowTextCol(c, (activeTalkNpc != null ? activeTalkNpc.name : "Trader") + " • Custom Barter & Bounties", mL + 14f * dp, bodyT + 10f * dp, dp, 0xffffd859);
+      GameSettlements.TradeOffer[] offers = (activeTalkNpc != null) ? activeTalkNpc.trades : null;
+      if (offers != null && offers.length > 0) {
+        float tGap = 5f * dp, tH = 36f * dp;
+        for (int i = 0; i < offers.length && i < 6; i++) {
+          GameSettlements.TradeOffer off = offers[i];
+          float y = bodyT + 20f * dp + i * (tH + tGap);
+          shopJobRects[i].set(mL + 14f * dp, y, mL + mW - 14f * dp, y + tH);
+          boolean canAfford = (off.giveItem == ITEM_CASH) ? (cash >= off.giveCount) : (getItemCount(off.giveItem) >= off.giveCount);
+          drawPanelBox(c, dp, shopJobRects[i], canAfford ? 0xff253a2c : 0xff1e242e, canAfford ? 0xff62ab60 : 0xff3b4454, 5f);
+          uiPaint.setTextSize(9.5f * dp);
+          drawShadowTextCol(c, off.label, mL + 24f * dp, y + 14f * dp, dp, canAfford ? 0xffffffff : 0xff98a2b0);
+          uiPaint.setTextSize(8f * dp);
+          drawShadowTextCol(c, canAfford ? "Tap to Trade" : "Missing Requirements", mL + 24f * dp, y + 27f * dp, dp, canAfford ? 0xffb9ebb4 : 0xffff7a7a);
+        }
+      } else {
+        uiPaint.setTextSize(10f * dp);
+        drawShadowTextCol(c, "No special trades available with this person.", mL + 14f * dp, bodyT + 35f * dp, dp, 0xff98a2b0);
       }
     }
   }
@@ -7318,7 +7339,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
               return true;
             }
           }
-        } else {
+        } else if (shopTab == 2) {
           for (int i = 0; i < 6; i++) {
             if (shopJobRects[i].contains(tx, ty)) { handleJobClick(i); return true; }
           }
@@ -7330,6 +7351,25 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
               if (consumeItem(ITEM_CASH, sCosts[i])) giveOrDropItem(sItems[i], sCounts[i], px, py, "+" + ITEM_NAMES[sItems[i]], 0xff8ce06c);
               else floatingTexts.add(new FloatingText(px, py - 16f, "Need $" + sCosts[i] + "!", 0xffff7a7a));
               return true;
+            }
+          }
+        } else {
+          GameSettlements.TradeOffer[] offers = (activeTalkNpc != null) ? activeTalkNpc.trades : null;
+          if (offers != null) {
+            for (int i = 0; i < offers.length && i < 6; i++) {
+              if (shopJobRects[i].contains(tx, ty)) {
+                GameSettlements.TradeOffer off = offers[i];
+                boolean hasEnough = (off.giveItem == ITEM_CASH) ? (getItemCount(ITEM_CASH) >= off.giveCount) : (getItemCount(off.giveItem) >= off.giveCount);
+                if (hasEnough) {
+                  if (off.giveItem == ITEM_CASH) consumeItem(ITEM_CASH, off.giveCount);
+                  else consumeItem(off.giveItem, off.giveCount);
+                  giveOrDropItem(off.getItem, off.getCount, px, py, "+" + ITEM_NAMES[off.getItem], 0xff8ce06c);
+                  sfxFlags |= 8;
+                } else {
+                  floatingTexts.add(new FloatingText(px, py - 16f, "Missing Requirements!", 0xffff7a7a));
+                }
+                return true;
+              }
             }
           }
         }
