@@ -239,6 +239,8 @@ public class GameView extends View {
 
   private volatile int gameState = STATE_MENU;
   private float menuPanTime = 0f, px = 0f, py = 0f, cameraX = 0f, cameraY = 0f;
+  private float camLeadX = 0f, camLeadY = 0f;
+  private final ArrayList<GameBuildings.Building> visibleBuildings = new ArrayList<>();
   private boolean facingRight = true;
   private float aimX = 1f, aimY = 0f, walkCycle = 0f, swingTimer = 0f;
   private float playerHurtFlash = 0f, drinkCooldown = 0f, campfireHealTimer = 0f, shakeTimer = 0f, shakeIntensity = 0f;
@@ -2267,13 +2269,12 @@ private static final String[] CITY_PREFIXES = {
 
       float sx = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
       float sy = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
-      float lookLead = (drivenCar != null) ? 46f : 22f;
-      float targetCamX = (px + aimX * lookLead) - viewW / 2f + sx;
-      float targetCamY = (py + aimY * lookLead) - viewH / 2f + sy;
-      float glideSpeed = Math.min(1.0f, dt * 7.5f);
-
-      cameraX += (targetCamX - cameraX) * glideSpeed;
-      cameraY += (targetCamY - cameraY) * glideSpeed;
+      float lookLead = (drivenCar != null) ? 24f : 14f;
+      float leadBlend = 1f - (float) Math.exp(-5.5f * dt);
+      camLeadX += (aimX * lookLead - camLeadX) * leadBlend;
+      camLeadY += (aimY * lookLead - camLeadY) * leadBlend;
+      cameraX = (px + camLeadX) - viewW / 2f + sx;
+      cameraY = (py + camLeadY) - viewH / 2f + sy;
       c.drawColor(0xff3f7a1b);
       c.save(); c.scale(worldScale, worldScale);
       drawGround(c, viewW, viewH);
@@ -2568,12 +2569,25 @@ private static final String[] CITY_PREFIXES = {
   }
 
   private void collectVisibleTrees(float viewW, float viewH) {
+    visibleBuildings.clear();
+    float vbMinX = cameraX - 80f, vbMaxX = cameraX + viewW + 80f;
+    float vbMinY = cameraY - 80f, vbMaxY = cameraY + viewH + 80f;
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (b.x + b.w >= vbMinX && b.x <= vbMaxX && b.y + b.h >= vbMinY && b.y <= vbMaxY) {
+        visibleBuildings.add(b);
+      }
+    }
     int sX = (int) Math.floor((cameraX - 48) / TREE_CELL), eX = (int) Math.floor((cameraX + viewW + 48) / TREE_CELL);
     int sY = (int) Math.floor((cameraY - 36) / TREE_CELL), eY = (int) Math.floor((cameraY + viewH + 64) / TREE_CELL);
     for (int tx = sX; tx <= eX; tx++) for (int ty = sY; ty <= eY; ty++) {
       int hash = cellHash(tx, ty);
       float wX = treeWorldX(tx, hash), wY = treeWorldY(ty, hash);
-      if (overlapsBuilding(wX, wY, 22f) || isInsideAnySafeZone(wX, wY, 14f)) continue;
+      boolean hitBld = false;
+      for (int bi = 0; bi < visibleBuildings.size(); bi++) {
+        GameBuildings.Building b = visibleBuildings.get(bi);
+        if (wX >= b.x - 22f && wX <= b.x + b.w + 22f && wY >= b.y - 22f && wY <= b.y + b.h + 22f) { hitBld = true; break; }
+      }
+      if (hitBld || isInsideAnySafeZone(wX, wY, 14f)) continue;
       if (!hasTreeAtCell(tx, ty, hash)) {
         if ((hash % 9) == 4 && getBiome(wX, wY) == BIOME_FOREST && !isLakeAt(wX, wY) && !isForestPath(wX, wY) && Math.hypot(wX, wY) > 26f) {
           int gx = (int) Math.floor(wX / GRID_SIZE), gy = (int) Math.floor(wY / GRID_SIZE);
@@ -3648,7 +3662,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     float centerY = mini ? py : mapCamY;
     float sz = Math.min(targetRect.width(), targetRect.height());
     float cx = targetRect.centerX(), cy = targetRect.centerY(), sc = (sz / 2f) / rng;
-    int stepG = mini ? 1 : Math.max(2, (int) Math.ceil(rng / 300f));
+    int stepG = mini ? 2 : Math.max(2, (int) Math.ceil(rng / 300f));
     float halfSpanX = (targetRect.width() / 2f) / sc;
     float halfSpanY = (targetRect.height() / 2f) / sc;
     int gsX = (int) Math.floor((centerX - halfSpanX) / GRID_SIZE);
@@ -3818,7 +3832,7 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
       }
     }
 
-    if (mini) {
+   if (mini) {
       int sX = (int) Math.floor((centerX - halfSpanX) / TREE_CELL), eX = (int) Math.floor((centerX + halfSpanX) / TREE_CELL);
       int sY = (int) Math.floor((centerY - halfSpanY) / TREE_CELL), eY = (int) Math.floor((centerY + halfSpanY) / TREE_CELL);
       uiPaint.setColor(0xff3e8234);
@@ -3826,7 +3840,6 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
         int hash = cellHash(tx, ty);
         if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.contains(gridKey(tx, ty))) continue;
         float wx = treeWorldX(tx, hash), wy = treeWorldY(ty, hash);
-        if (overlapsBuilding(wx, wy, 22f)) continue;
         c.drawCircle(cx + (wx - centerX) * sc, cy + (wy - centerY) * sc, 1.3f * dp, uiPaint);
       }
     }
