@@ -7356,7 +7356,27 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         } else {
           GameSettlements.TradeOffer[] offers = (activeTalkNpc != null) ? activeTalkNpc.trades : null;
           if (offers != null) {
+            float bodyT = mT + 33f * dp + 22f * dp + 7f * dp;
+            float tGap = 5f * dp, tH = 36f * dp;
             for (int i = 0; i < offers.length && i < 6; i++) {
+              float y = bodyT + 20f * dp + i * (tH + tGap);
+              RectF offerRect = new RectF(mL + 14f * dp, y, mL + mW - 14f * dp, y + tH);
+              if (offerRect.contains(tx, ty)) {
+                GameSettlements.TradeOffer off = offers[i];
+                boolean hasEnough = (off.giveItem == ITEM_CASH) ? (getItemCount(ITEM_CASH) >= off.giveCount) : (getItemCount(off.giveItem) >= off.giveCount);
+                if (hasEnough) {
+                  if (off.giveItem == ITEM_CASH) consumeItem(ITEM_CASH, off.giveCount);
+                  else consumeItem(off.giveItem, off.giveCount);
+                  giveOrDropItem(off.getItem, off.getCount, px, py, "+" + ITEM_NAMES[off.getItem], 0xff8ce06c);
+                  sfxFlags |= 8;
+                } else {
+                  floatingTexts.add(new FloatingText(px, py - 16f, "Missing Requirements!", 0xffff7a7a));
+                }
+                return true;
+              }
+            }
+          }
+        }
               if (shopJobRects[i].contains(tx, ty)) {
                 GameSettlements.TradeOffer off = offers[i];
                 boolean hasEnough = (off.giveItem == ITEM_CASH) ? (getItemCount(ITEM_CASH) >= off.giveCount) : (getItemCount(off.giveItem) >= off.giveCount);
