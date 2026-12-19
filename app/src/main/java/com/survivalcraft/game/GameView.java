@@ -1937,7 +1937,29 @@ public class GameView extends View {
           && !overlapsBuilding(x, y, 16f) && !isInsideAnySafeZone(x, y, 12f)) { berryBushes.add(new BerryBush(x, y)); return; }
     }
   }
+private static final String[] CITY_PREFIXES = {
+      "Ash", "Pine", "Rust", "River", "Oak", "Gray", "Red", "Cedar", "Mill", "Iron",
+      "Brook", "Clear", "Crow", "Stone", "Maple", "Haven", "Frost", "West", "Port", "Coal"
+  };
+  private static final String[] CITY_SUFFIXES = {
+      "burg", "field", "wood", "vale", "ton", "haven", "ford", "ridge", "view", "crest",
+      "wick", "dale", "port", "brook", "falls", "stead"
+  };
 
+  private String getCityName(int rx, int ry) {
+    int h1 = cellHash(rx * 31 + 7, ry * 53 + 13);
+    int h2 = cellHash(rx * 71 + 19, ry * 23 + 31);
+    String pre = CITY_PREFIXES[h1 % CITY_PREFIXES.length];
+    String suf = CITY_SUFFIXES[h2 % CITY_SUFFIXES.length];
+    if (pre.equalsIgnoreCase(suf)) suf = "crest";
+    return pre + suf;
+  }
+
+  private String getCityNameAt(float wx, float wy) {
+    int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
+    int sx = (gx + 8) >> 4, sy = (gy + 8) >> 4;
+    return getCityName(floorDiv(sx, 3), floorDiv(sy, 3));
+  }
   private boolean isCityAt(float wx, float wy) {
     int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
     return isCitySector((gx + 8) >> 4, (gy + 8) >> 4);
@@ -3626,6 +3648,40 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
       }
     }
     uiPaint.setColor(0x20ffffff); c.drawLine(cx, targetRect.top, cx, targetRect.bottom, uiPaint); c.drawLine(targetRect.left, cy, targetRect.right, cy, uiPaint);
+    int rMinX = floorDiv((int) Math.floor((centerX - halfSpanX - 384f) / 256f), 3);
+    int rMaxX = floorDiv((int) Math.floor((centerX + halfSpanX + 384f) / 256f), 3);
+    int rMinY = floorDiv((int) Math.floor((centerY - halfSpanY - 384f) / 256f), 3);
+    int rMaxY = floorDiv((int) Math.floor((centerY + halfSpanY + 384f) / 256f), 3);
+    for (int rx = rMinX; rx <= rMaxX; rx++) {
+      for (int ry = rMinY; ry <= rMaxY; ry++) {
+        if (!isCitySector(rx * 3, ry * 3)) continue;
+        float cityCx = (rx * 3 + 1) * 256f, cityCy = (ry * 3 + 1) * 256f;
+        float csx = cx + (cityCx - centerX) * sc, csy = cy + (cityCy - centerY) * sc;
+        float hw = 384f * sc;
+        boolean cleared = clearedCities.contains(gridKey(rx, ry));
+
+        uiPaint.setColor(cleared ? 0x1a5eff82 : 0x14ff5555);
+        c.drawRect(csx - hw, csy - hw, csx + hw, csy + hw, uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(1.2f * dp);
+        uiPaint.setColor(cleared ? 0x995eff82 : 0x88ff5555);
+        c.drawRect(csx - hw, csy - hw, csx + hw, csy + hw, uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+
+        if (!mini) {
+          String cName = getCityName(rx, ry) + (cleared ? " ✓" : "");
+          float lblY = (hw > 22f * dp) ? (csy - 4f * dp) : (csy - hw - 4f * dp);
+          uiPaint.setTextAlign(Paint.Align.CENTER);
+          uiPaint.setTextSize(8.5f * dp);
+          float tw = uiPaint.measureText(cName);
+          tmpR1.set(csx - tw / 2f - 4f * dp, lblY - 8.5f * dp, csx + tw / 2f + 4f * dp, lblY + 2.5f * dp);
+          uiPaint.setColor(0xbb10151c);
+          c.drawRoundRect(tmpR1, 3f * dp, 3f * dp, uiPaint);
+          drawShadowTextCol(c, cName, csx, lblY, dp, cleared ? 0xff5eff82 : 0xffff6b6b);
+          uiPaint.setTextAlign(Paint.Align.LEFT);
+        }
+      }
+    }
 
     for (GameSettlements.Settlement st : GameSettlements.SETTLEMENTS) {
       float dx = st.cx - centerX, dy = st.cy - centerY;
@@ -4923,11 +4979,13 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
     audioInWoods = (getBiome(px, py) == BIOME_FOREST) && !isPlayerIndoors() && gameState == STATE_PLAYING;
     audioIsDay = (dayTime >= 0.14f && dayTime <= 0.60f) && !raining;
 
-    if (isCityAt(px, py)) {
+   if (isCityAt(px, py)) {
       long ck = getCityKeyAt(px, py);
-      if (!clearedCities.contains(ck) && enteredCities.add(ck)) {
-        floatingTexts.add(new FloatingText(px, py - 22f, "CITY OVERRUN! Clear " + CITY_CLEAR_TARGET + " Zombies!", 0xffff5555));
-        for (int b = 0; b < 12; b++) spawnZombieNearPlayer(95f, 225f);
+      String cName = getCityNameAt(px, py);
+      if (clearedCities.contains(ck)) cityTxt = cName + " (Cleared ✓)";
+      else {
+        Integer kObj = cityZombieKills.get(ck);
+        cityTxt = cName + " Overrun (" + (kObj != null ? kObj : 0) + "/" + CITY_CLEAR_TARGET + ")";
       }
     }
     float oldDayTime = dayTime;
@@ -5855,7 +5913,8 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
         cityZombieKills.put(ck, nk);
         if (nk >= CITY_CLEAR_TARGET) {
           clearedCities.add(ck);
-          floatingTexts.add(new FloatingText(px, py - 24f, "CITY CLEARED! Zombies Stopped Spawning!", 0xff5eff82));
+          String cName = isCityAt(z.x, z.y) ? getCityNameAt(z.x, z.y) : getCityNameAt(px, py);
+          floatingTexts.add(new FloatingText(px, py - 24f, cName.toUpperCase(Locale.US) + " CLEARED! Zombies Stopped Spawning!", 0xff5eff82));
           giveOrDropItem(ITEM_CASH, 100, px, py, "+$100 City Clear Bonus!", 0xff8ce06c);
           saveGameState();
         }
