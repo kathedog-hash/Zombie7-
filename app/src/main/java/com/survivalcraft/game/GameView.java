@@ -44,7 +44,7 @@ public class GameView extends View {
   private static final float GRID_SIZE = 16f;
   private static final float SWING_DURATION = 0.22f;
 
-  private static final String[] ZOMBIE_MODES = {"Peaceful (Ignore)", "Slow Classic", "Night Threat"};
+  private static final String[] ZOMBIE_MODES = {"Peaceful (Ignore)", "Slow Classic", "Relentless Hunt"};
   public static boolean ZOMBIE_IGNORE_PLAYER = true;
   public static float ZOMBIE_WANDER_SPEED  = 5.0f;
   public static float ZOMBIE_SHAMBLE_SPEED = 11.0f;
@@ -61,7 +61,10 @@ public class GameView extends View {
   private static final int[] COST_W = {2, 0, 3, 4, 2, 8, 3, 4, 6};
   private static final int[] COST_S = {0, 2, 1, 2, 1, 6, 2, 0, 0};
   private static final String[] ST_NAMES = {"Wood Wall", "Stone Wall", "Player Gate", "Campfire", "Spike Trap", "Watchtower", "Rain Collector", "Storage Chest", "Wooden Bed"};
-  private static final String[] TRACK_NAMES = {"1. Soft Campfire", "2. Hollow Wind", "3. Quiet Rain", "4. Dead Signal"};
+  private static final String[] TRACK_NAMES = {
+      "1. Slow Campfire", "2. Hollow Wind", "3. Quiet Rain", "4. Dead Signal",
+      "5. Autumn Porch", "6. Frozen Midnight", "7. Empty Highway", "8. Haven Lullaby"
+  };
   private static final int[] WAYPOINT_COLORS = {0xffffd859, 0xff5eff82, 0xff5cb5ff, 0xffff66aa, 0xffff8844, 0xffb47aff};
 
   private static final int INV_COLS = 8, INV_ROWS = 4, INV_SLOTS = INV_COLS * INV_ROWS;
@@ -196,6 +199,14 @@ public class GameView extends View {
   private final HashSet<Long> generatedSectors = new HashSet<>();
   private final HashSet<GameBuildings.Building> lootedBuildings = new HashSet<>();
   private final HashSet<String> lootedBuildingKeys = new HashSet<>();
+  private final HashSet<String> playerLootedBuildingKeys = new HashSet<>();
+  private final HashSet<Long> clearedCities = new HashSet<>();
+  private final HashSet<Long> enteredCities = new HashSet<>();
+  private final HashMap<Long, Integer> cityZombieKills = new HashMap<>();
+  private static final int CITY_CLEAR_TARGET = 20;
+  private int nextZombieVisual = 0;
+  private float cityClearBannerTimer = 0f;
+  private volatile boolean audioMoving = false, audioDriving = false, audioInWoods = false, audioIsDay = true, audioPaused = false;
   private final Paint spritePaint = new Paint(), fadePaint = new Paint(), flashPaint = new Paint(), hurtPaint = new Paint();
   private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG), shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint lightPunchPaint = new Paint(Paint.ANTI_ALIAS_FLAG), lightDrawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -288,6 +299,7 @@ public class GameView extends View {
   private final RectF invUseRect = new RectF(), invHoldRect = new RectF(), invDropOneRect = new RectF(), invDropAllRect = new RectF(), invSortRect = new RectF();
   private final RectF chestTakeOneRect = new RectF(), chestTakeAllRect = new RectF(), chestStoreOneRect = new RectF();
   private final RectF chestStoreAllRect = new RectF(), chestQuickStackRect = new RectF(), chestSortRect = new RectF();
+  private final RectF chestStoreStackRect = new RectF(), chestTakeStackRect = new RectF();
 
   private final RectF tmpR1 = new RectF(), tmpR2 = new RectF(), tmpR3 = new RectF(), arcRect = new RectF();
   private final Rect srcGlowRect = new Rect(0, 0, 128, 128), srcConeRect = new Rect(0, 0, 128, 128);
@@ -430,10 +442,11 @@ public class GameView extends View {
   private static class Zombie {
     float x, y, vx, vy, speed, attackCooldown, spikeCooldown, hitFlash, animOffset, wanderTimer, wx, wy;
     float lungeTimer = 0f, recoveryTimer = 0f;
-    boolean isSprinting = false;
-    int variant, hp, damage;
+    boolean isSprinting = false, aggroed = false;
+    int variant, visualIndex, hp, damage;
     boolean alive = true, facingRight = true;
-    Zombie(float x, float y, int v, float anim) {
+    Zombie(float x, float y, int v, int vis, float anim) {
+      this.visualIndex = vis;
       this.x = x; this.y = y; this.variant = v; this.animOffset = anim;
       this.wx = x; this.wy = y; this.wanderTimer = 2f + (v * 0.5f);
       if (v == 1) { hp = 1; speed = 0.85f; damage = 6; }
@@ -733,6 +746,21 @@ public class GameView extends View {
       JSONArray lbArr = new JSONArray();
       for (String k : lootedBuildingKeys) lbArr.put(k);
       root.put("looted", lbArr);
+      JSONArray plbArr = new JSONArray();
+      for (String k : playerLootedBuildingKeys) plbArr.put(k);
+      root.put("playerLooted", plbArr);
+
+      JSONArray ccArr = new JSONArray();
+      for (Long ck : clearedCities) ccArr.put(ck);
+      root.put("clearedCities", ccArr);
+
+      JSONArray ckaArr = new JSONArray();
+      for (Map.Entry<Long, Integer> en : cityZombieKills.entrySet()) {
+        JSONObject o = new JSONObject();
+        o.put("k", en.getKey()); o.put("v", en.getValue());
+        ckaArr.put(o);
+      }
+      root.put("cityKills", ckaArr);
 
       JSONArray chopArr = new JSONArray();
       for (Long key : choppedTrees) chopArr.put(key);
@@ -930,6 +958,26 @@ public class GameView extends View {
       lootedBuildingKeys.clear();
       if (lbArr != null) {
         for (int i = 0; i < lbArr.length(); i++) lootedBuildingKeys.add(lbArr.getString(i));
+      }
+      JSONArray plbArr = root.optJSONArray("playerLooted");
+      playerLootedBuildingKeys.clear();
+      if (plbArr != null) {
+        for (int i = 0; i < plbArr.length(); i++) playerLootedBuildingKeys.add(plbArr.getString(i));
+      }
+
+      JSONArray ccArr = root.optJSONArray("clearedCities");
+      clearedCities.clear();
+      if (ccArr != null) {
+        for (int i = 0; i < ccArr.length(); i++) clearedCities.add(ccArr.getLong(i));
+      }
+
+      JSONArray ckaArr = root.optJSONArray("cityKills");
+      cityZombieKills.clear();
+      if (ckaArr != null) {
+        for (int i = 0; i < ckaArr.length(); i++) {
+          JSONObject o = ckaArr.getJSONObject(i);
+          cityZombieKills.put(o.getLong("k"), o.getInt("v"));
+        }
       }
 
       JSONArray chopArr = root.optJSONArray("chopped");
@@ -1808,6 +1856,11 @@ public class GameView extends View {
     generatedSectors.clear();
     lootedBuildings.clear();
     lootedBuildingKeys.clear();
+    playerLootedBuildingKeys.clear();
+    clearedCities.clear();
+    enteredCities.clear();
+    cityZombieKills.clear();
+    nextZombieVisual = 0;
 
     settlementManager.resetNpcs();
     settlementManager.populateSettlementBuildings(buildingManager);
