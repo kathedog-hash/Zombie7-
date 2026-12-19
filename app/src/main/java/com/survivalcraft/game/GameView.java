@@ -945,9 +945,9 @@ public class GameView extends View {
       if (facArr != null) {
         for (int i = 0; i < facArr.length(); i++) {
           JSONObject o = facArr.getJSONObject(i);
-          GameFactions.FactionNpc fn = new GameFactions.FactionNpc(
-            (float) o.optDouble("x", px), (float) o.optDouble("y", py),
-            o.optInt("t", GameFactions.TYPE_RAIDER), random, false);
+         GameFactions.FactionNpc fn = new GameFactions.FactionNpc(
+    (float) o.optDouble("x", px), (float) o.optDouble("y", py),
+    o.optInt("t", GameFactions.TYPE_RAIDER), random, false);
           fn.hp = o.optInt("hp", fn.maxHp);
           fn.helped = o.optBoolean("help", false);
           if (o.has("dlg")) fn.dialogue = o.optString("dlg", fn.dialogue);
@@ -3481,9 +3481,10 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
 
     float tX = pad + pW + 12f * dp;
     uiPaint.setTextSize(10.5f * dp);
-    drawShadowTextCol(c, "$" + getItemCount(ITEM_CASH) + "  •  W:" + wood + " S:" + stone + " M:" + scrap + "  •  K:" + kills,
-        tX, pad + 14f * dp, dp, 0xff8ce06c);
-
+    String repStr = GameFactions.playerReputation < 0 ? (" Rep: " + GameFactions.playerReputation) : (GameFactions.playerReputation > 0 ? (" Rep: +" + GameFactions.playerReputation) : "");
+    String btyStr = GameFactions.activeBountyName != null ? (" | Bounty: " + GameFactions.activeBountyName) : "";
+    drawShadowTextCol(c, "$" + getItemCount(ITEM_CASH) + "  •  W:" + wood + " S:" + stone + "  •  K:" + kills + repStr + btyStr,
+        tX, pad + 14f * dp, dp, GameFactions.playerReputation < -5 ? 0xffff7a7a : 0xff8ce06c);
     GameSettlements.Npc activeComp = settlementManager.getActiveCompanion();
     GameSettlements.Settlement localSet = GameSettlements.getSettlementAt(px, py);
     GameDirector.MegaSettlement megaSet = GameDirector.getExpandedSettlementAt(px, py);
@@ -3755,17 +3756,16 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
         }
       }
     }
-    for (GameFactions.FactionCamp fc : factionManager.camps) {
-      if (!fc.discovered) continue;
-      float dx = fc.x - centerX, dy = fc.y - centerY;
-      if (Math.abs(dx) <= halfSpanX + 60f && Math.abs(dy) <= halfSpanY + 60f) {
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive || !fn.isBountyTarget) continue;
+      float dx = fn.x - centerX, dy = fn.y - centerY;
+      if (Math.abs(dx) <= halfSpanX + 40f && Math.abs(dy) <= halfSpanY + 40f) {
         float sx = cx + dx * sc, sy = cy + dy * sc;
-        int col = (fc.type == GameFactions.TYPE_RAIDER) ? 0xffff4444 : 0xffffe24d;
-        uiPaint.setColor(col);
-        c.drawRect(sx - 3f * dp, sy - 3f * dp, sx + 3f * dp, sy + 3f * dp, uiPaint);
+        uiPaint.setColor(0xffffd859);
+        c.drawCircle(sx, sy, 4.0f * dp, uiPaint);
         if (!mini) {
           uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.5f * dp);
-          drawShadowTextCol(c, fc.name, sx, sy - 5f * dp, dp, col);
+          drawShadowTextCol(c, "★ BOUNTY TARGET", sx, sy - 6f * dp, dp, 0xffffd859);
           uiPaint.setTextAlign(Paint.Align.LEFT);
         }
       }
