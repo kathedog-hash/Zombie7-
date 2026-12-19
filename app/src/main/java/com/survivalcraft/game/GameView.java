@@ -2092,7 +2092,8 @@ private static final String[] CITY_PREFIXES = {
   private static boolean isCitySector(int sx, int sy) {
     int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
     if (rx >= -1 && rx <= 0 && ry >= -1 && ry <= 0) return false;
-    return (cellHash(rx * 19 + 5, ry * 37 + 11) % 7) == 0;
+    if ((rx & 1) != 0 || (ry & 1) != 0) return false;
+    return (cellHash(rx * 19 + 5, ry * 37 + 11) % 11) == 0;
   }
 
   private static boolean isCityTile(int gx, int gy) { return isCitySector((gx + 8) >> 4, (gy + 8) >> 4); }
