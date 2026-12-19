@@ -1145,76 +1145,88 @@ public class GameView extends View {
     return true;
   }
 
-  private void spawnBuildingLootChest(GameBuildings.Building b) {
-    float cx = GameBuildings.isCabin(b.type, b.biome, b.name) ? (b.x + b.w * 0.24f) : (b.x + b.w * 0.30f);
-    float cy = GameBuildings.isCabin(b.type, b.biome, b.name) ? (b.y + b.h * 0.72f) : (b.y + 22f);
-    int gx = (int) Math.floor(cx / GRID_SIZE), gy = (int) Math.floor(cy / GRID_SIZE);
-    long sKey = gridKey(gx, gy);
-    if (structures.containsKey(sKey)) return;
-
-    Structure chest = new Structure(gx, gy, ST_CHEST);
-    Random rng = new Random(((long) Math.round(b.x) * 73856093L) ^ ((long) Math.round(b.y) * 19349663L) ^ 0x5bd1e995L);
-
+ private void spawnBuildingLootChest(GameBuildings.Building b) {
     boolean isCabin = GameBuildings.isCabin(b.type, b.biome, b.name);
-    boolean isGas = (b.type == GameBuildings.TYPE_GAS_STATION);
-    boolean isCity = (b.biome == GameBuildings.BIOME_CITY);
-    boolean isMed = (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY);
-    boolean isHardware = (b.type == GameBuildings.TYPE_HARDWARE || b.type == GameBuildings.TYPE_POLICE);
-    int[] foundGuns = {ITEM_GUN_REVOLVER, ITEM_GUN_SAWEDOFF, ITEM_GUN_BOLT, ITEM_GUN_SMG, ITEM_GUN_CARBINE};
+    float[][] spots = isCabin
+        ? new float[][]{
+            {b.x + b.w * 0.24f, b.y + b.h * 0.72f},
+            {b.x + b.w * 0.24f, b.y + b.h * 0.24f},
+            {b.x + b.w * 0.74f, b.y + b.h * 0.24f}
+          }
+        : new float[][]{
+            {b.x + b.w * 0.26f, b.y + 22f},
+            {b.x + b.w * 0.74f, b.y + 22f}
+          };
 
-    if (isCabin) {
-      addItemToSlots(chest.chestSlots, ITEM_CASH, 95 + rng.nextInt(166));
-    } else if (isGas) {
-      addItemToSlots(chest.chestSlots, ITEM_CASH, 25 + rng.nextInt(55));
-      if (rng.nextFloat() < 0.65f) addItemToSlots(chest.chestSlots, rng.nextFloat() < 0.5f ? ITEM_GAS_FULL : ITEM_GAS_EMPTY, 1);
-    } else if (isCity && rng.nextFloat() < 0.60f) {
-      addItemToSlots(chest.chestSlots, ITEM_CASH, (b.type == GameBuildings.TYPE_DINER ? 35 : 20) + rng.nextInt(55));
-    } else if (rng.nextFloat() < 0.25f) {
-      addItemToSlots(chest.chestSlots, ITEM_CASH, 8 + rng.nextInt(20));
-    }
+    for (int cIdx = 0; cIdx < spots.length; cIdx++) {
+      int gx = (int) Math.floor(spots[cIdx][0] / GRID_SIZE);
+      int gy = (int) Math.floor(spots[cIdx][1] / GRID_SIZE);
+      long sKey = gridKey(gx, gy);
+      if (structures.containsKey(sKey)) continue;
 
-    if (isCabin && rng.nextFloat() < 0.42f) {
-      addItemToSlots(chest.chestSlots, foundGuns[rng.nextInt(foundGuns.length)], 1);
-    } else if (isCity && rng.nextFloat() < (isHardware ? 0.18f : 0.08f)) {
-      addItemToSlots(chest.chestSlots, foundGuns[rng.nextInt(foundGuns.length)], 1);
-    }
+      Structure chest = new Structure(gx, gy, ST_CHEST);
+      Random rng = new Random(((long) Math.round(b.x) * 73856093L) ^ ((long) Math.round(b.y) * 19349663L) ^ (cIdx * 83492791L) ^ 0x5bd1e995L);
 
-    float emptyChance = isCabin ? 0.15f : (isGas ? 0.30f : (isMed || isHardware ? 0.50f : 0.58f));
-    if (rng.nextFloat() >= emptyChance) {
-      int rolls = isCabin ? 2 : 1;
-      for (int r = 0; r < rolls; r++) {
-        float roll = rng.nextFloat();
-        if (isCabin) {
-          if (roll < 0.25f) addItemToSlots(chest.chestSlots, ITEM_MEDKIT, 1);
-          else if (roll < 0.48f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
-          else if (roll < 0.70f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
-          else if (roll < 0.88f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 6 + rng.nextInt(7));
-          else addItemToSlots(chest.chestSlots, ITEM_EMPTY_BOTTLE, 2);
-        } else if (isGas) {
-          if (roll < 0.38f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
-          else if (roll < 0.70f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
-          else addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
-        } else if (isMed) {
-          if (roll < 0.42f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1 + rng.nextInt(2));
-          else if (roll < 0.75f) addItemToSlots(chest.chestSlots, ITEM_MEDKIT, 1);
-          else addItemToSlots(chest.chestSlots, ITEM_SPLINT, 1);
-        } else if (isHardware) {
-          if (roll < 0.32f) addItemToSlots(chest.chestSlots, ITEM_SCRAP, 1 + rng.nextInt(2));
-          else if (roll < 0.56f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_WOOD : ITEM_STONE, 2);
-          else if (roll < 0.75f) addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
-          else if (roll < 0.90f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 4 + rng.nextInt(5));
-          else if (roll < 0.96f) addItemToSlots(chest.chestSlots, ITEM_BATTERY, 1);
-          else addItemToSlots(chest.chestSlots, ITEM_REPAIRKIT, 1);
-        } else {
-          if (roll < 0.34f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1);
-          else if (roll < 0.56f) addItemToSlots(chest.chestSlots, ITEM_EMPTY_BOTTLE, 1);
-          else if (roll < 0.74f) addItemToSlots(chest.chestSlots, ITEM_SEEDS, 1 + rng.nextInt(2));
-          else if (roll < 0.88f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
-          else addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
+      boolean isGas = (b.type == GameBuildings.TYPE_GAS_STATION);
+      boolean isCity = (b.biome == GameBuildings.BIOME_CITY);
+      boolean isMed = (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY);
+      boolean isHardware = (b.type == GameBuildings.TYPE_HARDWARE || b.type == GameBuildings.TYPE_POLICE);
+      int[] foundGuns = {ITEM_GUN_REVOLVER, ITEM_GUN_SAWEDOFF, ITEM_GUN_BOLT, ITEM_GUN_SMG, ITEM_GUN_CARBINE};
+
+      if (isCabin) {
+        addItemToSlots(chest.chestSlots, ITEM_CASH, 75 + rng.nextInt(135));
+      } else if (isGas) {
+        addItemToSlots(chest.chestSlots, ITEM_CASH, 25 + rng.nextInt(55));
+        if (rng.nextFloat() < 0.75f) addItemToSlots(chest.chestSlots, rng.nextFloat() < 0.55f ? ITEM_GAS_FULL : ITEM_GAS_EMPTY, 1);
+      } else if (isCity && rng.nextFloat() < 0.65f) {
+        addItemToSlots(chest.chestSlots, ITEM_CASH, (b.type == GameBuildings.TYPE_DINER ? 35 : 20) + rng.nextInt(55));
+      } else if (rng.nextFloat() < 0.40f) {
+        addItemToSlots(chest.chestSlots, ITEM_CASH, 10 + rng.nextInt(25));
+      }
+
+      if (isCabin && rng.nextFloat() < (cIdx == 0 ? 0.45f : 0.25f)) {
+        addItemToSlots(chest.chestSlots, foundGuns[rng.nextInt(foundGuns.length)], 1);
+      } else if (isCity && rng.nextFloat() < (isHardware ? 0.20f : 0.08f)) {
+        addItemToSlots(chest.chestSlots, foundGuns[rng.nextInt(foundGuns.length)], 1);
+      }
+
+      float emptyChance = isCabin ? 0.10f : (isGas ? 0.20f : (isMed || isHardware ? 0.30f : 0.35f));
+      if (rng.nextFloat() >= emptyChance) {
+        int rolls = isCabin ? 2 : 1;
+        for (int r = 0; r < rolls; r++) {
+          float roll = rng.nextFloat();
+          if (isCabin) {
+            if (roll < 0.25f) addItemToSlots(chest.chestSlots, ITEM_MEDKIT, 1);
+            else if (roll < 0.48f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
+            else if (roll < 0.70f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
+            else if (roll < 0.88f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 6 + rng.nextInt(7));
+            else addItemToSlots(chest.chestSlots, ITEM_EMPTY_BOTTLE, 2);
+          } else if (isGas) {
+            if (roll < 0.38f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
+            else if (roll < 0.70f) addItemToSlots(chest.chestSlots, ITEM_WATER, 1);
+            else addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
+          } else if (isMed) {
+            if (roll < 0.42f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1 + rng.nextInt(2));
+            else if (roll < 0.75f) addItemToSlots(chest.chestSlots, ITEM_MEDKIT, 1);
+            else addItemToSlots(chest.chestSlots, ITEM_SPLINT, 1);
+          } else if (isHardware) {
+            if (roll < 0.32f) addItemToSlots(chest.chestSlots, ITEM_SCRAP, 1 + rng.nextInt(2));
+            else if (roll < 0.56f) addItemToSlots(chest.chestSlots, rng.nextBoolean() ? ITEM_WOOD : ITEM_STONE, 2);
+            else if (roll < 0.75f) addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
+            else if (roll < 0.90f) addItemToSlots(chest.chestSlots, ITEM_AMMO, 4 + rng.nextInt(5));
+            else if (roll < 0.96f) addItemToSlots(chest.chestSlots, ITEM_BATTERY, 1);
+            else addItemToSlots(chest.chestSlots, ITEM_REPAIRKIT, 1);
+          } else {
+            if (roll < 0.34f) addItemToSlots(chest.chestSlots, ITEM_RAGS, 1);
+            else if (roll < 0.56f) addItemToSlots(chest.chestSlots, ITEM_EMPTY_BOTTLE, 1);
+            else if (roll < 0.74f) addItemToSlots(chest.chestSlots, ITEM_SEEDS, 1 + rng.nextInt(2));
+            else if (roll < 0.88f) addItemToSlots(chest.chestSlots, ITEM_RATION, 1);
+            else addItemToSlots(chest.chestSlots, ITEM_GAS_EMPTY, 1);
+          }
         }
       }
+      structures.put(sKey, chest);
     }
-    structures.put(sKey, chest);
   }
 
   private void spawnSectorBuildings(int sx, int sy) {
@@ -1233,8 +1245,7 @@ public class GameView extends View {
       trashCans.add(new TrashCan(-75f, -65f));
     } else if (isCitySector(sx, sy)) {
       int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
-      boolean cityHasGas = (cellHash(rx * 7 + 1, ry * 13 + 3) % 2) == 0;
-      boolean isGasBlock = cityHasGas && (sx == rx * 3 + 1) && (sy == ry * 3 + 1);
+      boolean isGasBlock = ((sx - rx * 3 == 1 && sy - ry * 3 == 1) || ((sx + sy) & 1) == 0);
 
       addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Gun & Armory");
       addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY, bBiome, "Med Supply");
@@ -1909,16 +1920,33 @@ public class GameView extends View {
     }
   }
 
+  private boolean isCityAt(float wx, float wy) {
+    int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
+    return isCitySector((gx + 8) >> 4, (gy + 8) >> 4);
+  }
+
+  private long getCityKeyAt(float wx, float wy) {
+    int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
+    int sx = (gx + 8) >> 4, sy = (gy + 8) >> 4;
+    return gridKey(floorDiv(sx, 3), floorDiv(sy, 3));
+  }
+
+  private boolean isInClearedCity(float wx, float wy) {
+    return isCityAt(wx, wy) && clearedCities.contains(getCityKeyAt(wx, wy));
+  }
+
   private void spawnZombieNearPlayer(float minD, float maxD) {
-    for (int attempt = 0; attempt < 20; attempt++) {
+    for (int attempt = 0; attempt < 24; attempt++) {
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float zx = px + (float) Math.cos(a) * d, zy = py + (float) Math.sin(a) * d;
       if (isInsideAnySafeZone(zx, zy, 36f)) continue;
+      if (isInClearedCity(zx, zy)) continue;
       int gx = (int) Math.floor(zx / GRID_SIZE), gy = (int) Math.floor(zy / GRID_SIZE);
       if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy)) || overlapsBuilding(zx, zy, 8f)) continue;
-      float roll = random.nextFloat();
-      int v = (kills >= 5 && roll < 0.22f) ? 1 : (kills >= 10 && roll > 0.84f ? 2 : 0);
-      zombies.add(new Zombie(zx, zy, v, random.nextFloat() * 10f));
+      int vis = nextZombieVisual;
+      nextZombieVisual = (nextZombieVisual + 1) % 8;
+      int v = (vis >= 6) ? 2 : (vis >= 3 ? 1 : 0);
+      zombies.add(new Zombie(zx, zy, v, vis, random.nextFloat() * 10f));
       return;
     }
   }
@@ -2189,7 +2217,7 @@ public class GameView extends View {
       drawStartScreen(c, w, h, dp, rSafe);
       if (settingsOpen) drawSettingsModal(c, w, h, dp);
     } else {
-      if (!settingsOpen && !craftOpen && !bagOpen && !chestOpen && !mapOpen && !dialogueOpen && !tradeOpen) updateGame(dt);
+      audioPaused = settingsOpen || craftOpen || bagOpen || chestOpen || mapOpen || dialogueOpen || tradeOpen || health <= 0;      if (!settingsOpen && !craftOpen && !bagOpen && !chestOpen && !mapOpen && !dialogueOpen && !tradeOpen) updateGame(dt);
 
       float sx = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
       float sy = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
@@ -2723,7 +2751,8 @@ public class GameView extends View {
       if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
       float spdM = (z.isSprinting ? 2.4f : (z.variant == 1 ? 1.8f : 1.3f));
       int fr = ((int) (survivalSeconds * 6f * spdM + z.animOffset)) % 2;
-      addSpriteItem(z.facingRight ? zombieRight[z.variant][fr] : zombieLeft[z.variant][fr],
+      int zv = Math.max(0, Math.min(7, z.visualIndex));
+      addSpriteItem(z.facingRight ? zombieRight[zv][fr] : zombieLeft[zv][fr],
           z.y, sx, sy, z.variant == 2 ? 6f : 5f, 2f, z.hitFlash > 0f, false);
     }
 
@@ -2779,7 +2808,16 @@ public class GameView extends View {
       }
     }
   }
-private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, float rX, float rY, boolean wF, boolean rF) {
+  for (GameBuildings.Building b : buildingManager.buildings) {
+      if (!isBuildingLooted(b)) continue;
+      if (isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, 4f)) continue;
+      float bx = b.x + b.w / 2f - cameraX, by = b.y - 4f - cameraY;
+      if (bx < -40 || bx > viewW + 40 || by < -20 || by > viewH + 20) continue;
+      uiPaint.setTextAlign(Paint.Align.CENTER);
+      uiPaint.setTextSize(5.0f);
+      drawWorldPromptBadge(c, bx, by, "LOOTED ✓", 0xff9aa7ba);
+    }
+    uiPaint.setTextAlign(Paint.Align.LEFT);private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, float rX, float rY, boolean wF, boolean rF) {
     DrawItem it = new DrawItem();
     it.bmp = bmp; it.sortY = sortY; it.drawW = bmp.getWidth(); it.drawH = bmp.getHeight();
     it.drawX = sx - it.drawW / 2f; it.drawY = sy - it.drawH + 2f;
@@ -3372,9 +3410,19 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     GameDirector.MegaSettlement megaSet = GameDirector.getExpandedSettlementAt(px, py);
 
     uiPaint.setTextSize(9f * dp);
+    String cityTxt = null;
+    if (isCityAt(px, py)) {
+      long ck = getCityKeyAt(px, py);
+      if (clearedCities.contains(ck)) cityTxt = "City (Cleared ✓)";
+      else {
+        Integer kObj = cityZombieKills.get(ck);
+        cityTxt = "City Overrun (" + (kObj != null ? kObj : 0) + "/" + CITY_CLEAR_TARGET + ")";
+      }
+    }
     String locTxt = (localSet != null) ? ("Safe: " + localSet.name)
         : (megaSet != null ? ("Safe: " + megaSet.name + " • " + megaSet.subtitle)
-        : ((getBiome(px, py) == BIOME_SNOW) ? "Snowfall" : (raining ? "Rainstorm" : "Wilds")));
+        : (cityTxt != null ? cityTxt
+        : ((getBiome(px, py) == BIOME_SNOW) ? "Snowfall" : (raining ? "Rainstorm" : "Wilds"))));
     String rightTxt = (activeJobId >= 0) ? ("Job: " + JOB_TITLES[activeJobId] + (isJobComplete(activeJobId) ? " [CLAIM]" : ""))
         : ((activeComp != null) ? ("Comp: " + activeComp.name) : ("Hand: " + getWeaponShortLabel() + " [G]"));
     int subCol = (activeJobId >= 0 && isJobComplete(activeJobId)) ? 0xffffd859
@@ -3595,10 +3643,19 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     for (GameBuildings.Building b : buildingManager.buildings) {
       float dx = (b.x + b.w / 2f) - centerX, dy = (b.y + b.h / 2f) - centerY;
       if (Math.abs(dx) <= halfSpanX && Math.abs(dy) <= halfSpanY) {
-        if (GameBuildings.isCabin(b.type, b.biome, b.name)) uiPaint.setColor(0xffffd859);
+        boolean isLooted = isBuildingLooted(b) && !isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, 4f);
+        if (isLooted) uiPaint.setColor(0xff5a626e);
+        else if (GameBuildings.isCabin(b.type, b.biome, b.name)) uiPaint.setColor(0xffffd859);
+        else if (b.type == GameBuildings.TYPE_GAS_STATION) uiPaint.setColor(0xff5eff82);
         else uiPaint.setColor(b.biome == GameBuildings.BIOME_DESERT ? 0xffc86a3d : (b.biome == GameBuildings.BIOME_SNOW ? 0xff4d6d8f : 0xffa83232));
+        float bx = cx + dx * sc, by = cy + dy * sc;
         float bwSc = Math.max(2.0f * dp, (b.w / 2f) * sc), bhSc = Math.max(1.8f * dp, (b.h / 2f) * sc);
-        c.drawRect(cx + dx * sc - bwSc, cy + dy * sc - bhSc, cx + dx * sc + bwSc, cy + dy * sc + bhSc, uiPaint);
+        c.drawRect(bx - bwSc, by - bhSc, bx + bwSc, by + bhSc, uiPaint);
+        if (!mini && isLooted) {
+          uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7f * dp);
+          drawShadowTextCol(c, "✓", bx, by + 2.5f * dp, dp, 0xffd5dde8);
+          uiPaint.setTextAlign(Paint.Align.LEFT);
+        }
       }
     }
 
@@ -3829,18 +3886,22 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     drawSubGrid(c, dp, mL + 10f * dp, gridT, halfW, isTrunk ? "Trunk" : "Chest", chestSlots, chestSlotRects, selectedChestSlot);
     drawSubGrid(c, dp, mL + 18f * dp + halfW, gridT, halfW, "Backpack", inventory, invSlotRects, selectedInvSlot);
 
-    float bH = 28f * dp, bY = mT + mH - bH - 10f * dp, gap = 6f * dp;
-    float bw = (mW - 24f * dp - gap * 3f) / 4f;
-    
-    chestStoreOneRect.set(mL + 12f * dp, bY, mL + 12f * dp + bw, bY + bH);
-    chestTakeOneRect.set(chestStoreOneRect.right + gap, bY, chestStoreOneRect.right + gap + bw, bY + bH);
-    chestStoreAllRect.set(chestTakeOneRect.right + gap, bY, chestTakeOneRect.right + gap + bw, bY + bH);
-    chestTakeAllRect.set(chestStoreAllRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
+    float bH = 28f * dp, bY = mT + mH - bH - 10f * dp, gap = 4f * dp;
+    float bw = (mW - 24f * dp - gap * 5f) / 6f;
 
-    drawSmallButton(c, dp, chestStoreOneRect, "STORE 1", 0xff524029, 9f);
-    drawSmallButton(c, dp, chestTakeOneRect, "TAKE 1", 0xff2f5438, 9f);
-    drawSmallButton(c, dp, chestStoreAllRect, "ALL ➔", 0xff6b502b, 9f);
-    drawSmallButton(c, dp, chestTakeAllRect, "⬅ ALL", 0xff366e3d, 9f);
+    chestStoreOneRect.set(mL + 12f * dp, bY, mL + 12f * dp + bw, bY + bH);
+    chestStoreStackRect.set(chestStoreOneRect.right + gap, bY, chestStoreOneRect.right + gap + bw, bY + bH);
+    chestStoreAllRect.set(chestStoreStackRect.right + gap, bY, chestStoreStackRect.right + gap + bw, bY + bH);
+    chestTakeOneRect.set(chestStoreAllRect.right + gap, bY, chestStoreAllRect.right + gap + bw, bY + bH);
+    chestTakeStackRect.set(chestTakeOneRect.right + gap, bY, chestTakeOneRect.right + gap + bw, bY + bH);
+    chestTakeAllRect.set(chestTakeStackRect.right + gap, bY, chestTakeStackRect.right + gap + bw, bY + bH);
+
+    drawSmallButton(c, dp, chestStoreOneRect, "STORE 1", 0xff524029, 7.8f);
+    drawSmallButton(c, dp, chestStoreStackRect, "STK ➔", 0xff634a26, 8f);
+    drawSmallButton(c, dp, chestStoreAllRect, "ALL ➔", 0xff78592b, 8f);
+    drawSmallButton(c, dp, chestTakeOneRect, "TAKE 1", 0xff2f5438, 7.8f);
+    drawSmallButton(c, dp, chestTakeStackRect, "⬅ STK", 0xff32613b, 8f);
+    drawSmallButton(c, dp, chestTakeAllRect, "⬅ ALL", 0xff397542, 8f);
   }
 
  private boolean handleChestTouch(float tx, float ty) {
@@ -4782,14 +4843,42 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     return false;
   }
 
-  private void checkBuildingScavenge() {
-    for (GameBuildings.Building b : buildingManager.buildings) {
-      if (!b.discovered && px >= b.x + 12f && px <= b.x + b.w - 12f && py >= b.y + 12f && py <= b.y + b.h - 12f) {
-        b.discovered = true;
+  private boolean isBuildingLooted(GameBuildings.Building b) {
+    return playerLootedBuildingKeys.contains(buildingKey(b));
+  }
+
+  private void checkBuildingLooted(GameBuildings.Building b) {
+    String k = buildingKey(b);
+    if (playerLootedBuildingKeys.contains(k)) return;
+    if (isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, 4f)) return;
+    int gx0 = (int) Math.floor(b.x / GRID_SIZE), gx1 = (int) Math.floor((b.x + b.w) / GRID_SIZE);
+    int gy0 = (int) Math.floor(b.y / GRID_SIZE), gy1 = (int) Math.floor((b.y + b.h) / GRID_SIZE);
+    boolean hasChest = false;
+    for (int gx = gx0; gx <= gx1; gx++) {
+      for (int gy = gy0; gy <= gy1; gy++) {
+        Structure st = structures.get(gridKey(gx, gy));
+        if (st != null && st.type == ST_CHEST && st.chestSlots != null) {
+          hasChest = true;
+          for (InvSlot cs : st.chestSlots) {
+            if (!cs.isEmpty()) return;
+          }
+        }
       }
+    }
+    if (hasChest || b.discovered) {
+      playerLootedBuildingKeys.add(k);
+      floatingTexts.add(new FloatingText(b.x + b.w / 2f, b.y - 4f, "Building Looted ✓", 0xff9aa7ba));
     }
   }
 
+  private void checkBuildingScavenge() {
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (px >= b.x + 12f && px <= b.x + b.w - 12f && py >= b.y + 12f && py <= b.y + b.h - 12f) {
+        b.discovered = true;
+        checkBuildingLooted(b);
+      }
+    }
+  }
   private void checkTrashCanLoot(float x, float y) {
     for (TrashCan tc : trashCans) {
       if (!tc.searched && Math.hypot(tc.x - x, tc.y - y) < 18f) {
@@ -4871,6 +4960,18 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     }
 
     survivalSeconds += dt;
+audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
+    audioDriving = (drivenCar != null) && moving && health > 0 && gameState == STATE_PLAYING;
+    audioInWoods = (getBiome(px, py) == BIOME_FOREST) && !isPlayerIndoors() && gameState == STATE_PLAYING;
+    audioIsDay = (dayTime >= 0.14f && dayTime <= 0.60f) && !raining;
+
+    if (isCityAt(px, py)) {
+      long ck = getCityKeyAt(px, py);
+      if (!clearedCities.contains(ck) && enteredCities.add(ck)) {
+        floatingTexts.add(new FloatingText(px, py - 22f, "CITY OVERRUN! Clear " + CITY_CLEAR_TARGET + " Zombies!", 0xffff5555));
+        for (int b = 0; b < 12; b++) spawnZombieNearPlayer(95f, 225f);
+      }
+    }
     float oldDayTime = dayTime;
     float timeRate = (dayTime >= 0.65f || dayTime < 0.08f) ? (dt * 0.45f) : dt;
     dayTime = (dayTime + timeRate / 260f) % 1.0f;
@@ -5333,11 +5434,11 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     if (zombieMode == 1) {
       activeShambleRange = 90f;
       activeSprintRange = 36f;
-    } else if (zombieMode == 2 && isNight) {
-      activeShambleRange = 135f;
-      activeSprintRange = 48f;
-      activeShambleSpeed = 16.0f;
-      activeSprintSpeed = 30.0f;
+    } else if (zombieMode == 2) {
+      activeShambleRange = 155f;
+      activeSprintRange = 90f;
+      activeShambleSpeed = 26.0f;
+      activeSprintSpeed = 42.0f;
     }
 
     if (activeComp != null && activeComp.companionId == GameSettlements.COMP_ELENA && !activeComp.downed) {
@@ -5373,7 +5474,13 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
       boolean onSpikes = (under != null && under.type == ST_SPIKE);
       if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 4, 0f, 0f); if (!z.alive) continue; }
 
-      if (activeShambleRange > 0f && targetDist <= activeShambleRange) {
+      if (zombieMode == 2) {
+        if (!isInsideAnySafeZone(px, py, 0f) && targetDist <= activeShambleRange) z.aggroed = true;
+        else if (isInsideAnySafeZone(px, py, 0f) || targetDist > 245f) z.aggroed = false;
+      } else {
+        z.aggroed = false;
+      }
+      if (activeShambleRange > 0f && (z.aggroed || targetDist <= activeShambleRange)) {
         float dx = targetX - z.x, dy = targetY - z.y, d = Math.max(1f, targetDist);
         if (Math.abs(dx) > 1f) z.facingRight = dx >= 0;
 
@@ -5447,11 +5554,14 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
       }
       if (distToPlayer > 520f) z.alive = false;
     }
-    if (aliveCount < 6 && (spawnTimer += dt) >= 4.0f) {
+    boolean inActiveCity = isCityAt(px, py) && !clearedCities.contains(getCityKeyAt(px, py));
+    boolean inSafeClearedCity = isInClearedCity(px, py);
+    int zCap = inActiveCity ? 24 : 8;
+    float zDelay = inActiveCity ? 0.9f : 3.6f;
+    if (!inSafeClearedCity && aliveCount < zCap && (spawnTimer += dt) >= zDelay) {
       spawnTimer = 0f;
-      spawnZombieNearPlayer(260f, 440f);
+      spawnZombieNearPlayer(inActiveCity ? 120f : 230f, inActiveCity ? 260f : 420f);
     }
-  }
 
   private void updateNpcs(float dt) {
     for (GameSettlements.Npc npc : settlementManager.npcs) {
@@ -5780,7 +5890,18 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
       if (activeJobId == 0 && activeJobProgress < 5) activeJobProgress++;
       if (kills > bestKills) { bestKills = kills; newBestThisRun = true; prefs.edit().putInt("best_kills", bestKills).apply(); }
       floatingTexts.add(new FloatingText(z.x, z.y - 14f, "KILL!", 0xffe8e878));
-
+      long ck = isCityAt(z.x, z.y) ? getCityKeyAt(z.x, z.y) : (isCityAt(px, py) ? getCityKeyAt(px, py) : Long.MIN_VALUE);
+      if (ck != Long.MIN_VALUE && !clearedCities.contains(ck)) {
+        Integer cur = cityZombieKills.get(ck);
+        int nk = (cur != null ? cur : 0) + 1;
+        cityZombieKills.put(ck, nk);
+        if (nk >= CITY_CLEAR_TARGET) {
+          clearedCities.add(ck);
+          floatingTexts.add(new FloatingText(px, py - 24f, "CITY CLEARED! Zombies Stopped Spawning!", 0xff5eff82));
+          giveOrDropItem(ITEM_CASH, 100, px, py, "+$100 City Clear Bonus!", 0xff8ce06c);
+          saveGameState();
+        }
+      }
       GameSettlements.Npc comp = settlementManager.getActiveCompanion();
       if (comp != null) {
         comp.affinity = Math.min(100, comp.affinity + 1);
@@ -6286,20 +6407,110 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     }
   }
 
+  private int addItemToSlotsCount(InvSlot[] slots, int type, int amount) {
+    if (slots == null || amount <= 0) return 0;
+    int rem = amount;
+    int maxS = ITEM_MAX_STACK[type];
+    for (InvSlot s : slots) {
+      if (!s.isEmpty() && s.type == type && s.count < maxS) {
+        int space = maxS - s.count;
+        int add = Math.min(rem, space);
+        if (add > 0) {
+          s.count += add; rem -= add;
+          if (rem <= 0) return amount;
+        }
+      }
+    }
+    for (InvSlot s : slots) {
+      if (s.isEmpty()) {
+        int add = Math.min(rem, maxS);
+        s.type = type; s.count = add; rem -= add;
+        if (rem <= 0) return amount;
+      }
+    }
+    return amount - rem;
+  }
+
+  private void refreshOpenBuildingLootStatus() {
+    if (openChestStructure == null) return;
+    float cx = (openChestStructure.gx + 0.5f) * GRID_SIZE, cy = (openChestStructure.gy + 0.5f) * GRID_SIZE;
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) {
+        checkBuildingLooted(b);
+      }
+    }
+  }
+
+  private boolean handleChestTouch(float tx, float ty) {
+    if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
+      refreshOpenBuildingLootStatus();
+      chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; return true;
+    }
+
+    long now = System.currentTimeMillis();
+    for (int i = 0; i < INV_SLOTS; i++) {
+      if (chestSlotRects[i].contains(tx, ty)) {
+        selectedChestSlot = i; chestLastFocusedChest = true;
+        if (lastSlotTapIdx == i && lastSlotTapWasChest && (now - lastSlotTapTime) < 340L) transferFromChest(true);
+        lastSlotTapIdx = i; lastSlotTapWasChest = true; lastSlotTapTime = now;
+        return true;
+      }
+      if (invSlotRects[i].contains(tx, ty)) {
+        selectedInvSlot = i; chestLastFocusedChest = false;
+        if (lastSlotTapIdx == i && !lastSlotTapWasChest && (now - lastSlotTapTime) < 340L) transferToChest(true);
+        lastSlotTapIdx = i; lastSlotTapWasChest = false; lastSlotTapTime = now;
+        return true;
+      }
+    }
+
+    InvSlot[] slots = getOpenContainerSlots();
+    if (slots == null) return true;
+
+    if (chestStoreOneRect.contains(tx, ty)) { transferToChest(false); return true; }
+    if (chestStoreStackRect.contains(tx, ty)) { transferToChest(true); return true; }
+    if (chestTakeOneRect.contains(tx, ty)) { transferFromChest(false); return true; }
+    if (chestTakeStackRect.contains(tx, ty)) { transferFromChest(true); return true; }
+
+    if (chestStoreAllRect.contains(tx, ty)) {
+      for (InvSlot s : inventory) {
+        if (!s.isEmpty()) {
+          int moved = addItemToSlotsCount(slots, s.type, s.count);
+          s.count -= moved;
+          if (s.count <= 0) s.clear();
+        }
+      }
+      syncResources(); sfxFlags |= 8;
+      floatingTexts.add(new FloatingText(px, py - 15f, "Stored All Items!", 0xff7ae070));
+      return true;
+    }
+
+    if (chestTakeAllRect.contains(tx, ty)) {
+      for (InvSlot cs : slots) {
+        if (!cs.isEmpty()) {
+          int moved = addItemToSlotsCount(inventory, cs.type, cs.count);
+          cs.count -= moved;
+          if (cs.count <= 0) cs.clear();
+        }
+      }
+      syncResources(); sfxFlags |= 8;
+      refreshOpenBuildingLootStatus();
+      floatingTexts.add(new FloatingText(px, py - 15f, "Took All Items!", 0xff7ae070));
+      return true;
+    }
+    return true;
+  }
+
   private void transferToChest(boolean all) {
     InvSlot[] slots = getOpenContainerSlots();
-    if (slots == null) return;
-    if (selectedInvSlot < 0 || selectedInvSlot >= INV_SLOTS) return;
+    if (slots == null || selectedInvSlot < 0 || selectedInvSlot >= INV_SLOTS) return;
     InvSlot s = inventory[selectedInvSlot];
     if (s.isEmpty()) return;
-
-    int type = s.type;
     int amt = all ? s.count : 1;
-    if (addItemToSlots(slots, type, amt)) {
-      s.count -= amt;
+    int moved = addItemToSlotsCount(slots, s.type, amt);
+    if (moved > 0) {
+      s.count -= moved;
       if (s.count <= 0) s.clear();
-      syncResources();
-      sfxFlags |= 8;
+      syncResources(); sfxFlags |= 8;
     } else {
       floatingTexts.add(new FloatingText(px, py - 15f, "Container Full!", 0xffff7a7a));
     }
@@ -6307,23 +6518,20 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
 
   private void transferFromChest(boolean all) {
     InvSlot[] slots = getOpenContainerSlots();
-    if (slots == null) return;
-    if (selectedChestSlot < 0 || selectedChestSlot >= INV_SLOTS) return;
+    if (slots == null || selectedChestSlot < 0 || selectedChestSlot >= INV_SLOTS) return;
     InvSlot cs = slots[selectedChestSlot];
     if (cs.isEmpty()) return;
-
-    int type = cs.type;
     int amt = all ? cs.count : 1;
-    if (addItem(type, amt)) {
-      cs.count -= amt;
+    int moved = addItemToSlotsCount(inventory, cs.type, amt);
+    if (moved > 0) {
+      cs.count -= moved;
       if (cs.count <= 0) cs.clear();
-      syncResources();
-      sfxFlags |= 8;
+      syncResources(); sfxFlags |= 8;
+      refreshOpenBuildingLootStatus();
     } else {
       floatingTexts.add(new FloatingText(px, py - 15f, "Bag Full!", 0xffff7a7a));
     }
   }
-
   private void quickStackToChest() {
     InvSlot[] slots = getOpenContainerSlots();
     if (slots == null) return;
@@ -7305,38 +7513,55 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     try {
       track = new AudioTrack.Builder()
           .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-          .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+          .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioAttributes.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioAttributes.CHANNEL_OUT_MONO).build())
           .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(bufB).build();
       track.play();
     } catch (Throwable t) { return; }
 
     final int[][] bass = {
-        {45, 41, 38, 40},
-        {40, 39, 37, 36},
-        {43, 38, 41, 36},
-        {36, 37, 35, 36}
+        {45, 41, 38, 40}, // 1. Slow Campfire (Am-F-Dm-E)
+        {40, 38, 36, 39}, // 2. Hollow Wind (Em-D-C-D#)
+        {43, 38, 41, 36}, // 3. Quiet Rain (Gm-Dm-Fm-Cm)
+        {36, 37, 35, 36}, // 4. Dead Signal (Drone C-C#-B-C)
+        {48, 45, 41, 43}, // 5. Autumn Porch (C-Am-F-G)
+        {42, 38, 45, 41}, // 6. Frozen Midnight (F#m-D-A-F)
+        {38, 38, 41, 43}, // 7. Empty Highway (D Dorian)
+        {43, 40, 48, 45}  // 8. Haven Lullaby (G-Em-C-Am)
     };
     final int[][][] arp = {
         {{57, 60, 64, 60}, {53, 57, 60, 57}, {50, 53, 57, 53}, {52, 55, 59, 55}},
-        {{52, 55, 58, 55}, {51, 54, 57, 54}, {49, 52, 55, 52}, {48, 51, 54, 51}},
-        {{55, 58, 62, 58}, {50, 53, 57, 53}, {53, 57, 60, 57}, {48, 51, 55, 51}},
-        {{48, 54, 49, 55}, {49, 55, 48, 54}, {47, 53, 48, 54}, {48, 54, 49, 55}}
+        {{52, 55, 59, 55}, {50, 54, 57, 54}, {48, 52, 55, 52}, {51, 54, 58, 54}},
+        {{55, 58, 62, 65}, {50, 53, 57, 60}, {53, 57, 60, 64}, {48, 51, 55, 58}},
+        {{48, 54, 55, 54}, {49, 55, 54, 49}, {47, 53, 54, 47}, {48, 55, 54, 48}},
+        {{60, 64, 67, 71}, {57, 60, 64, 67}, {53, 57, 60, 64}, {55, 59, 62, 67}},
+        {{66, 69, 73, 69}, {62, 66, 69, 66}, {69, 73, 76, 73}, {65, 69, 72, 69}},
+        {{50, 57, 62, 57}, {50, 55, 60, 55}, {53, 60, 65, 60}, {55, 62, 67, 62}},
+        {{55, 59, 62, 59}, {52, 55, 59, 55}, {60, 64, 67, 64}, {57, 60, 64, 60}}
     };
     final int[][] mel = {
-        {69, 0, 72, 0, 71, 0, 67, 0, 65, 0, 69, 0, 67, 0, 0, 0, 64, 0, 67, 0, 65, 0, 62, 0, 64, 0, 0, 0, 0, 0, 0, 0},
-        {64, 0, 0, 0, 63, 0, 0, 0, 61, 0, 0, 0, 60, 0, 0, 0, 58, 0, 0, 0, 61, 0, 0, 0, 59, 0, 0, 0, 0, 0, 0, 0},
-        {67, 0, 65, 0, 62, 0, 0, 0, 65, 0, 62, 0, 58, 0, 0, 0, 60, 0, 63, 0, 62, 0, 57, 0, 58, 0, 0, 0, 0, 0, 0, 0},
-        {60, 0, 0, 0, 66, 0, 0, 0, 59, 0, 0, 0, 65, 0, 0, 0, 58, 0, 0, 0, 64, 0, 0, 0, 60, 0, 0, 0, 0, 0, 0, 0}
+        {69, 0, 0, 72, 71, 0, 67, 0, 65, 0, 0, 69, 67, 0, 0, 0, 64, 0, 67, 0, 65, 0, 62, 0, 64, 0, 0, 0, 0, 0, 0, 0},
+        {64, 0, 0, 0, 0, 67, 0, 0, 66, 0, 0, 0, 62, 0, 0, 0, 60, 0, 0, 0, 64, 0, 0, 0, 59, 0, 0, 0, 0, 0, 0, 0},
+        {67, 0, 65, 0, 0, 62, 0, 0, 65, 0, 62, 0, 58, 0, 0, 0, 60, 0, 0, 63, 62, 0, 57, 0, 58, 0, 0, 0, 0, 0, 0, 0},
+        {60, 0, 0, 0, 0, 66, 0, 0, 59, 0, 0, 0, 0, 0, 0, 0, 58, 0, 0, 0, 0, 64, 0, 0, 60, 0, 0, 0, 0, 0, 0, 0},
+        {72, 0, 71, 0, 67, 0, 0, 0, 69, 0, 67, 0, 64, 0, 0, 0, 65, 0, 64, 0, 60, 0, 0, 0, 62, 0, 64, 0, 60, 0, 0, 0},
+        {73, 0, 0, 76, 0, 74, 0, 0, 71, 0, 0, 73, 0, 69, 0, 0, 66, 0, 0, 69, 0, 73, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0},
+        {62, 0, 0, 0, 65, 0, 69, 0, 67, 0, 0, 0, 64, 0, 62, 0, 60, 0, 0, 0, 62, 0, 65, 0, 64, 0, 0, 0, 0, 0, 0, 0},
+        {67, 0, 71, 0, 74, 0, 0, 0, 71, 0, 67, 0, 64, 0, 0, 0, 67, 0, 69, 0, 67, 0, 64, 0, 62, 0, 0, 0, 0, 0, 0, 0}
     };
-    final int[] lens = {4400, 5200, 4800, 5600};
+    final int[] lens = {15500, 20000, 17500, 21000, 16500, 18500, 14500, 17000};
     final short[] buf = new short[1024];
     long sTot = 0, lastG = -1;
-    int lastT = currentTrack, sw = 0, sfxR = 0, sfxT = 0, rSeed = 9187;
+    int lastT = currentTrack % TRACK_NAMES.length, sw = 0, sfxR = 0, sfxT = 0, rSeed = 9187;
     double pB = 0, pA = 0, pL = 0, sfxP = 0, rLp = 0;
+
+    int stepTick = 0, stepEnv = 0;
+    double stepPh = 0, drivePh = 0, driveLevel = 0;
+    int birdCooldown = 36000, birdChirpsLeft = 0, birdEnv = 0, birdDur = 2200;
+    double birdPh = 0, birdF0 = 2200, birdF1 = 2700;
 
     while (audioRunning) {
       if (!viewVisible) { sfxFlags = 0; try { Thread.sleep(60); } catch (InterruptedException ignored) {} continue; }
-      int trk = currentTrack % 4;
+      int trk = currentTrack % TRACK_NAMES.length;
       if (trk != lastT) { lastT = trk; sw = 0; }
       int trig = sfxFlags;
       if (trig != 0) {
@@ -7346,30 +7571,116 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
         sfxP = 0;
       }
       boolean menu = (gameState == STATE_MENU), alive = (health > 0) || menu;
+      boolean paused = audioPaused, walk = audioMoving && !audioDriving && !paused && !menu;
+      boolean drive = audioDriving && !paused && !menu, woods = audioInWoods && !paused && !menu;
+      boolean birdsOk = woods && audioIsDay;
       float mV = musicMuted ? 0f : musicVolume, sV = sfxVolume, rInt = menu ? 0f : rainIntensity;
       int sLen = lens[trk];
+
       for (int i = 0; i < buf.length; i++) {
         long sIdx = sTot++, gSt = sIdx / sLen;
         if (gSt != lastG) {
           lastG = gSt;
-          if (autoCycle && ++sw >= 192) { sw = 0; currentTrack = (currentTrack + 1) % 4; trk = currentTrack; lastT = trk; }
+          if (autoCycle && ++sw >= 64) {
+            sw = 0;
+            currentTrack = (currentTrack + 1) % TRACK_NAMES.length;
+            trk = currentTrack; lastT = trk;
+          }
         }
         int step = (int) (gSt % 32), inS = (int) (sIdx % sLen), bar = step / 8;
         double tSt = (double) inS / sLen, mMix = 0.0;
         rSeed = rSeed * 1664525 + 1013904223;
         rLp = rLp * 0.94 + (((rSeed >> 16) & 0xff) / 128.0 - 1.0) * 0.06;
+
         if (mV > 0.005f) {
-          double env = Math.min(1.0, inS / 220.0) * Math.exp(-tSt * (trk == 3 ? 1.6 : 2.2));
-          pB += 440.0 * Math.pow(2.0, (bass[trk][bar] - 69) / 12.0) / sr; if (pB >= 1.0) pB -= 1.0;
-          pA += 440.0 * Math.pow(2.0, (arp[trk][bar][step % 4] - 69) / 12.0) / sr; if (pA >= 1.0) pA -= 1.0;
+          double atk = Math.min(1.0, inS / 1600.0);
+          double dec = Math.exp(-tSt * (trk == 1 || trk == 3 ? 1.0 : 1.55));
+          double env = atk * dec;
+          double bassFreq = 440.0 * Math.pow(2.0, (bass[trk][bar] - 69) / 12.0);
+          double arpFreq = 440.0 * Math.pow(2.0, (arp[trk][bar][step % 4] - 69) / 12.0);
+          pB += bassFreq / sr; if (pB >= 1.0) pB -= 1.0;
+          pA += arpFreq / sr; if (pA >= 1.0) pA -= 1.0;
+
+          double bWave = Math.sin(pB * 6.28318);
+          if (trk == 6) bWave = bWave * 0.75 + (1.0 - 4.0 * Math.abs(pB - 0.5)) * 0.25;
+          double aWave = Math.sin(pA * 6.28318);
+          if (trk == 2 || trk == 4) aWave = (1.0 - 4.0 * Math.abs(pA - 0.5)) * 0.6 + aWave * 0.4;
+          else if (trk == 5) aWave = aWave * 0.8 + Math.sin(pA * 12.56637) * 0.2;
+
           double leadS = 0.0;
           if (mel[trk][step] > 0 && alive) {
-            pL += 440.0 * Math.pow(2.0, (mel[trk][step] - 69) / 12.0) / sr; if (pL >= 1.0) pL -= 1.0;
-            leadS = (Math.sin(pL * 6.28318) * 0.75 + Math.sin(pL * 12.56637) * 0.15) * Math.min(1.0, inS / 240.0) * Math.exp(-tSt * 1.8) * 0.13;
+            pL += 440.0 * Math.pow(2.0, (mel[trk][step] - 69) / 12.0) / sr;
+            if (pL >= 1.0) pL -= 1.0;
+            double mEnv = Math.min(1.0, inS / 1100.0) * Math.exp(-tSt * 1.45);
+            double lTone = Math.sin(pL * 6.28318);
+            if (trk == 5) lTone = lTone * 0.7 + Math.sin(pL * 18.8495) * 0.15;
+            else if (trk == 4 || trk == 7) lTone = lTone * 0.85 + Math.sin(pL * 12.56637) * 0.12;
+            leadS = lTone * mEnv * 0.14;
           }
-          double drone = (trk == 1 || trk == 3) ? (Math.sin(pB * 3.14159) * 0.05) : 0.0;
-          mMix = (Math.sin(pB * 6.28318) * env * (menu ? 0.16 : 0.20) + Math.sin(pA * 6.28318) * env * 0.11 + leadS + drone + rLp * (trk == 1 ? 0.05 : 0.02)) * mV;
+          double drone = (trk == 1 || trk == 3 || trk == 6) ? (Math.sin(pB * 3.14159) * 0.07) : 0.0;
+          double windBed = (trk == 1) ? rLp * 0.06 : ((trk == 2 || trk == 3) ? rLp * 0.025 : 0.0);
+          mMix = (bWave * env * (menu ? 0.16 : 0.21) + aWave * env * 0.10 + leadS + drone + windBed) * mV;
         }
+
+        double ambMix = 0.0;
+        if (sV > 0.005f) {
+          // Soft slow footsteps (slower & gentler in woods)
+          if (walk) {
+            int stepPeriod = woods ? 12800 : 10800;
+            if (++stepTick >= stepPeriod) {
+              stepTick = 0;
+              stepEnv = 1900;
+              stepPh = 0;
+            }
+          } else {
+            stepTick = 9000;
+          }
+          if (stepEnv > 0) {
+            stepEnv--;
+            double u = 1.0 - (stepEnv / 1900.0);
+            double fEnv = Math.sin(u * Math.PI) * (1.0 - u * 0.45);
+            stepPh += (woods ? 68.0 : 88.0) / sr; if (stepPh >= 1.0) stepPh -= 1.0;
+            double crunch = rLp * (woods ? 0.75 : 0.45) + Math.sin(stepPh * 6.28318) * 0.22;
+            ambMix += crunch * fEnv * 0.11;
+          }
+
+          // Soft car engine purr when driving
+          driveLevel += ((drive ? 1.0 : 0.0) - driveLevel) * 0.0012;
+          if (driveLevel > 0.005) {
+            drivePh += (woods ? 50.0 : 58.0) / sr; if (drivePh >= 1.0) drivePh -= 1.0;
+            double purr = Math.sin(drivePh * 6.28318) * 0.65 + Math.sin(drivePh * 12.56637) * 0.25 + rLp * 0.25;
+            ambMix += purr * driveLevel * 0.075;
+          }
+
+          // Peaceful birds singing in the woods during daytime
+          if (birdsOk) {
+            if (birdEnv <= 0) {
+              if (birdChirpsLeft > 0) {
+                if (--birdCooldown <= 0) {
+                  birdChirpsLeft--;
+                  birdDur = 1600 + ((rSeed >> 8) & 1023);
+                  birdEnv = birdDur;
+                  birdF0 = 1850.0 + ((rSeed >> 4) & 511) * 1.4;
+                  birdF1 = birdF0 + (((rSeed & 1) == 0) ? 450.0 : -320.0);
+                  birdCooldown = 1900 + ((rSeed >> 12) & 1023);
+                }
+              } else if (--birdCooldown <= 0) {
+                birdChirpsLeft = 2 + (Math.abs(rSeed) % 3);
+                birdCooldown = 48000 + (Math.abs(rSeed >> 5) % 62000);
+              }
+            }
+          }
+          if (birdEnv > 0) {
+            double bu = 1.0 - (birdEnv / (double) birdDur);
+            birdEnv--;
+            double freq = birdF0 + (birdF1 - birdF0) * Math.sin(bu * Math.PI * 0.85);
+            birdPh += freq / sr; if (birdPh >= 1.0) birdPh -= 1.0;
+            double bShape = Math.sin(bu * Math.PI);
+            ambMix += Math.sin(birdPh * 6.28318) * bShape * 0.055;
+          }
+          ambMix *= sV;
+        }
+
         double rainMix = rLp * rInt * 0.12 * sV;
         double sMix = 0.0;
         if (sfxR > 0 && sV > 0.005f) {
@@ -7379,7 +7690,7 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
           sfxP += f / sr; if (sfxP >= 1.0) sfxP -= 1.0;
           sMix = Math.sin(sfxP * 6.28318) * amp * sV;
         }
-        buf[i] = (short) (Math.max(-0.95, Math.min(0.95, mMix + sMix + rainMix)) * 32767.0);
+        buf[i] = (short) (Math.max(-0.95, Math.min(0.95, mMix + sMix + rainMix + ambMix)) * 32767.0);
       }
       try { track.write(buf, 0, buf.length); } catch (Throwable t) { break; }
     }
