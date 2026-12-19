@@ -7707,36 +7707,433 @@ private void drawChestModal(Canvas c, int w, int h, float dp) {
     playerLeft[0] = flip(playerRight[0]); playerLeft[1] = flip(playerRight[1]);
 
     int[][] npcColors = {
-        p(0xff1a1816, 0xff4f3b28, 0xff382718, 0xffe0b38c, 0xff1f2420, 0xff2e5938, 0xff1e3d25, 0xff262c28, 0xff3b291c),
-        p(0xff1a1816, 0xff222226, 0xff17171a, 0xffe8ba94, 0xff1f2126, 0xff8c3b2e, 0xff66251c, 0xff2a2d36, 0xff261b14),
-        p(0xff1a1816, 0xff6e5436, 0xff523c24, 0xffe2b58d, 0xff1f241a, 0xff4c783c, 0xff345427, 0xff383d34, 0xff453221),
-        p(0xff1a1816, 0xff7a756e, 0xff59544c, 0xffdab28c, 0xff222120, 0xff5a4e3c, 0xff3d3426, 0xff2b2825, 0xff423120),
-        p(0xff1a1816, 0xff211f24, 0xff17151a, 0xffdeb592, 0xff24211a, 0xffc4732b, 0xff8c4d16, 0xff2e2d33, 0xff2b1e16),
-        p(0xff1a1816, 0xff36291e, 0xff261c14, 0xffdeb592, 0xff1e2226, 0xff3d6b8c, 0xff264861, 0xff2b3038, 0xff241d18),
-        p(0xff1a1816, 0xff45382a, 0xff2f251a, 0xffe0b38a, 0xff1f2422, 0xff4b614d, 0xff304232, 0xff2d3330, 0xff291d14),
-        p(0xff1a1816, 0xff4f4c47, 0xff363430, 0xffe2b894, 0xff202428, 0xff3a8cb8, 0xff245f80, 0xff262b30, 0xff292019),
-        p(0xff1a1816, 0xff29231f, 0xff1c1714, 0xffe4ba98, 0xff1c1b21, 0xff3b3647, 0xff262230, 0xff24222b, 0xff291f1a),
-        p(0xff1a1816, 0xff3d2e24, 0xff291d16, 0xffe2b792, 0xff1c2126, 0xfff0f6fc, 0xffb8c8d9, 0xff292d33, 0xff33261d),
-        p(0xff1a1816, 0xff8c877e, 0xff666157, 0xffd6b08e, 0xff21201f, 0xff4d5448, 0xff343a30, 0xff2b2d29, 0xff3b2e22)
+        // 0: Green field jacket, jeans
+        p(0xff14161a, 0xff4f3b28, 0xff382718, 0xffe0b38c, 0xff1a1d22, 0xff3a6b44, 0xff24472b, 0xff2e3b4e, 0xff2b2018),
+        // 1: Red/maroon hoodie, dark pants (Raiders / Street)
+        p(0xff14161a, 0xff26262b, 0xff19191d, 0xffe8ba94, 0xff1a1d22, 0xff943b30, 0xff66241c, 0xff262933, 0xff1e1814),
+        // 2: Olive vest, khaki pants
+        p(0xff14161a, 0xff6e5436, 0xff523c24, 0xffe2b58d, 0xff1a1d22, 0xff567a3e, 0xff395427, 0xff5c5340, 0xff38291b),
+        // 3: Riot / tactical guard
+        p(0xff14161a, 0xff4a4f59, 0xff32363d, 0xffdab28c, 0xff1a1d22, 0xff434d5c, 0xff2a313b, 0xff282b30, 0xff1c1b1a),
+        // 4: Orange/rust hoodie, dark jeans
+        p(0xff14161a, 0xff211f24, 0xff17151a, 0xffdeb592, 0xff1a1d22, 0xffc76e28, 0xff8c4814, 0xff2b2d36, 0xff241a13),
+        // 5: Blue denim jacket, ponytail
+        p(0xff14161a, 0xff3b291e, 0xff261a12, 0xffdeb592, 0xff1a1d22, 0xff3d6b94, 0xff264766, 0xff293242, 0xff241b16),
+        // 6: Sage work jacket, dark slacks
+        p(0xff14161a, 0xff45382a, 0xff2f251a, 0xffe0b38a, 0xff1a1d22, 0xff526b54, 0xff354737, 0xff2b2f30, 0xff261b12),
+        // 7: Cyan/teal top, dark hair
+        p(0xff14161a, 0xff2e241f, 0xff1f1713, 0xffe2b894, 0xff1a1d22, 0xff388cb8, 0xff235c7a, 0xff28303b, 0xff211a14),
+        // 8: Purple/plum tank/vest, street pants
+        p(0xff14161a, 0xff29231f, 0xff1c1714, 0xffe4ba98, 0xff1a1d22, 0xff524663, 0xff362d42, 0xff26252e, 0xff241b17),
+        // 9: White medic/trench coat, dark slacks
+        p(0xff14161a, 0xff3d2e24, 0xff291d16, 0xffe2b792, 0xff1a1d22, 0xffdce3eb, 0xff9fb0c2, 0xff282c33, 0xff2b2018),
+        // 10: Veteran / grey tactical
+        p(0xff14161a, 0xff7a756c, 0xff59544c, 0xffd6b08e, 0xff1a1d22, 0xff545c4e, 0xff383e34, 0xff2b2d29, 0xff2e241b)
     };
 
+    // 16x20 Street-Proportion Civilian Templates
+    // Template A: Collared Jacket / Street Survivor (0, 2, 6)
+    String npcA0 =
+        "     kkkkk      /" +
+        "    kHHHHHk     /" +
+        "    kHhSSSk     /" +
+        "    kSSKSSk     /" +
+        "    kSSSSSk     /" +
+        "     kkkkk      /" +
+        "   kkBBBBbkk    /" +
+        "  kSBBBBBBBSk   /" +
+        "  kSBBbBBbBSk   /" +
+        "  kSBBBBBBBSk   /" +
+        "  kSkBBBBBkSk   /" +
+        "   kkbbbbbkk    /" +
+        "    kPPPPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kRRkRRk     /" +
+        "    kkkkkkk     ";
+    String npcA1 =
+        "     kkkkk      /" +
+        "    kHHHHHk     /" +
+        "    kHhSSSk     /" +
+        "    kSSKSSk     /" +
+        "    kSSSSSk     /" +
+        "     kkkkk      /" +
+        "   kkBBBBbkk    /" +
+        "  kSBBBBBBBSk   /" +
+        "  kSBBbBBbBSk   /" +
+        "   kSBBBBBSk    /" +
+        "    kBBBBBk     /" +
+        "    kbbbbbkk    /" +
+        "    kPPPPPk     /" +
+        "   kPPk kPPk    /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kRRk   kRRk   /" +
+        "  kkkk   kkkk   /" +
+        "                ";
+
+    // Template B: Hoodie / Beanie Scavenger (1, 4)
+    String npcB0 =
+        "     kkkkk      /" +
+        "    kHHHHHk     /" +
+        "   kHHhHHSSk    /" +
+        "   kHHSSKSSk    /" +
+        "   kHHSSSSSk    /" +
+        "    kkkkkkk     /" +
+        "   kBBBBBBbk    /" +
+        "  kBBbBBBBbBk   /" +
+        "  kBBBBbBBBBk   /" +
+        "  kBBkbbbbkBk   /" +
+        "  kSkBBBBBkSk   /" +
+        "   kkPPPPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kRRkRRk     /" +
+        "    kkkkkkk     /" +
+        "                ";
+    String npcB1 =
+        "     kkkkk      /" +
+        "    kHHHHHk     /" +
+        "   kHHhHHSSk    /" +
+        "   kHHSSKSSk    /" +
+        "   kHHSSSSSk    /" +
+        "    kkkkkkk     /" +
+        "   kBBBBBBbk    /" +
+        "  kBBbBBBBbBk   /" +
+        "   kBBbBBbBk    /" +
+        "   kSkbbbbkSk   /" +
+        "    kBBBBBk     /" +
+        "    kPPPPPk     /" +
+        "   kPPk kPPk    /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kRRk   kRRk   /" +
+        "  kkkk   kkkk   /" +
+        "                /" +
+        "                ";
+
+    // Template C: Long Hair / Ponytail Survivor (5, 7)
+    String npcC0 =
+        "    kkkkkk      /" +
+        "   kHHHHHHk     /" +
+        "  kHHhHSSSSk    /" +
+        "  kHHkSSKSSk    /" +
+        "  kHHkSSSSSk    /" +
+        "   kk kkkkk     /" +
+        "   kkBBBBbkk    /" +
+        "  kSBBBBBBBSk   /" +
+        "  kSBBbBBbBSk   /" +
+        "  kSkBBBBBkSk   /" +
+        "   kkbbbbbkk    /" +
+        "    kPPPPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kRRkRRk     /" +
+        "    kkkkkkk     /" +
+        "                ";
+    String npcC1 =
+        "    kkkkkk      /" +
+        "   kHHHHHHk     /" +
+        "  kHHhHSSSSk    /" +
+        "  kHHkSSKSSk    /" +
+        "  kHHkSSSSSk    /" +
+        "   kk kkkkk     /" +
+        "   kkBBBBbkk    /" +
+        "  kSBBBBBBBSk   /" +
+        "   kSBBBBBSk    /" +
+        "    kBBBBBk     /" +
+        "    kbbbbbkk    /" +
+        "    kPPPPPk     /" +
+        "   kPPk kPPk    /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kRRk   kRRk   /" +
+        "  kkkk   kkkk   /" +
+        "                /" +
+        "                ";
+
+    // Template D: Tactical / Guard / Coat (3, 9, 10)
+    String npcD0 =
+        "    kkkkkkk     /" +
+        "   kHHHHHHHk    /" +
+        "    kHhSSSk     /" +
+        "    kSSKSSk     /" +
+        "    kSSSSSk     /" +
+        "     kkkkk      /" +
+        "  kkBBBBBBBkk   /" +
+        " kBBbBBBBBbBBk  /" +
+        " kBBbBBBBBbBBk  /" +
+        " kSkBBBBBBBkSk  /" +
+        "  kkbbbbbbbkk   /" +
+        "   kBPPPPPBk    /" +
+        "   kBkPPPkBk    /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kRRkRRk     /" +
+        "    kkkkkkk     /" +
+        "                ";
+    String npcD1 =
+        "    kkkkkkk     /" +
+        "   kHHHHHHHk    /" +
+        "    kHhSSSk     /" +
+        "    kSSKSSk     /" +
+        "    kSSSSSk     /" +
+        "     kkkkk      /" +
+        "  kkBBBBBBBkk   /" +
+        " kBBbBBBBBbBBk  /" +
+        "  kSBBBBBBBSk   /" +
+        "   kBBBBBBBk    /" +
+        "   kbbbbbbbkk   /" +
+        "   kBPPPPPBk    /" +
+        "   kPPk kPPk    /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kRRk   kRRk   /" +
+        "  kkkk   kkkk   /" +
+        "                /" +
+        "                ";
+
+    // Template E: Sleeveless / Street Brawler (8)
+    String npcE0 =
+        "     kkkkk      /" +
+        "    kHHHHHk     /" +
+        "    kHhSSSk     /" +
+        "    kSSKSSk     /" +
+        "    kSSSSSk     /" +
+        "     kkkkk      /" +
+        "   kkBBBBbkk    /" +
+        "  kSSBBBBbSSk   /" +
+        "  kSSBBBBbSSk   /" +
+        "  kSkBBBBBkSk   /" +
+        "   kkbbbbbkk    /" +
+        "    kPPPPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kPPkPPk     /" +
+        "    kRRkRRk     /" +
+        "    kkkkkkk     /" +
+        "                ";
+    String npcE1 =
+        "     kkkkk      /" +
+        "    kHHHHHk     /" +
+        "    kHhSSSk     /" +
+        "    kSSKSSk     /" +
+        "    kSSSSSk     /" +
+        "     kkkkk      /" +
+        "   kkBBBBbkk    /" +
+        "  kSSBBBBbSSk   /" +
+        "   kSBBBBBSk    /" +
+        "    kBBBBBk     /" +
+        "    kbbbbbkk    /" +
+        "    kPPPPPk     /" +
+        "   kPPk kPPk    /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kRRk   kRRk   /" +
+        "  kkkk   kkkk   /" +
+        "                /" +
+        "                ";
+
     for (int k = 0; k < 11; k++) {
-      npcRight[k][0] = s("    kkkkkk    /...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk.../  kkSSSSkk   /.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../...kPPkkPPk.../...kPP  PPk.../...kRR  RRk.../  kkk  kkk...", "kHhSKBbPR", npcColors[k]);
-      npcRight[k][1] = s("              /    kkkkkk    /...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk.../  kkSSSSkk   /.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../..kPPk  kPPk../..kRRk  kRRk../..kkk    kkk..", "kHhSKBbPR", npcColors[k]);
+      String f0, f1;
+      if (k == 1 || k == 4) { f0 = npcB0; f1 = npcB1; }
+      else if (k == 5 || k == 7) { f0 = npcC0; f1 = npcC1; }
+      else if (k == 3 || k == 9 || k == 10) { f0 = npcD0; f1 = npcD1; }
+      else if (k == 8) { f0 = npcE0; f1 = npcE1; }
+      else { f0 = npcA0; f1 = npcA1; }
+      npcRight[k][0] = s(f0, "kHhSKBbPR", npcColors[k]);
+      npcRight[k][1] = s(f1, "kHhSKBbPR", npcColors[k]);
       npcLeft[k][0] = flip(npcRight[k][0]);
       npcLeft[k][1] = flip(npcRight[k][1]);
     }
 
-    int[] z0 = p(0xff1a1f18, 0xff88a67e, 0xff6b8763, 0xff1d231b, 0xff8a3638, 0xff612325, 0xff3e393d, 0xff2c2627);
-    int[] z1 = p(0xff1c1f14, 0xffa8bd6e, 0xff849950, 0xffcc2222, 0xffb3682e, 0xff82461b, 0xff3a3c42, 0xff282422);
-    int[] z2 = p(0xff15171c, 0xff5a7858, 0xff40573e, 0xffff3838, 0xff555066, 0xff3b3747, 0xff2c2f38, 0xff1f1d21);
-    String zA = "    kkkkkk    /...kGGGGGGk.../..kGgGGGGGGk../..kGGKGGGGKk../..kGGGGGGGGk../   kkGGGGkk   /.kRRRRRRRRRRk./..kRRrRRRRGGGk/..kRRrRRRGGGGk/..kRRRRRRkkkk./...kPPPPPPk.../...kPPkkPPk.../...kPP  PPk.../...kdd  ddk.../  kkk  kkk...";
-    String zB = "              /    kkkkkk    /...kGGGGGGk.../..kGgGGGGGGk../..kGGKGGGGKk../..kGGGGGGGGk../   kkGGGGkk   /.kRRRRRRRRRRk./..kRRrRRRRGGGk/..kRRrRRRGGGGk/..kRRRRRRkkkk./...kPPPPPPk.../.kPPk  kPPk../..kddk  kddk../..kkk    kkk..";
-    zombieRight[0][0] = s(zA, "kGgKRrPd", z0); zombieRight[0][1] = s(zB, "kGgKRrPd", z0);
-    zombieRight[1][0] = s(zA, "kGgKRrPd", z1); zombieRight[1][1] = s(zB, "kGgKRrPd", z1);
-    zombieRight[2][0] = s("    kkkkkkkk    /...kGGGGGGGGk../..kGgGGGGGGGGk./..kGGGKGGGGKGk./..kGGGGGGGGGGk../   kkGGGGGGkk   /.kkRRRRRRRRRRkk./kRRRRrRRRRrRRGGG/kRRRRrRRRRrRRGGG/kRRRRRRRRRRRRkkk/..kRRRRRRRRRRk../..kPPPPkkPPPPk../..kPPPP  PPPPk../..kPPPP  PPPPk../..kdddd  ddddk../  kkkkk  kkkkk  ", "kGgKRrPd", z2);
-    zombieRight[2][1] = s("                /    kkkkkkkk    /...kGGGGGGGGk../..kGgGGGGGGGGk./..kGGGKGGGGKGk./..kGGGGGGGGGGk../   kkGGGGGGkk   /.kkRRRRRRRRRRkk./kRRRRrRRRRrRRGGG/kRRRRrRRRRrRRGGG/kRRRRRRRRRRRRkkk/..kRRRRRRRRRRk../..kPPPPkkPPPPk../.kPPPPk  kPPPPk./.kddddk  kddddk./.kkkkk    kkkkk.", "kGgKRrPd", z2);
-    for (int v = 0; v < 3; v++) { zombieLeft[v][0] = flip(zombieRight[v][0]); zombieLeft[v][1] = flip(zombieRight[v][1]); }
+    // 8 Street-Horde Zombie Variants (keys: k=outline, G=skin, g=skin shade, E=eyes, C=cloth, c=cloth shade, R=blood, r=dark blood, P=pants, d=boots/shade)
+    int[][] zPals = {
+        // 0: Pale walker, torn white tee, bloodied chest, blue jeans
+        p(0xff141618, 0xff92a889, 0xff6e8266, 0xff1e241b, 0xffcfd6de, 0xff959ea8, 0xffcc2929, 0xff851616, 0xff354963, 0xff22262e),
+        // 1: Corpse gray walker, dark blue hoodie, bloodied sleeve
+        p(0xff141618, 0xff84948c, 0xff5e6e66, 0xff1c211e, 0xff2e4566, 0xff1d2d45, 0xffc92626, 0xff7d1313, 0xff2c2f36, 0xff1c1d21),
+        // 2: Bruised green walker, tattered maroon shirt, exposed bloody ribs
+        p(0xff141618, 0xff7b946a, 0xff596e4b, 0xff1c2118, 0xff7a3438, 0xff522023, 0xffd62d2d, 0xff8a1616, 0xff3d3835, 0xff24201e),
+        // 3: Runner - Jaundiced skin, red eyes, torn dark tracksuit
+        p(0xff141618, 0xffa8b878, 0xff7d8c54, 0xffff2e2e, 0xff2b303a, 0xff1a1d24, 0xffd92b2b, 0xff8a1414, 0xff272b33, 0xff181a1f),
+        // 4: Runner - Pale blue-gray skin, red eyes, bloody lab/trench coat
+        p(0xff141618, 0xff8c9ea6, 0xff63737a, 0xffff2e2e, 0xffd6dde3, 0xff9aa5b0, 0xffd92626, 0xff8f1515, 0xff2e343d, 0xff1d2026),
+        // 5: Runner - Shirtless bloody corpse, red eyes, ripped jeans
+        p(0xff141618, 0xff889e7a, 0xff617556, 0xffff2e2e, 0xff889e7a, 0xff617556, 0xffde2b2b, 0xff8f1414, 0xff36475c, 0xff21252b),
+        // 6: Brute - Heavy dark green skin, red eyes, torn work jacket
+        p(0xff141618, 0xff617a59, 0xff44593d, 0xffff3838, 0xff5c4b3b, 0xff3d3024, 0xffd42828, 0xff871414, 0xff2b2e33, 0xff1b1c1f),
+        // 7: Brute - Heavy pale corpse, red eyes, bloody riot vest
+        p(0xff141618, 0xff839186, 0xff5b665d, 0xffff3838, 0xff3b424d, 0xff252930, 0xffdb2a2a, 0xff8c1515, 0xff29282b, 0xff1a191c)
+    };
+
+    // Hunched Walker (reaching arms, bloodied chest)
+    String zWalk0 =
+        "      kkkkk     /" +
+        "     kGGGGgk    /" +
+        "     kGEGEgk    /" +
+        "     kGRRrgk    /" +
+        "      kkkkk     /" +
+        "    kkCCCCck    /" +
+        "   kCCcRRcGGk   /" +
+        "   kCCRrCcGGGk  /" +
+        "   kCCcCCckRRk  /" +
+        "    kCcCCc      /" +
+        "    kPPPPPk     /" +
+        "    kPPkPPk     /" +
+        "   kPPk kPPk    /" +
+        "   kPPk kPPk    /" +
+        "   kddk kddk    /" +
+        "   kkkk kkkk    /" +
+        "                ";
+    String zWalk1 =
+        "      kkkkk     /" +
+        "     kGGGGgk    /" +
+        "     kGEGEgk    /" +
+        "     kGRRrgk    /" +
+        "      kkkkk     /" +
+        "    kkCCCCck    /" +
+        "   kCCcRRcGGk   /" +
+        "   kCCRrCcGRGk  /" +
+        "   kCCcCCckkk   /" +
+        "    kCcCCc      /" +
+        "    kPPPPPk     /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kddk   kddk   /" +
+        "  kkkk   kkkk   /" +
+        "                /" +
+        "                ";
+
+    // Hunched Hoodie Walker
+    String zHood0 =
+        "     kkkkkk     /" +
+        "    kCCCCCCk    /" +
+        "    kCCGEGEk    /" +
+        "    kCCGGRRk    /" +
+        "     kkkkkkk    /" +
+        "    kCCCCcCk    /" +
+        "   kCCrRcGGGGk  /" +
+        "   kCCRcCCkRRk  /" +
+        "    kCcCCc      /" +
+        "    kPPPPPk     /" +
+        "    kPPkPPk     /" +
+        "   kPPk kPPk    /" +
+        "   kPPk kPPk    /" +
+        "   kddk kddk    /" +
+        "   kkkk kkkk    /" +
+        "                /" +
+        "                ";
+    String zHood1 =
+        "     kkkkkk     /" +
+        "    kCCCCCCk    /" +
+        "    kCCGEGEk    /" +
+        "    kCCGGRRk    /" +
+        "     kkkkkkk    /" +
+        "    kCCCCcCk    /" +
+        "   kCCrRcGGGGk  /" +
+        "   kCCRcCCkRk   /" +
+        "    kCcCCc      /" +
+        "    kPPPPPk     /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kddk   kddk   /" +
+        "  kkkk   kkkk   /" +
+        "                /" +
+        "                /" +
+        "                ";
+
+    // Lunging Runner (leaning forward, bloodied)
+    String zRun0 =
+        "       kkkkk    /" +
+        "      kGGGGgk   /" +
+        "      kGEGEgk   /" +
+        "      kGRRrgk   /" +
+        "     kkkkkkk    /" +
+        "    kCCCCcGGGk  /" +
+        "   kCCRrCcGRRk  /" +
+        "   kCCcCCckkk   /" +
+        "    kPPPPPk     /" +
+        "   kPPk kPPk    /" +
+        "  kPPk   kPPk   /" +
+        "  kddk   kddk   /" +
+        "  kkkk   kkkk   /" +
+        "                /" +
+        "                ";
+    String zRun1 =
+        "                /" +
+        "       kkkkk    /" +
+        "      kGGGGgk   /" +
+        "      kGEGEgk   /" +
+        "      kGRRrgk   /" +
+        "     kkkkkkk    /" +
+        "    kCCCCcGGGk  /" +
+        "   kCCRrCcGRRk  /" +
+        "   kCCcCCckkk   /" +
+        "    kPPPPPk     /" +
+        "    kPPkPPk     /" +
+        "   kPPk kPPk    /" +
+        "   kddk kddk    /" +
+        "   kkkk kkkk    /" +
+        "                ";
+
+    // Heavy Brute (wide shoulders, bloody fists)
+    String zBrute0 =
+        "     kkkkkkk    /" +
+        "    kGGGGGGGk   /" +
+        "    kGGEGEGGk   /" +
+        "    kGGRRrGGk   /" +
+        "   kkkkkkkkkk   /" +
+        "  kCCCCCCCCCCk  /" +
+        " kCCcRRCCRRcCCk /" +
+        " kCCrCCCCCCrCCk /" +
+        " kGGkCCCCCCkRRk /" +
+        " kRRkcccccckRRk /" +
+        "  kk kPPPPPk    /" +
+        "    kPPPkkPPPk  /" +
+        "    kPPk  kPPk  /" +
+        "    kPPk  kPPk  /" +
+        "   kdddk  kdddk /" +
+        "   kkkkk  kkkkk /" +
+        "                ";
+    String zBrute1 =
+        "                /" +
+        "     kkkkkkk    /" +
+        "    kGGGGGGGk   /" +
+        "    kGGEGEGGk   /" +
+        "    kGGRRrGGk   /" +
+        "   kkkkkkkkkk   /" +
+        "  kCCCCCCCCCCk  /" +
+        " kCCcRRCCRRcCCk /" +
+        " kCCrCCCCCCrCCk /" +
+        " kGGkCCCCCCkRRk /" +
+        " kRRkcccccckRRk /" +
+        "  kk kPPPPPk    /" +
+        "   kPPPk  kPPPk /" +
+        "  kPPk     kPPk /" +
+        "  kddk     kddk /" +
+        "  kkkk     kkkk /" +
+        "                ";
+
+    for (int v = 0; v < 8; v++) {
+      String f0, f1;
+      if (v == 1) { f0 = zHood0; f1 = zHood1; }
+      else if (v >= 3 && v <= 5) { f0 = zRun0; f1 = zRun1; }
+      else if (v >= 6) { f0 = zBrute0; f1 = zBrute1; }
+      else { f0 = zWalk0; f1 = zWalk1; }
+      zombieRight[v][0] = s(f0, "kGgECcRrPd", zPals[v]);
+      zombieRight[v][1] = s(f1, "kGgECcRrPd", zPals[v]);
+      zombieLeft[v][0] = flip(zombieRight[v][0]);
+      zombieLeft[v][1] = flip(zombieRight[v][1]);
+    }
 
     iconHeart = s(".kk   kk./kRRk kRRk/kHRRkkRRk/kHRRRRRRk/kRRRRRRRk/.kRRRRRk./..kRRRk../...kRk.../    k    ", "kRH", p(0xff181014, 0xffd83b3b, 0xfff58080));
     iconHunger = s("    kkkk./...kMMMMk/..kMHMMMk/..kMMMMMk/.kkMMMMk./kBBkkk   /kBkk     /kkk      ", "kMHB", p(0xff20140a, 0xffc66f2b, 0xffe8964e, 0xffe8dec8));
