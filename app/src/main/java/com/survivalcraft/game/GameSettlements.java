@@ -34,7 +34,6 @@ public class GameSettlements {
     }
   }
 
-  // Enlarged settlements (496x416) with room for Gas Station + Big 4-Room Cabin
   public static final Settlement[] SETTLEMENTS = {
       new Settlement(SET_OAKHAVEN, "Oakhaven Junction", "Timber & Farm Co-Op", 5200f, -4800f, 248f, 208f),
       new Settlement(SET_RUSTWATER, "Rustwater Depot", "Mechanic & Scavenger Outpost", -15000f, 11000f, 248f, 208f),
@@ -165,7 +164,7 @@ public class GameSettlements {
     Settlement rust = SETTLEMENTS[SET_RUSTWATER];
     Settlement bell = SETTLEMENTS[SET_BELLTOWER];
 
-    // --- OAKHAVEN JUNCTION (6 People) ---
+    // --- OAKHAVEN JUNCTION (6 People + Defense Guards) ---
     npcs.add(new Npc(
         0, SET_OAKHAVEN, ROLE_COMPANION, COMP_CALEB, 0,
         "Caleb Vance", "Ex-Park Ranger",
@@ -192,21 +191,21 @@ public class GameSettlements {
 
     npcs.add(new Npc(
         2, SET_OAKHAVEN, ROLE_TRADER, -1, 2,
-        "Martha Jenkins", "Co-Op Seed Trader",
-        "Runs Oakhaven's greenhouse and livestock pens.",
+        "Martha Jenkins", "Co-Op Seed & Bounty Trader",
+        "Runs Oakhaven's greenhouse and posts Wanted Bounties on raider camps.",
         oak.cx + 56f, oak.cy - 42f, false, 1, GameView.ITEM_WHEAT,
-        "Welcome to Oakhaven Junction! Bring fish, meat, or grain and I'll set your farm up right.",
+        "Welcome to Oakhaven Junction! Take a bounty contract or trade farm goods.",
         "We felled half the mill's pine logs on Day 3 and walled the road before the city fell.",
-        "Plant crops near lakes or rain barrels—they grow twice as fast.",
+        "Check our Bounty Board trades for high-value contracts against Ironjaw and Blackwood camps.",
         "Every seed packet keeps another family fed through winter.",
         "", "",
         new TradeOffer[]{
             new TradeOffer(GameView.ITEM_WOOD, 3, GameView.ITEM_SEEDS, 4, "3 Wood -> 4 Wheat Seeds"),
             new TradeOffer(GameView.ITEM_RAW_FISH, 1, GameView.ITEM_CARROT, 3, "1 Raw Fish -> 3 Carrots"),
             new TradeOffer(GameView.ITEM_COOKED_MEAT, 1, GameView.ITEM_POTATO, 4, "1 Cooked Meat -> 4 Potatoes"),
-            new TradeOffer(GameView.ITEM_WHEAT, 2, GameView.ITEM_SAPLING, 3, "2 Wheat -> 3 Saplings"),
             new TradeOffer(GameView.ITEM_SCRAP, 2, GameView.ITEM_HOE, 1, "2 Scrap -> 1 Wooden Hoe"),
-            new TradeOffer(GameView.ITEM_WHEAT, 3, GameView.ITEM_RATION, 1, "3 Wheat -> 1 Field Ration")
+            new TradeOffer(GameView.ITEM_CASH, 100, GameView.ITEM_GUN_BOLT, 1, "Bounty Contract: $100 -> Bolt Rifle"),
+            new TradeOffer(GameView.ITEM_CASH, 180, GameView.ITEM_GUN_CARBINE, 1, "Bounty Contract: $180 -> Carbine")
         }
     ));
 
@@ -215,7 +214,7 @@ public class GameSettlements {
         "Old Man Boone", "Mill Foreman",
         "Built the timber barricades on Day 3 of the outbreak.",
         oak.cx - 88f, oak.cy - 22f, false, 2, GameView.ITEM_BREAD,
-        "Logs are thick, gardens are growing, and the old gas pump still has fuel.",
+        "Logs are thick, gardens are growing, and our town guards keep the perimeter clear.",
         "Saw the highway gridlock from the mill roof before smoke rose over the skyline.",
         "Belltower Sanctuary way southeast still has real antibiotics if you can afford the barter.",
         "Check the Big Cabin out east—we stored extra supplies inside the rooms.",
@@ -236,17 +235,17 @@ public class GameSettlements {
 
     npcs.add(new Npc(
         12, SET_OAKHAVEN, ROLE_TOWNSFOLK, -1, 5,
-        "Deputy Wade", "Gate Watch",
-        "Watches the south road and keeps the town's spare pickup fueled.",
-        oak.cx - 18f, oak.cy + 148f, true, 2, GameView.ITEM_RATION,
-        "Gates hold against the dead, and we've got cars and fuel pumps inside the lot.",
+        "Deputy Wade", "Gate Guard",
+        "Watches the south road and mans the defense turret.",
+        oak.cx - 18f, oak.cy + 148f, true, 3, GameView.ITEM_RATION,
+        "Gates hold against the dead. Our town guards shoot on sight if raiders test us.",
         "Ran out of squad cars by Day 4, so we salvaged two sedans right into the courtyard.",
         "Watch out for Raider camps out in the wilds—they're armed.",
         "Mark your base with a Bed before exploring far.",
         "", "", null
     ));
 
-    // --- RUSTWATER DEPOT (5 People) ---
+    // --- RUSTWATER DEPOT (5 People + Defense Guards) ---
     npcs.add(new Npc(
         4, SET_RUSTWATER, ROLE_COMPANION, COMP_MAYA, 4,
         "Maya Lin", "Grease Monkey",
@@ -281,10 +280,10 @@ public class GameSettlements {
 
     npcs.add(new Npc(
         6, SET_RUSTWATER, ROLE_TOWNSFOLK, -1, 6,
-        "Big Joe Kowalski", "Depot Gate Guard",
+        "Big Joe Kowalski", "Depot Perimeter Guard",
         "Watches the rail yard perimeter and tracks road bounties.",
-        rust.cx - 8f, rust.cy + 148f, true, 2, GameView.ITEM_RATION,
-        "Gate's open for traders. Keep your weapon holstered unless a runner gets through.",
+        rust.cx - 8f, rust.cy + 148f, true, 3, GameView.ITEM_RATION,
+        "Gate's open for traders. Our rail guards keep the raiders guessing.",
         "Lost half my rig crew at the county bridge. Only made it here because Maya hotwired a flatbed.",
         "There's a walled church clinic called Belltower Sanctuary far southeast.",
         "Install a Storage Box in your car to double its trunk space.",
@@ -315,7 +314,7 @@ public class GameSettlements {
         "", "", null
     ));
 
-    // --- BELLTOWER SANCTUARY (5 People) ---
+    // --- BELLTOWER SANCTUARY (5 People + Defense Guards) ---
     npcs.add(new Npc(
         7, SET_BELLTOWER, ROLE_COMPANION, COMP_HARROW, 7,
         "Doc Harrow", "Field Medic",
@@ -374,10 +373,10 @@ public class GameSettlements {
 
     npcs.add(new Npc(
         15, SET_BELLTOWER, ROLE_TOWNSFOLK, -1, 0,
-        "Brother Jude", "Sanctuary Ambulance Driver",
-        "Drove survivors out of the metro zone and keeps the sanctuary vehicles fueled.",
-        bell.cx + 28f, bell.cy + 140f, true, 2, GameView.ITEM_WATER,
-        "Long drive out here, friend. Fill up at our pump and check the Big Cabin.",
+        "Brother Jude", "Sanctuary Guard & Driver",
+        "Guards the sanctuary belltower and drives the medical ambulance.",
+        bell.cx + 28f, bell.cy + 140f, true, 3, GameView.ITEM_WATER,
+        "Long drive out here, friend. Our guards keep the sanctuary safe day and night.",
         "We blocked the highway off-ramp and walled the courtyard in stone.",
         "Sleep in a Wooden Bed if you want to wake up safe at dawn.",
         "Godspeed out on those roads.",
@@ -433,6 +432,8 @@ public class GameSettlements {
       list.add(new int[]{midGx, midGy, 3});         // Campfire
       list.add(new int[]{midGx - 2, midGy, 7});     // Storage Chest
       list.add(new int[]{midGx - 4, midGy + 2, 6}); // Rain Collector
+      list.add(new int[]{midGx + 6, midGy - 6, 5}); // Defense Watchtower Gate Guard 1
+      list.add(new int[]{midGx - 6, midGy + 6, 5}); // Defense Watchtower Gate Guard 2
       if (s.id == SET_OAKHAVEN) {
         list.add(new int[]{midGx + 5, midGy + 4, 6});
       }
