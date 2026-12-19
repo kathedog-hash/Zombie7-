@@ -4981,10 +4981,7 @@ audioMoving = moving && health > 0 && gameState == STATE_PLAYING;
     audioIsDay = (dayTime >= 0.14f && dayTime <= 0.60f) && !raining;
 
    
-    String locTxt = (localSet != null) ? ("Safe: " + localSet.name)
-        : (megaSet != null ? ("Safe: " + megaSet.name + " • " + megaSet.subtitle)
-        : (cityTxt != null ? cityTxt
-        : ((getBiome(px, py) == BIOME_SNOW) ? "Snowfall" : (raining ? "Rainstorm" : "Wilds"))));
+   
 
     checkProceduralSpawns();
     checkBuildingScavenge();
