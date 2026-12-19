@@ -3756,6 +3756,34 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
         }
       }
     }
+    for (GameFactions.FactionCamp fc : factionManager.camps) {
+      float dx = fc.x - centerX, dy = fc.y - centerY;
+      if (Math.abs(dx) <= halfSpanX + 60f && Math.abs(dy) <= halfSpanY + 60f) {
+        float sx = cx + dx * sc, sy = cy + dy * sc;
+        if (!fc.discovered) {
+          uiPaint.setColor(0xbb1e2530);
+          c.drawCircle(sx, sy, 5.0f * dp, uiPaint);
+          uiPaint.setStyle(Paint.Style.STROKE);
+          uiPaint.setStrokeWidth(1.0f * dp);
+          uiPaint.setColor(0xffb8c7db);
+          c.drawCircle(sx, sy, 5.0f * dp, uiPaint);
+          uiPaint.setStyle(Paint.Style.FILL);
+          uiPaint.setTextAlign(Paint.Align.CENTER);
+          uiPaint.setTextSize(mini ? 6.5f * dp : 8.0f * dp);
+          drawShadowTextCol(c, "?", sx, sy + 2.8f * dp, dp, 0xffffe27a);
+          uiPaint.setTextAlign(Paint.Align.LEFT);
+        } else {
+          int col = (fc.type == GameFactions.TYPE_RAIDER) ? 0xffff4444 : 0xffffe24d;
+          uiPaint.setColor(col);
+          c.drawRect(sx - 3f * dp, sy - 3f * dp, sx + 3f * dp, sy + 3f * dp, uiPaint);
+          if (!mini) {
+            uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.5f * dp);
+            drawShadowTextCol(c, fc.name, sx, sy - 5f * dp, dp, col);
+            uiPaint.setTextAlign(Paint.Align.LEFT);
+          }
+        }
+      }
+    }
     for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
       if (!fn.alive || !fn.isBountyTarget) continue;
       float dx = fn.x - centerX, dy = fn.y - centerY;
