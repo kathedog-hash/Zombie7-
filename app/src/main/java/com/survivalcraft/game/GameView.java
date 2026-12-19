@@ -2929,178 +2929,25 @@ private DrawItem addSpriteItem(Bitmap bmp, float sortY, float sx, float sy, floa
     uiPaint.setStyle(Paint.Style.FILL);
   }
 
-  private float[] findAimLockTarget(float maxDist, float coneCos) {
-    float bestScore = maxDist + 1f;
-    float[] best = null;
-    for (Zombie z : zombies) {
-      if (!z.alive) continue;
-      float dx = z.x - px, dy = (z.y - 5f) - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 4f && d < maxDist) {
-        float dot = (dx / d) * aimX + (dy / d) * aimY;
-        if (dot >= coneCos && d < bestScore) {
-          bestScore = d;
-          best = new float[]{z.x, z.y - 5f};
-        }
-      }
+ private void drawBuildPreview(Canvas c) {
+    int[] t = getPreviewGridTarget();
+    float sx = t[0] * GRID_SIZE - cameraX, sy = t[1] * GRID_SIZE - cameraY;
+    if (demolishMode) {
+      boolean hasSt = structures.containsKey(gridKey(t[0], t[1]));
+      uiPaint.setColor(hasSt ? 0x66ffaa33 : 0x33ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
+      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
+      uiPaint.setColor(hasSt ? 0xffffcc44 : 0xffff6666); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
+      uiPaint.setStyle(Paint.Style.FILL);
+      return;
     }
-    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
-      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
-      float dx = fn.x - px, dy = (fn.y - 5f) - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 4f && d < maxDist) {
-        float dot = (dx / d) * aimX + (dy / d) * aimY;
-        if (dot >= coneCos && d < bestScore) {
-          bestScore = d;
-          best = new float[]{fn.x, fn.y - 5f};
-        }
-      }
-    }
-    return best;
-  }
-
- private void autoAimAtNearestTarget() {
-    float bestD = 240f;
-    float targetX = -1f, targetY = -1f;
-    for (Zombie z : zombies) {
-      if (!z.alive) continue;
-      float d = (float) Math.hypot(z.x - px, z.y - py);
-      if (d < bestD) {
-        bestD = d;
-        targetX = z.x;
-        targetY = z.y - 5f;
-      }
-    }
-    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
-      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
-      float d = (float) Math.hypot(fn.x - px, fn.y - py);
-      if (d < bestD) {
-        bestD = d;
-        targetX = fn.x;
-        targetY = fn.y - 5f;
-      }
-    }
-    if (targetX != -1f) {
-      float dx = targetX - px, dy = targetY - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 0.01f) {
-        aimX = dx / d;
-        aimY = dy / d;
-        if (Math.abs(dx) > 1f) facingRight = (dx >= 0f);
-      }
-    }
-  }
-
-  private float[] findAimLockTarget(float maxDist, float coneCos) {
-    float bestScore = maxDist + 1f;
-    float[] best = null;
-    for (Zombie z : zombies) {
-      if (!z.alive) continue;
-      float dx = z.x - px, dy = (z.y - 5f) - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 4f && d < maxDist) {
-        float dot = (dx / d) * aimX + (dy / d) * aimY;
-        if (dot >= coneCos && d < bestScore) {
-          bestScore = d;
-          best = new float[]{z.x, z.y - 5f};
-        }
-      }
-    }
-    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
-      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
-      float dx = fn.x - px, dy = (fn.y - 5f) - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 4f && d < maxDist) {
-        float dot = (dx / d) * aimX + (dy / d) * aimY;
-        if (dot >= coneCos && d < bestScore) {
-          bestScore = d;
-          best = new float[]{fn.x, fn.y - 5f};
-        }
-      }
-    }
-    return best;
-  }
-
-  private void drawAimTarget(Canvas c) {
-    float gunRange = getGunBulletSpeed(equippedGunItem) * getGunRangeLife(equippedGunItem);
-    float sightDist = Math.min(gunRange * 0.55f,
-        (equippedGunItem == ITEM_GUN_SNIPER || equippedGunItem == ITEM_GUN_RAILGUN) ? 105f : 72f);
-
-    float tx = px + aimX * sightDist;
-    float ty = (py - 5f) + aimY * sightDist;
-    if (mouseAiming && getHeight() > 0) {
-      float wS = getHeight() / VIRTUAL_HEIGHT;
-      tx = cameraX + mouseScreenX / wS;
-      ty = cameraY + mouseScreenY / wS;
-    }
-
-    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.55f);
-    boolean onTarget = (locked != null);
-    if (onTarget && !mouseAiming) {
-      tx = locked[0];
-      ty = locked[1];
-    }
-
-    float sx0 = px - cameraX + aimX * 6f, sy0 = (py - 5f) - cameraY + aimY * 6f;
-    float sx1 = tx - cameraX, sy1 = ty - cameraY;
-
-    uiPaint.setColor(onTarget ? 0x55ff4d4d : (equippedGunItem == ITEM_GUN_RAILGUN ? 0x4438bdf8 : 0x33fff2b3));
-    uiPaint.setStrokeWidth(0.75f);
-    c.drawLine(sx0, sy0, sx1, sy1, uiPaint);
-
-    float kick = (gunShootCooldown > 0.05f) ? 1.8f : 0f;
-    float rad = (onTarget ? 4.8f : 5.5f) + kick;
-    int col = onTarget ? 0xffff4444 : (equippedGunItem == ITEM_GUN_RAILGUN ? 0xff38bdf8 : 0xffffe875);
-
-    uiPaint.setStyle(Paint.Style.STROKE);
-    uiPaint.setStrokeWidth(1.1f);
-    uiPaint.setColor(0xbb10141c);
-    c.drawCircle(sx1, sy1, rad + 0.5f, uiPaint);
-    uiPaint.setColor(col);
-    c.drawCircle(sx1, sy1, rad, uiPaint);
-
-    float tIn = rad - 1.5f, tOut = rad + 2.4f;
-    c.drawLine(sx1 - tOut, sy1, sx1 - tIn, sy1, uiPaint);
-    c.drawLine(sx1 + tIn, sy1, sx1 + tOut, sy1, uiPaint);
-    c.drawLine(sx1, sy1 - tOut, sx1, sy1 - tIn, uiPaint);
-    c.drawLine(sx1, sy1 + tIn, sx1, sy1 + tOut, uiPaint);
-
+    boolean ok = isPlacementValid(t[0], t[1]) && wood >= COST_W[selectedStructure] && stone >= COST_S[selectedStructure];
+    uiPaint.setColor(ok ? 0x5544ff55 : 0x55ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
+    uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
+    uiPaint.setColor(ok ? 0xff77ff77 : 0xffff6666); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
     uiPaint.setStyle(Paint.Style.FILL);
-    uiPaint.setColor(col);
-    c.drawCircle(sx1, sy1, 1.1f, uiPaint);
   }
-  
-private void autoAimAtNearestTarget() {
-    float bestD = 240f;
-    float targetX = -1f, targetY = -1f;
-    for (Zombie z : zombies) {
-      if (!z.alive) continue;
-      float d = (float) Math.hypot(z.x - px, z.y - py);
-      if (d < bestD) {
-        bestD = d;
-        targetX = z.x;
-        targetY = z.y - 5f;
-      }
-    }
-    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
-      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
-      float d = (float) Math.hypot(fn.x - px, fn.y - py);
-      if (d < bestD) {
-        bestD = d;
-        targetX = fn.x;
-        targetY = fn.y - 5f;
-      }
-    }
-    if (targetX != -1f) {
-      float dx = targetX - px, dy = targetY - (py - 5f);
-      float d = (float) Math.hypot(dx, dy);
-      if (d > 0.01f) {
-        aimX = dx / d;
-        aimY = dy / d;
-        if (Math.abs(dx) > 1f) facingRight = (dx >= 0f);
-      }
-    }
-  }    private void autoAimAtNearestTarget() {
+
+  private void autoAimAtNearestTarget() {
     float bestD = 240f;
     float targetX = -1f, targetY = -1f;
     for (Zombie z : zombies) {
@@ -3221,7 +3068,7 @@ private void autoAimAtNearestTarget() {
     c.drawCircle(aimOriginX, aimOriginY, maxR * 0.35f, uiPaint);
     uiPaint.setStyle(Paint.Style.FILL);
     float kx = aimOriginX + aimStickX * maxR, ky = aimOriginY + aimStickY * maxR;
-    boolean firing = Math.hypot(aimStickX, aimStickY) > 0.35f;
+    boolean firing = isShootingButtonHeld || Math.hypot(aimStickX, aimStickY) > 0.35f;
     uiPaint.setColor(firing ? 0xccff5555 : 0x99ffe875);
     c.drawCircle(kx, ky, 14f * dp, uiPaint);
   }
