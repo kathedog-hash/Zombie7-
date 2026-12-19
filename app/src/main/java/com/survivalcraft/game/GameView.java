@@ -1,6 +1,7 @@
 package com.survivalcraft.game;
 
 import android.app.AlertDialog;
+import com.yourgame.Jeep;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
@@ -424,8 +425,7 @@ public class GameView extends View {
   private static class Car {
     float x, y, speed = 0f, fuel = 100f;
      boolean working, isJeep = false;
-    boolean working;
-    InvSlot[] trunkSlots = new InvSlot[INV_SLOTS];
+     InvSlot[] trunkSlots = new InvSlot[INV_SLOTS];
     Car(float x, float y, boolean working) {
       this.x = x; this.y = y; this.working = working;
       for (int i = 0; i < INV_SLOTS; i++) trunkSlots[i] = new InvSlot();
