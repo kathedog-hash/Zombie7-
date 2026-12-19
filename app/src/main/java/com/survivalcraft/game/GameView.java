@@ -2996,7 +2996,82 @@ private void autoAimAtNearestTarget() {
         if (Math.abs(dx) > 1f) facingRight = (dx >= 0f);
       }
     }
-  }    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.55f);
+  }    private void autoAimAtNearestTarget() {
+    float bestD = 240f;
+    float targetX = -1f, targetY = -1f;
+    for (Zombie z : zombies) {
+      if (!z.alive) continue;
+      float d = (float) Math.hypot(z.x - px, z.y - py);
+      if (d < bestD) {
+        bestD = d;
+        targetX = z.x;
+        targetY = z.y - 5f;
+      }
+    }
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+      float d = (float) Math.hypot(fn.x - px, fn.y - py);
+      if (d < bestD) {
+        bestD = d;
+        targetX = fn.x;
+        targetY = fn.y - 5f;
+      }
+    }
+    if (targetX != -1f) {
+      float dx = targetX - px, dy = targetY - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 0.01f) {
+        aimX = dx / d;
+        aimY = dy / d;
+        if (Math.abs(dx) > 1f) facingRight = (dx >= 0f);
+      }
+    }
+  }
+
+  private float[] findAimLockTarget(float maxDist, float coneCos) {
+    float bestScore = maxDist + 1f;
+    float[] best = null;
+    for (Zombie z : zombies) {
+      if (!z.alive) continue;
+      float dx = z.x - px, dy = (z.y - 5f) - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 4f && d < maxDist) {
+        float dot = (dx / d) * aimX + (dy / d) * aimY;
+        if (dot >= coneCos && d < bestScore) {
+          bestScore = d;
+          best = new float[]{z.x, z.y - 5f};
+        }
+      }
+    }
+    for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+      if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+      float dx = fn.x - px, dy = (fn.y - 5f) - (py - 5f);
+      float d = (float) Math.hypot(dx, dy);
+      if (d > 4f && d < maxDist) {
+        float dot = (dx / d) * aimX + (dy / d) * aimY;
+        if (dot >= coneCos && d < bestScore) {
+          bestScore = d;
+          best = new float[]{fn.x, fn.y - 5f};
+        }
+      }
+    }
+    return best;
+  }
+
+  private void drawAimTarget(Canvas c) {
+    float gunRange = getGunBulletSpeed(equippedGunItem) * getGunRangeLife(equippedGunItem);
+    float sightDist = Math.min(gunRange * 0.55f,
+        (equippedGunItem == ITEM_GUN_SNIPER || equippedGunItem == ITEM_GUN_RAILGUN) ? 105f : 72f);
+
+    float tx = px + aimX * sightDist;
+    float ty = (py - 5f) + aimY * sightDist;
+    if (mouseAiming && getHeight() > 0) {
+      float wS = getHeight() / VIRTUAL_HEIGHT;
+      tx = cameraX + mouseScreenX / wS;
+      ty = cameraY + mouseScreenY / wS;
+    }
+
+    float[] locked = findAimLockTarget(gunRange, mouseAiming ? 0.985f : 0.55f);
     boolean onTarget = (locked != null);
     if (onTarget && !mouseAiming) {
       tx = locked[0];
