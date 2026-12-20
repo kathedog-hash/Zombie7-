@@ -8200,39 +8200,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (skillsOpen) { if (keyCode == KeyEvent.KEYCODE_K) skillsOpen = false; return true; }
     if (dialogueOpen) {
       if (keyCode == KeyEvent.KEYCODE_1) dialogueBranch = 1;
-        if (squadOpen) {
-      if (action == MotionEvent.ACTION_DOWN) {
-        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { squadOpen = false; return true; }
-        ArrayList<OutpostNpc> squad = getRecruitedSquad();
-        if (squadAllFollowRect.contains(tx, ty)) {
-          for (OutpostNpc on : squad) on.waiting = false;
-          sfxFlags |= SFX_PICKUP; return true;
-        }
-        if (squadAllWaitRect.contains(tx, ty)) {
-          for (OutpostNpc on : squad) on.waiting = true;
-          sfxFlags |= SFX_PICKUP; return true;
-        }
-        if (squadChopToggleRect.contains(tx, ty)) {
-          squadAutoChop = !squadAutoChop;
-          sfxFlags |= SFX_PICKUP; return true;
-        }
-        for (int i = 0; i < squad.size() && i < MAX_SQUAD_SIZE; i++) {
-          OutpostNpc on = squad.get(i);
-          if (squadFollowRects[i].contains(tx, ty)) { on.waiting = !on.waiting; sfxFlags |= SFX_PICKUP; return true; }
-          if (squadPackRects[i].contains(tx, ty)) {
-            openCitizenPack = on; openCompanionPack = null; openChestStructure = null; openTrunkCar = null;
-            chestOpen = true; chestLastFocusedChest = true; squadOpen = false; return true;
-          }
-          if (squadHomeRects[i].contains(tx, ty)) {
-            on.recruited = false; on.waiting = false; on.x = on.homeX; on.y = on.homeY;
-            saveGameState(); sfxFlags |= SFX_PICKUP;
-            floatingTexts.add(new FloatingText(px, py - 18f, on.name + " returned home!", 0xff8ce06c));
-            return true;
-          }
-        }
-      }
-      return true;
-    }
+        if (squadOpen) { return true; }
       else if (keyCode == KeyEvent.KEYCODE_2) dialogueBranch = 2;
       else if (keyCode == KeyEvent.KEYCODE_3) dialogueBranch = 3;
       return true;
@@ -8303,6 +8271,39 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
     if (skillsOpen) {
       if (action == MotionEvent.ACTION_DOWN && (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty))) skillsOpen = false;
+      return true;
+    }
+    if (squadOpen) {
+      if (action == MotionEvent.ACTION_DOWN) {
+        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { squadOpen = false; return true; }
+        ArrayList<OutpostNpc> squad = getRecruitedSquad();
+        if (squadAllFollowRect.contains(tx, ty)) {
+          for (OutpostNpc on : squad) on.waiting = false;
+          sfxFlags |= SFX_PICKUP; return true;
+        }
+        if (squadAllWaitRect.contains(tx, ty)) {
+          for (OutpostNpc on : squad) on.waiting = true;
+          sfxFlags |= SFX_PICKUP; return true;
+        }
+        if (squadChopToggleRect.contains(tx, ty)) {
+          squadAutoChop = !squadAutoChop;
+          sfxFlags |= SFX_PICKUP; return true;
+        }
+        for (int i = 0; i < squad.size() && i < MAX_SQUAD_SIZE; i++) {
+          OutpostNpc on = squad.get(i);
+          if (squadFollowRects[i].contains(tx, ty)) { on.waiting = !on.waiting; sfxFlags |= SFX_PICKUP; return true; }
+          if (squadPackRects[i].contains(tx, ty)) {
+            openCitizenPack = on; openCompanionPack = null; openChestStructure = null; openTrunkCar = null;
+            chestOpen = true; chestLastFocusedChest = true; squadOpen = false; return true;
+          }
+          if (squadHomeRects[i].contains(tx, ty)) {
+            on.recruited = false; on.waiting = false; on.x = on.homeX; on.y = on.homeY;
+            saveGameState(); sfxFlags |= SFX_PICKUP;
+            floatingTexts.add(new FloatingText(px, py - 18f, on.name + " returned home!", 0xff8ce06c));
+            return true;
+          }
+        }
+      }
       return true;
     }
     if (settingsOpen) {
