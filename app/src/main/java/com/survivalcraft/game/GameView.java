@@ -4531,21 +4531,34 @@ private static boolean isCitySector(int sx, int sy) {
     c.restore();
   }
 
-  private void drawPlayerBat(Canvas c, float x, float y) {
+ private void drawPlayerBat(Canvas c, float x, float y) {
     if (swingTimer > 0f) {
-      float prog = 1f - (swingTimer / SWING_DURATION), r = 13f + (reachLevel - 1) * 3f;
-      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(2.6f);
-      uiPaint.setColor(((int) ((1f - prog) * 180f) << 24) | 0xfff5d4);
+      float prog = 1f - (swingTimer / SWING_DURATION), r = 11f + (reachLevel - 1) * 2f;
+      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(2.2f);
+      uiPaint.setColor(((int) ((1f - prog) * 180f) << 24) | 0xffe6e6);
       arcRect.set(x - r, y - r, x + r, y + r);
       c.drawArc(arcRect, facingRight ? -80f : 100f, (facingRight ? 155f : -155f) * Math.min(1f, prog * 1.4f), false, uiPaint);
       uiPaint.setStyle(Paint.Style.FILL);
     }
     c.save();
-    float ang = (swingTimer > 0f) ? (facingRight ? (-95f + (1f - swingTimer / SWING_DURATION) * 170f) : (275f - (1f - swingTimer / SWING_DURATION) * 170f)) : (facingRight ? -35f : 215f);
-    c.translate(x, y); c.rotate(ang);
-    uiPaint.setColor(0xff23160c); tmpR1.set(-1.5f, -10.5f, 2.5f, 1.5f); c.drawRoundRect(tmpR1, 1.5f, 1.5f, uiPaint);
-    uiPaint.setColor(batLevel >= 2 ? 0xff7e8a99 : 0xff9c6334); tmpR1.set(-0.8f, -9.8f, 1.8f, 0.8f); c.drawRoundRect(tmpR1, 1f, 1f, uiPaint);
-    uiPaint.setColor(batLevel >= 3 ? 0xffffd859 : 0xffc2844b); c.drawRect(-0.5f, -9f, 0.8f, -3f, uiPaint);
+    float swingAng = (swingTimer > 0f) ? (-95f + (1f - swingTimer / SWING_DURATION) * 170f) : 32f;
+    c.translate(x, y);
+    if (!facingRight) c.scale(-1f, 1f);
+    c.rotate(swingAng);
+    // Wooden axe handle
+    uiPaint.setColor(0xff23160c);
+    tmpR1.set(-1.3f, -11.5f, 1.3f, 2.0f);
+    c.drawRoundRect(tmpR1, 1f, 1f, uiPaint);
+    uiPaint.setColor(batLevel >= 3 ? 0xff5e3a1e : 0xff9c6334);
+    c.drawRect(-0.75f, -10.8f, 0.75f, 1.3f, uiPaint);
+    // Axe head collar + steel blade facing forward
+    uiPaint.setColor(0xff262c33);
+    c.drawRect(-2.0f, -12.0f, 3.6f, -7.8f, uiPaint);
+    uiPaint.setColor(batLevel >= 2 ? 0xff8c9aa8 : 0xff6e7a87);
+    c.drawRect(-1.4f, -11.4f, 4.2f, -8.3f, uiPaint);
+    // Gleaming cutting edge (turns gold at Lv.3+)
+    uiPaint.setColor(batLevel >= 3 ? 0xffffd859 : 0xffdce8f5);
+    c.drawRect(3.4f, -12.2f, 5.1f, -7.5f, uiPaint);
     c.restore();
   }
 
@@ -4692,7 +4705,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
       case WEP_WHEAT: return "WHEAT(" + getItemCount(ITEM_WHEAT) + ")";
       case WEP_CARROT: return "CARROT(" + getItemCount(ITEM_CARROT) + ")";
       case WEP_POTATO: return "POTATO(" + getItemCount(ITEM_POTATO) + ")";
-      default: return "BAT";
+      default: return "AXE";
     }
   }
 
@@ -5730,7 +5743,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
     String[] titles; String[] descs; boolean[] ok;
     if (craftPage == 0) {
-      titles = new String[]{"Field Medkit", "Empty Bottles (x2)", "Handmade Pistol", "9mm Ammo (x8)", "Reinforced Bat", "Wooden Spear", "Heavy Sledge", "Flashlight", "Car Repair Kit", "Wooden Bed", "Storage Chest", "Ripped Rags (x2)"};
+      titles = new String[]{"Field Medkit", "Empty Bottles (x2)", "Handmade Pistol", "9mm Ammo (x8)", "Reinforced Axe", "Wooden Spear", "Heavy Sledge", "Flashlight", "Car Repair Kit", "Wooden Bed", "Storage Chest", "Ripped Rags (x2)"};
       descs = new String[]{"2 Rags, 1W", "1M, 1W", "Bench: 4M, 2W, 2S", "Bench: 1M, 1S", "4W, 2S", "3W", "2W, 4S", "Bench: 2M, 1 Batt", "Bench: 5M, 2S", "6W (Sleep/Save)", "4W (Place)", "1W"};
       ok = new boolean[]{
           getItemCount(ITEM_RAGS) >= 2 && wood >= 1, scrap >= 1 && wood >= 1,
@@ -6156,7 +6169,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     int start = currentWeapon;
     for (int step = 1; step <= 13; step++) {
       int next = (start + step) % 13;
-      if (next == WEP_BAT) { currentWeapon = WEP_BAT; floatingTexts.add(new FloatingText(px, py - 15f, "Equipped Bat", 0xffffd859)); sfxFlags |= SFX_PICKUP; return; }
+      if (next == WEP_BAT) { currentWeapon = WEP_BAT; floatingTexts.add(new FloatingText(px, py - 15f, "Equipped Axe", 0xffffd859)); sfxFlags |= SFX_PICKUP; return; }
       else if (next == WEP_SPEAR && getItemCount(ITEM_SPEAR) > 0) { currentWeapon = WEP_SPEAR; floatingTexts.add(new FloatingText(px, py - 15f, "Equipped Spear", 0xffffd859)); sfxFlags |= SFX_PICKUP; return; }
       else if (next == WEP_SLEDGE && getItemCount(ITEM_SLEDGE) > 0) { currentWeapon = WEP_SLEDGE; floatingTexts.add(new FloatingText(px, py - 15f, "Equipped Heavy Sledge", 0xffffd859)); sfxFlags |= SFX_PICKUP; return; }
       else if (next == WEP_PISTOL && !gunList.isEmpty()) { currentWeapon = WEP_PISTOL; equippedGunItem = gunList.get(0); floatingTexts.add(new FloatingText(px, py - 15f, "Equipped " + ITEM_NAMES[equippedGunItem], 0xffffd859)); sfxFlags |= SFX_PICKUP; return; }
@@ -7267,7 +7280,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       else if (i == 1 && scrap >= 1 && wood >= 1) { consumeItem(ITEM_SCRAP, 1); consumeItem(ITEM_WOOD, 1); giveOrDropItem(ITEM_EMPTY_BOTTLE, 2, px, py, "+2 Empty Bottles", 0xff7ad2ff); }
       else if (i == 2 && nearBench && getItemCount(ITEM_PISTOL) == 0 && scrap >= 4 && wood >= 2 && stone >= 2) { consumeItem(ITEM_SCRAP, 4); consumeItem(ITEM_WOOD, 2); consumeItem(ITEM_STONE, 2); giveOrDropItem(ITEM_PISTOL, 1, px, py, "+Handmade Pistol", 0xffffd859); currentWeapon = WEP_PISTOL; equippedGunItem = ITEM_PISTOL; }
       else if (i == 3 && nearBench && scrap >= 1 && stone >= 1) { consumeItem(ITEM_SCRAP, 1); consumeItem(ITEM_STONE, 1); giveOrDropItem(ITEM_AMMO, 8, px, py, "+8 Ammo", 0xffd2dae6); }
-      else if (i == 4 && batLevel < 4 && wood >= 4 && stone >= 2) { consumeItem(ITEM_WOOD, 4); consumeItem(ITEM_STONE, 2); batLevel++; batDamage++; sfxFlags |= SFX_PICKUP; floatingTexts.add(new FloatingText(px, py - 15f, "Bat Lv." + batLevel + "!", 0xffffd859)); }
+      else if (i == 4 && batLevel < 4 && wood >= 4 && stone >= 2) { consumeItem(ITEM_WOOD, 4); consumeItem(ITEM_STONE, 2); batLevel++; batDamage++; sfxFlags |= SFX_PICKUP; floatingTexts.add(new FloatingText(px, py - 15f, "Axe Lv." + batLevel + "!", 0xffffd859)); }
       else if (i == 5 && wood >= 3) { consumeItem(ITEM_WOOD, 3); giveOrDropItem(ITEM_SPEAR, 1, px, py, "+Wooden Spear", 0xffffd859); currentWeapon = WEP_SPEAR; }
       else if (i == 6 && wood >= 2 && stone >= 4) { consumeItem(ITEM_WOOD, 2); consumeItem(ITEM_STONE, 4); giveOrDropItem(ITEM_SLEDGE, 1, px, py, "+Heavy Sledge", 0xffffd859); currentWeapon = WEP_SLEDGE; }
       else if (i == 7 && nearBench && getItemCount(ITEM_FLASHLIGHT) == 0 && scrap >= 2 && getItemCount(ITEM_BATTERY) >= 1) { consumeItem(ITEM_SCRAP, 2); consumeItem(ITEM_BATTERY, 1); giveOrDropItem(ITEM_FLASHLIGHT, 1, px, py, "+Flashlight [L]", 0xffffe27a); hasFlashlight = true; flashlightOn = true; }
@@ -7621,23 +7634,40 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
 
     swingTimer = SWING_DURATION; sfxFlags |= SFX_SWING;
-    int dmg = batDamage + (skillLevel[SK_COMBAT] - 1) / 2;
-    float rng = 32f + (reachLevel - 1) * 7f, kf = 135f + (reachLevel - 1) * 40f, stamDrain = 1f;
+   boolean isAxe = (currentWeapon == WEP_BAT);
+    int dmg = isAxe ? Math.min(2, batDamage) : (batDamage + (skillLevel[SK_COMBAT] - 1) / 2);
+    float rng = isAxe ? (25f + (reachLevel - 1) * 3f) : (32f + (reachLevel - 1) * 7f);
+    float kf = isAxe ? (95f + (reachLevel - 1) * 20f) : (135f + (reachLevel - 1) * 40f);
+    float stamDrain = isAxe ? 6.0f : 1f;
     if (currentWeapon == WEP_SPEAR) { rng = 46f; dmg += 1; kf = 110f; stamDrain = 4.5f; }
     else if (currentWeapon == WEP_SLEDGE) { rng = 30f; dmg += 3; kf = 210f; stamDrain = 11f; }
     stamina = Math.max(0f, stamina - stamDrain);
 
-    int maxHits = (currentWeapon == WEP_SLEDGE ? 3 : 2), hits = 0;
-    for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - px, z.y - py) < rng) {
-      float dx = z.x - px, dy = z.y - py, d = Math.max(0.01f, (float) Math.hypot(dx, dy));
-      damageZombie(z, dmg, (dx / d) * kf, (dy / d) * kf); if (++hits >= maxHits) break;
+    int maxHits = (currentWeapon == WEP_SLEDGE ? 3 : (isAxe ? 1 : 2)), hits = 0;
+    if (isAxe) {
+      Zombie closest = null;
+      float bestD = rng;
+      for (Zombie z : zombies) {
+        if (!z.alive) continue;
+        float d = (float) Math.hypot(z.x - px, z.y - py);
+        if (d < bestD) { bestD = d; closest = z; }
+      }
+      if (closest != null) {
+        float dx = closest.x - px, dy = closest.y - py, d = Math.max(0.01f, bestD);
+        damageZombie(closest, dmg, (dx / d) * kf, (dy / d) * kf);
+        hits = 1;
+      }
+    } else {
+      for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - px, z.y - py) < rng) {
+        float dx = z.x - px, dy = z.y - py, d = Math.max(0.01f, (float) Math.hypot(dx, dy));
+        damageZombie(z, dmg, (dx / d) * kf, (dy / d) * kf); if (++hits >= maxHits) break;
+      }
     }
     if (hits < maxHits) for (GameFactions.FactionNpc fn : factionManager.factionNpcs) if (fn.alive && fn.type == GameFactions.TYPE_RAIDER && Math.hypot(fn.x - px, fn.y - py) < rng) {
       float dx = fn.x - px, dy = fn.y - py, d = Math.max(0.01f, (float) Math.hypot(dx, dy));
       damageRaider(fn, dmg * 5, (dx / d) * kf, (dy / d) * kf); if (++hits >= maxHits) break;
     }
     if (hits > 0) { sfxFlags |= SFX_HIT; shakeTimer = 0.10f; shakeIntensity = (currentWeapon == WEP_SLEDGE ? 2.5f : 1.5f); return; }
-
     for (Animal a : animals) if (a.alive && Math.hypot(a.x - px, a.y - py) < rng) {
       float dx = a.x - px, dy = a.y - py, d = Math.max(0.01f, (float) Math.hypot(dx, dy));
       damageAnimal(a, dmg, (dx / d) * kf * 0.8f, (dy / d) * kf * 0.8f); sfxFlags |= SFX_HIT; return;
