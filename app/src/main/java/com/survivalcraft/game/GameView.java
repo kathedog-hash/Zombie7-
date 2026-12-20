@@ -1133,6 +1133,10 @@ public class GameView extends View {
       for (Long key : choppedTrees) chopArr.put(key);
       root.put("chopped", chopArr);
 
+      JSONArray rubArr = new JSONArray();
+      for (Long key : brokenRubble) rubArr.put(key);
+      root.put("brokenRubble", rubArr);
+
       prefs.edit().putString("saved_run_v1", root.toString()).apply();
       hasSavedRun = true;
     } catch (Throwable ignored) {}
@@ -1400,6 +1404,10 @@ public class GameView extends View {
       JSONArray chopArr = root.optJSONArray("chopped");
       choppedTrees.clear();
       if (chopArr != null) for (int i = 0; i < chopArr.length(); i++) choppedTrees.add(chopArr.getLong(i));
+
+      JSONArray rubArr = root.optJSONArray("brokenRubble");
+      brokenRubble.clear();
+      if (rubArr != null) for (int i = 0; i < rubArr.length(); i++) brokenRubble.add(rubArr.getLong(i));
 
       checkProceduralSpawns();
       for (GameBuildings.Building b : buildingManager.buildings) {
@@ -2438,7 +2446,7 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     itemDrops.clear(); bullets.clear(); acidPuddles.clear(); bloodDecals.clear(); tireTracks.clear();
     particles.clear(); airdrops.clear(); roadEncounters.clear(); radioTowers.clear(); outpostNpcs.clear();
     ponds.clear(); berryBushes.clear(); bolts.clear(); floatingTexts.clear();
-    plantedTrees.clear(); waypoints.clear(); farmCrops.clear(); choppedTrees.clear(); structures.clear();
+   plantedTrees.clear(); waypoints.clear(); farmCrops.clear(); choppedTrees.clear(); brokenRubble.clear(); structures.clear();
     factionManager.factionNpcs.clear();
     factionManager.initCamps();
     buildingManager.buildings.clear();
@@ -6064,7 +6072,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (resources.size() < 8 && (resourceRespawnTimer += dt) >= 14f) {
       resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
-      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f)) resources.add(new Resource(rx, ry, 1));
+     if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f) && !isInClearedCity(rx, ry)) resources.add(new Resource(rx, ry, 1));
     }
 
     for (BerryBush b : berryBushes) {
