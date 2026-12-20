@@ -262,6 +262,7 @@ public class GameView extends View {
   private String bannerSub = null;
   private int bannerColor = 0xff5eff82;
   private float bannerTimer = 0f;
+  private float savedToastTimer = 0f;
 
   // Reload / Magazine system (Set 2)
   private final HashMap<Integer, Integer> gunMagCounts = new HashMap<>();
@@ -2347,7 +2348,7 @@ public class GameView extends View {
 
     bloodMoonActive = false;
     victoryAchieved = false; victoryOpen = false; skillsOpen = false;
-    bannerText = null; bannerSub = null; bannerTimer = 0f;
+    bannerText = null; bannerSub = null; bannerTimer = 0f; savedToastTimer = 0f;
     lightningAlpha = 0f; lightningTimer = 18f;
     airdropTimer = 150f; encounterTimer = 75f; zombieGroanTimer = 6f;
 
@@ -2925,7 +2926,8 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       if (buildMode && health > 0) drawBuildToolbar(c, h, dp);
       if (touchMoving && health > 0) drawJoystick(c, dp);
       if (touchAiming && health > 0 && currentWeapon == WEP_PISTOL && !buildMode) drawAimJoystick(c, dp);
-      if (bannerTimer > 0f && bannerText != null) drawBannerOverlay(c, w, h, dp);
+     if (bannerTimer > 0f && bannerText != null) drawBannerOverlay(c, w, h, dp);
+      if (savedToastTimer > 0f) drawSavedToast(c, w, dp, rSafe);
 
       if (health <= 0) drawGameOverOverlay(c, w, h, dp);
       else if (victoryOpen) drawVictoryModal(c, w, h, dp);
@@ -2939,6 +2941,26 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       else if (bagOpen) drawBackpackModal(c, w, h, dp);
     }
     postInvalidateOnAnimation();
+  }
+  private void drawSavedToast(Canvas c, int w, float dp, float rSafe) {
+    float alpha = Math.min(1f, savedToastTimer / 0.5f);
+    int bgA = (int) (alpha * 215f), fgA = (int) (alpha * 255f);
+    float tw = 60f * dp, th = 19f * dp;
+    float tR = w - rSafe, tL = tR - tw;
+    float tT = (minimapRect.bottom > 0f ? minimapRect.bottom : 92f * dp) + 6f * dp;
+    tmpR1.set(tL, tT, tR, tT + th);
+    uiPaint.setColor((bgA << 24) | 0x162b1c);
+    c.drawRoundRect(tmpR1, 5f * dp, 5f * dp, uiPaint);
+    uiPaint.setStyle(Paint.Style.STROKE);
+    uiPaint.setStrokeWidth(1.2f * dp);
+    uiPaint.setColor((fgA << 24) | 0x5eff82);
+    c.drawRoundRect(tmpR1, 5f * dp, 5f * dp, uiPaint);
+    uiPaint.setStyle(Paint.Style.FILL);
+    uiPaint.setTextAlign(Paint.Align.CENTER);
+    uiPaint.setTextSize(8.8f * dp);
+    uiPaint.setColor((fgA << 24) | 0x8ce06c);
+    c.drawText("Saved ✓", tmpR1.centerX(), tT + 12.8f * dp, uiPaint);
+    uiPaint.setTextAlign(Paint.Align.LEFT);
   }
   private void drawBannerOverlay(Canvas c, int w, int h, float dp) {
     float alpha = Math.min(1f, Math.min(bannerTimer / 0.6f, 1f));
@@ -5593,6 +5615,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (docHarrowHealCd > 0f) docHarrowHealCd = Math.max(0f, docHarrowHealCd - dt);
     if (hornCooldown > 0f) hornCooldown = Math.max(0f, hornCooldown - dt);
     if (bannerTimer > 0f) bannerTimer = Math.max(0f, bannerTimer - dt);
+    if (savedToastTimer > 0f) savedToastTimer = Math.max(0f, savedToastTimer - dt);
     if (lightningAlpha > 0f) lightningAlpha = Math.max(0f, lightningAlpha - dt * 2.2f);
     if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
 
@@ -5620,7 +5643,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         } else if (swingTimer <= 0f) triggerAttack();
       }
     }
-    if ((autoSaveTimer += dt) >= 20.0f) { autoSaveTimer = 0f; saveGameState(); }
+    if ((autoSaveTimer += dt) >= 20.0f) { autoSaveTimer = 0f; saveGameState(); savedToastTimer = 2.2f; }
 
     for (int i = floatingTexts.size() - 1; i >= 0; i--) {
       FloatingText ft = floatingTexts.get(i); ft.y -= 14f * dt; ft.timer -= dt;
@@ -6737,8 +6760,8 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         if (dayTime >= 0.48f) onNewDay();
         dayTime = 0.20f; bloodMoonActive = false; health = Math.min(100, health + 30); stamina = 100f; coldLevel = 0f; wetness = 0f;
         floatingTexts.add(new FloatingText(px, py - 18f, "Slept to Dawn! Saved & Spawn Set", 0xff8ce06c));
-      } else floatingTexts.add(new FloatingText(px, py - 18f, "Spawn Set & Game Saved!", 0xff7ad2ff));
-      sfxFlags |= SFX_PICKUP; saveGameState(); return;
+     } else floatingTexts.add(new FloatingText(px, py - 18f, "Spawn Set & Game Saved!", 0xff7ad2ff));
+      sfxFlags |= SFX_PICKUP; saveGameState(); savedToastTimer = 2.2f; return;
     }
 
     Structure chest = getNearbyChest(px, py, 26f);
