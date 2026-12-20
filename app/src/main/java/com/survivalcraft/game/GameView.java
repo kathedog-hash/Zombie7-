@@ -3867,6 +3867,20 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
 
+    Structure dmgSt = getNearbyDamagedStructure(px, py, 30f);
+    if (dmgSt != null) {
+      int item = getRepairItem(dmgSt);
+      String costTxt = (COST_S[dmgSt.type] > 0 && COST_W[dmgSt.type] == 0) ? "1 Stone"
+          : (COST_W[dmgSt.type] > 0 && COST_S[dmgSt.type] == 0 ? "1 Wood" : "1 Wood/Stone");
+      boolean canAfford = (item >= 0 && getItemCount(item) > 0);
+      String lbl = canAfford
+          ? ((usedKeyboardOrMouse ? "[E] " : "Tap ") + "Repair (" + dmgSt.hp + "/" + dmgSt.maxHp + ") • " + costTxt)
+          : ("Need " + costTxt + " to Repair (" + dmgSt.hp + "/" + dmgSt.maxHp + ")");
+      drawWorldPromptBadge(c, (dmgSt.gx + 0.5f) * GRID_SIZE - cameraX, dmgSt.gy * GRID_SIZE - 6f - cameraY,
+          lbl, canAfford ? 0xff8ce06c : 0xffffa666);
+      uiPaint.setTextAlign(Paint.Align.LEFT); return;
+    }
+
     if (isNearCampfire(px, py, 32f) && hasCookableFood()) {
       drawWorldPromptBadge(c, px - cameraX, py - 18f - cameraY, usedKeyboardOrMouse ? "[E] Cook Food" : "Tap COOK", 0xffffb055);
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
@@ -5278,10 +5292,58 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (st.type == ST_BED && Math.hypot((st.gx + 0.5f) * GRID_SIZE - x, (st.gy + 0.5f) * GRID_SIZE - y) <= radius) return st;
     return null;
   }
-  private Structure getNearbyChest(float x, float y, float radius) {
+ private Structure getNearbyChest(float x, float y, float radius) {
     for (Structure st : structures.values())
       if (st.type == ST_CHEST && Math.hypot((st.gx + 0.5f) * GRID_SIZE - x, (st.gy + 0.5f) * GRID_SIZE - y) <= radius) return st;
     return null;
+  }
+
+  private Structure getNearbyDamagedStructure(float x, float y, float radius) {
+    Structure best = null;
+    float bestD = radius;
+    for (Structure st : structures.values()) {
+      if (st.hp >= st.maxHp) continue;
+      float d = (float) Math.hypot((st.gx + 0.5f) * GRID_SIZE - x, (st.gy + 0.5f) * GRID_SIZE - y);
+      if (d <= bestD) { bestD = d; best = st; }
+    }
+    return best;
+  }
+
+  private int getRepairItem(Structure st) {
+    boolean needsW = COST_W[st.type] > 0, needsS = COST_S[st.type] > 0;
+    if (needsS && !needsW) return ITEM_STONE;
+    if (needsW && !needsS) return ITEM_WOOD;
+    return (wood > 0) ? ITEM_WOOD : (stone > 0 ? ITEM_STONE : -1);
+  }
+
+  private boolean repairStructure(Structure st) {
+    if (st == null || st.hp >= st.maxHp) return false;
+    float cx = (st.gx + 0.5f) * GRID_SIZE, cy = st.gy * GRID_SIZE - 4f;
+    int item = getRepairItem(st);
+    if (item < 0 || !consumeItem(item, 1)) {
+      String need = (COST_S[st.type] > 0 && COST_W[st.type] == 0) ? "1 Stone"
+          : (COST_W[st.type] > 0 && COST_S[st.type] == 0 ? "1 Wood" : "1 Wood/Stone");
+      floatingTexts.add(new FloatingText(cx, cy, "Need " + need + " to Repair!", 0xffffa666));
+      return true;
+    }
+    int heal = Math.max(30, (st.maxHp + 1) / 2);
+    st.hp = Math.min(st.maxHp, st.hp + heal);
+    st.hitFlash = 0f;
+    sfxFlags |= (item == ITEM_STONE ? SFX_STONE : SFX_CHOP);
+    gainSkillXp(SK_BUILDING, 5);
+    saveGameState();
+    floatingTexts.add(new FloatingText(cx, cy,
+        "Repaired " + ST_NAMES[st.type] + " (" + st.hp + "/" + st.maxHp + ")", 0xff8ce06c));
+    return true;
+  }
+
+  private boolean tryRepairStructureAt(float wX, float wY, float maxPlayerDist) {
+    int gx = (int) Math.floor(wX / GRID_SIZE), gy = (int) Math.floor(wY / GRID_SIZE);
+    Structure st = structures.get(gridKey(gx, gy));
+    if (st == null || st.hp >= st.maxHp) return false;
+    float cx = (gx + 0.5f) * GRID_SIZE, cy = (gy + 0.5f) * GRID_SIZE;
+    if (Math.hypot(cx - px, cy - py) > maxPlayerDist) return false;
+    return repairStructure(st);
   }
   private TrashCan getNearbyTrashCan(float x, float y, float radius) {
     for (TrashCan tc : trashCans) if (!tc.searched && Math.hypot(tc.x - x, tc.y - y) <= radius) return tc;
@@ -6660,6 +6722,9 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       return;
     }
 
+    Structure dmgSt = getNearbyDamagedStructure(px, py, 30f);
+    if (dmgSt != null) { repairStructure(dmgSt); return; }
+
     if (tryCookAtCampfire()) { sfxFlags |= SFX_PICKUP; return; }
     TrashCan tc = getNearbyTrashCan(px, py, 24f);
     if (tc != null) { checkTrashCanLoot(tc.x, tc.y); return; }
@@ -7247,7 +7312,11 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (shootBtnRect.contains(tx, ty)) { isShootingButtonHeld = true; shootPointerId = pid; if (currentWeapon == WEP_PISTOL) autoAimAtNearestTarget(); triggerAttack(); return true; }
       if (tx < getWidth() * 0.45f) {
         if (movePointerId == -1) { movePointerId = pid; joyOriginX = tx; joyOriginY = ty; joyX = 0f; joyY = 0f; touchMoving = true; }
-      } else { updateAimTowardWorld(wX, wY); if (buildMode) handleBuildTap(wX, wY); }
+      } else {
+        updateAimTowardWorld(wX, wY);
+        if (buildMode) handleBuildTap(wX, wY);
+        else if (drivenCar == null) tryRepairStructureAt(wX, wY, 38f);
+      }
       return true;
     }
 
