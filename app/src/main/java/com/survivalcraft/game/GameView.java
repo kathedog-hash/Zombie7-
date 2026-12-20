@@ -423,7 +423,7 @@ public class GameView extends View {
   private float wetness = 0f, coldLevel = 0f, coldTickTimer = 0f;
   private float docHarrowHealCd = 0f;
 
-  private boolean hasFlashlight = false, flashlightOn = false;
+  private boolean hasFlashlight = false, flashlightOn = false, carHeadlightsOn = true;
   private float battery = 100f;
   private float gunShootCooldown = 0f;
 
@@ -2335,7 +2335,7 @@ public class GameView extends View {
     disinfectedTimer = 0f; antibioticImmunityTimer = 0f; healingRegenTimer = 0f; healingTickTimer = 0f;
     wetness = 0f; coldLevel = 0f; coldTickTimer = 0f; docHarrowHealCd = 0f;
 
-    hasFlashlight = false; flashlightOn = false; battery = 100f;
+    hasFlashlight = false; flashlightOn = false; battery = 100f; carHeadlightsOn = true;
     currentWeapon = WEP_BAT; equippedGunItem = ITEM_PISTOL;
     gunShootCooldown = 0f; reloadTimer = 0f; reloadingGunItem = -1;
     gunMagCounts.clear();
@@ -4069,9 +4069,11 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     float pSx = px - cameraX, pSy = py - cameraY - 5f;
     punchLightCircle(pSx, pSy, 24f, 0.72f);
 
-    if (drivenCar != null) {
-      float dx = (float) Math.sin(drivenCar.angle), dy = (float) -Math.cos(drivenCar.angle);
-      punchLightCone(pSx, pSy, dx, dy, 245f, 0.44f, 1.0f);
+   if (drivenCar != null) {
+      if (carHeadlightsOn) {
+        float dx = (float) Math.sin(drivenCar.angle), dy = (float) -Math.cos(drivenCar.angle);
+        punchLightCone(pSx, pSy, dx, dy, 245f, 0.44f, 1.0f);
+      }
     } else if (hasFlashlight && flashlightOn && battery > 0f) {
       punchLightCircle(pSx, pSy, 30f, 0.92f);
       punchLightCone(pSx, pSy, aimX, aimY, 122f, 0.38f, 1.0f);
@@ -4339,7 +4341,11 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     minimapRect.set(mL, mT, mL + sz, mT + sz);
     drawMapContents(c, dp, minimapRect, 260f, true);
     drawSettingsButton(c, dp, mL - 36f * dp, mT, 30f * dp, 28f * dp);
-    if (hasFlashlight) {
+   if (drivenCar != null) {
+      lightBtnRect.set(mL - 58f * dp, mT + 34f * dp, mL - 6f * dp, mT + 60f * dp);
+      drawSmallButton(c, dp, lightBtnRect, carHeadlightsOn ? "HL: ON" : "HL: OFF",
+          carHeadlightsOn ? 0xe6695f20 : 0xe61f2937, 8.2f);
+    } else if (hasFlashlight) {
       lightBtnRect.set(mL - 54f * dp, mT + 34f * dp, mL - 6f * dp, mT + 60f * dp);
       drawSmallButton(c, dp, lightBtnRect, (flashlightOn ? "ON " : "") + (int) battery + "%", flashlightOn ? 0xe6695f20 : 0xe629303d, 8.5f);
     } else lightBtnRect.set(0, 0, 0, 0);
@@ -6061,8 +6067,15 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     float activeSprintRange  = bloodMoonActive ? 140f : (zombieMode == 2 ? 90f  : (zombieMode == 1 ? 36f : 0f));
     float activeShambleSpeed = bloodMoonActive ? 29f  : (zombieMode == 2 ? 26f  : ZOMBIE_SHAMBLE_SPEED);
     float activeSprintSpeed  = bloodMoonActive ? 46f  : (zombieMode == 2 ? 42f  : ZOMBIE_SPRINT_SPEED);
-    if (activeComp != null && activeComp.companionId == GameSettlements.COMP_ELENA && !activeComp.downed) {
+   if (activeComp != null && activeComp.companionId == GameSettlements.COMP_ELENA && !activeComp.downed) {
       activeShambleRange *= 0.70f; activeSprintRange *= 0.70f;
+    }
+    if (drivenCar != null && isNightNow) {
+      if (carHeadlightsOn) {
+        activeShambleRange *= 1.15f; activeSprintRange *= 1.10f;
+      } else {
+        activeShambleRange *= 0.45f; activeSprintRange *= 0.45f;
+      }
     }
 
     int aliveCount = 0;
@@ -7063,6 +7076,14 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
   }
 
   private void toggleFlashlight() {
+    if (drivenCar != null) {
+      carHeadlightsOn = !carHeadlightsOn;
+      sfxFlags |= SFX_PICKUP;
+      floatingTexts.add(new FloatingText(px, py - 18f,
+          carHeadlightsOn ? "Headlights ON" : "Headlights OFF (Stealth)",
+          carHeadlightsOn ? 0xffffe27a : 0xff9ec8f5));
+      return;
+    }
     if (!hasFlashlight) { floatingTexts.add(new FloatingText(px, py - 15f, "Craft a Flashlight first!", 0xffff7a7a)); return; }
     if (battery <= 0f) { flashlightOn = false; floatingTexts.add(new FloatingText(px, py - 15f, "No Battery!", 0xffff7a7a)); }
     else { flashlightOn = !flashlightOn; sfxFlags |= SFX_PICKUP; }
