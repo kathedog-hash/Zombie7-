@@ -49,6 +49,27 @@ public class GameView extends View {
   private static final float RENT_INTERVAL_SEC = 45f;
   private static final float RENT_ADJ_RADIUS = 190f;
   private final HashMap<String, float[]> savedBuildingStates = new HashMap<>();
+  private static final int PB_COUNT = 7;
+  private static final int[] PB_TYPES = {
+      GameBuildings.TYPE_APARTMENT, GameBuildings.TYPE_MARKET, GameBuildings.TYPE_GAS_STATION,
+      GameBuildings.TYPE_CLINIC, GameBuildings.TYPE_POLICE, GameBuildings.TYPE_CHURCH, GameBuildings.TYPE_WAREHOUSE
+  };
+  private static final String[] PB_NAMES = {
+      "Apartments", "Market", "Gas & Go", "Hospital", "Police Station", "Church", "Warehouse"
+  };
+  private static final String[] PB_SHORT = {
+      "Apt", "Market", "Gas&Go", "Hosp", "Police", "Church", "Wareh"
+  };
+  private static final float[] PB_W = {96f, 96f, 108f, 96f, 100f, 96f, 104f};
+  private static final float[] PB_H = {74f, 74f, 70f, 74f, 74f, 74f, 74f};
+  private static final int[] PB_COST_W = {14, 16, 14, 16, 16, 18, 14};
+  private static final int[] PB_COST_S = {10, 12, 10, 16, 18, 14, 12};
+  private static final int[] PB_COST_M = {4, 6, 10, 8, 10, 4, 12};
+
+  private boolean placeBuildingMode = false;
+  private int selectedPresetBuilding = 0;
+  private final RectF presetModeBtnRect = new RectF();
+  private final HashSet<String> removedBuildingKeys = new HashSet<>();
 
   private static final String[] ZOMBIE_MODES = {"Peaceful (Ignore)", "Slow Classic", "Relentless Hunt"};
   public static boolean ZOMBIE_IGNORE_PLAYER = true;
@@ -1153,6 +1174,20 @@ public class GameView extends View {
         bStateObj.put(buildingKey(b), a);
       }
       root.put("buildingStates", bStateObj);
+      JSONArray remArr = new JSONArray();
+      for (String rk : removedBuildingKeys) remArr.put(rk);
+      root.put("removedBuildings", remArr);
+
+      JSONArray pbArr = new JSONArray();
+      for (GameBuildings.Building b : buildingManager.buildings) {
+        if (!b.playerBuilt) continue;
+        JSONObject o = new JSONObject();
+        o.put("x", b.x); o.put("y", b.y); o.put("w", b.w); o.put("h", b.h);
+        o.put("t", b.type); o.put("b", b.biome); o.put("n", b.name);
+        o.put("hp", b.hp); o.put("rt", b.rentTimer);
+        pbArr.put(o);
+      }
+      root.put("playerBuildings", pbArr);
 
       prefs.edit().putString("saved_run_v1", root.toString()).apply();
       hasSavedRun = true;
@@ -1396,6 +1431,9 @@ public class GameView extends View {
       JSONArray lbArr = root.optJSONArray("looted");
      lootedBuildingKeys.clear();
     savedBuildingStates.clear();
+    removedBuildingKeys.clear();
+    placeBuildingMode = false;
+    selectedPresetBuilding = 0;
       if (lbArr != null) for (int i = 0; i < lbArr.length(); i++) lootedBuildingKeys.add(lbArr.getString(i));
       JSONArray plbArr = root.optJSONArray("playerLooted");
       playerLootedBuildingKeys.clear();
@@ -1427,6 +1465,31 @@ public class GameView extends View {
       brokenRubble.clear();
       if (rubArr != null) for (int i = 0; i < rubArr.length(); i++) brokenRubble.add(rubArr.getLong(i));
       savedBuildingStates.clear();
+      removedBuildingKeys.clear();
+      JSONArray remArr = root.optJSONArray("removedBuildings");
+      if (remArr != null) {
+        for (int i = 0; i < remArr.length(); i++) removedBuildingKeys.add(remArr.getString(i));
+      }
+
+      JSONArray pbArr = root.optJSONArray("playerBuildings");
+      if (pbArr != null) {
+        for (int i = 0; i < pbArr.length(); i++) {
+          JSONObject o = pbArr.getJSONObject(i);
+          GameBuildings.Building pb = new GameBuildings.Building(
+              (float) o.getDouble("x"), (float) o.getDouble("y"),
+              (float) o.getDouble("w"), (float) o.getDouble("h"),
+              o.optInt("t", GameBuildings.TYPE_APARTMENT),
+              o.optInt("b", GameBuildings.BIOME_CITY),
+              o.optString("n", "Apartments"));
+          pb.playerBuilt = true;
+          pb.restored = true;
+          pb.hp = Math.max(0, Math.min(pb.maxHp, o.optInt("hp", pb.maxHp)));
+          pb.rentTimer = (float) Math.max(0.0, o.optDouble("rt", 0.0));
+          if (!removedBuildingKeys.contains(buildingKey(pb))) {
+            buildingManager.buildings.add(pb);
+          }
+        }
+      }
       JSONObject bStateObj = root.optJSONObject("buildingStates");
       if (bStateObj != null) {
         Iterator<String> bKeys = bStateObj.keys();
@@ -1591,6 +1654,7 @@ public class GameView extends View {
   private boolean addBuildingIfDry(float bx, float by, float bw, float bh, int type, int bBiome, String name) {
     GameBuildings.Building b = new GameBuildings.Building(bx, by, bw, bh, type, bBiome, name);
     boolean cabin = GameBuildings.isCabin(type, bBiome, name);
+    if (removedBuildingKeys.contains(buildingKey(b))) return false;
     if (isInsideAnySafeZone(b.x + b.w / 2f, b.y + b.h / 2f, Math.max(b.w, b.h) / 2f + 24f)) return false;
 
     float pad = cabin ? 48f : 6f;
@@ -1784,6 +1848,141 @@ public class GameView extends View {
       }
     }
     uiPaint.setTextAlign(Paint.Align.LEFT);
+  }
+  private float[] getPresetBuildingTarget(float bw, float bh) {
+    float cx, cy;
+    if (mouseAiming && getHeight() > 0) {
+      float wS = getHeight() / VIRTUAL_HEIGHT;
+      float mwx = cameraX + mouseScreenX / wS, mwy = cameraY + mouseScreenY / wS;
+      float dx = mwx - px, dy = mwy - py, dist = (float) Math.hypot(dx, dy);
+      if (dist > 150f && dist > 0.001f) { mwx = px + (dx / dist) * 150f; mwy = py + (dy / dist) * 150f; }
+      cx = mwx; cy = mwy;
+    } else {
+      cx = px + aimX * 72f;
+      cy = py + aimY * 62f;
+    }
+    float bx = Math.round((cx - bw * 0.5f) / GRID_SIZE) * GRID_SIZE;
+    float by = Math.round((cy - bh * 0.5f) / GRID_SIZE) * GRID_SIZE;
+    return new float[]{bx, by};
+  }
+
+  private boolean isBuildingPlacementValid(float bx, float by, float bw, float bh) {
+    if (isInsideAnySafeZone(bx + bw * 0.5f, by + bh * 0.5f, Math.max(bw, bh) * 0.5f + 16f)) return false;
+    if (px >= bx - 6f && px <= bx + bw + 6f && py >= by - 6f && py <= by + bh + 6f) return false;
+    int gx0 = (int) Math.floor(bx / GRID_SIZE), gx1 = (int) Math.floor((bx + bw) / GRID_SIZE);
+    int gy0 = (int) Math.floor(by / GRID_SIZE), gy1 = (int) Math.floor((by + bh) / GRID_SIZE);
+    for (int gx = gx0; gx <= gx1; gx++) {
+      for (int gy = gy0; gy <= gy1; gy++) {
+        if (isHighwayTile(gx, gy)) return false;
+      }
+    }
+    if (overlapsLakeRect(bx, by, bw, bh)) return false;
+    for (GameBuildings.Building ex : buildingManager.buildings) {
+      if (bx + bw + 6f > ex.x && bx - 6f < ex.x + ex.w && by + bh + 6f > ex.y && by - 6f < ex.y + ex.h) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private void handlePlacePresetBuilding() {
+    int p = Math.max(0, Math.min(PB_COUNT - 1, selectedPresetBuilding));
+    float bw = PB_W[p], bh = PB_H[p];
+    float[] pos = getPresetBuildingTarget(bw, bh);
+    float bx = pos[0], by = pos[1];
+    int cw = PB_COST_W[p], cs = PB_COST_S[p], cm = PB_COST_M[p];
+    if (!isBuildingPlacementValid(bx, by, bw, bh)) {
+      floatingTexts.add(new FloatingText(px, py - 16f, "Can't Build Here (Blocked)!", 0xffff6666));
+      return;
+    }
+    if (wood < cw || stone < cs || scrap < cm) {
+      floatingTexts.add(new FloatingText(px, py - 16f,
+          "Need " + cw + "W " + cs + "S " + cm + "M", 0xffff6666));
+      return;
+    }
+    consumeItem(ITEM_WOOD, cw);
+    consumeItem(ITEM_STONE, cs);
+    consumeItem(ITEM_SCRAP, cm);
+    GameBuildings.Building nb = new GameBuildings.Building(
+        bx, by, bw, bh, PB_TYPES[p], GameBuildings.BIOME_CITY, PB_NAMES[p]);
+    nb.playerBuilt = true;
+    nb.restored = true;
+    nb.hp = nb.maxHp;
+    nb.rentTimer = 0f;
+    removedBuildingKeys.remove(buildingKey(nb));
+    buildingManager.buildings.add(nb);
+    gainSkillXp(SK_BUILDING, 30);
+    sfxFlags |= SFX_CHOP;
+    shakeTimer = 0.14f; shakeIntensity = 1.8f;
+    saveGameState();
+    floatingTexts.add(new FloatingText(bx + bw * 0.5f, by - 6f,
+        "Built " + PB_NAMES[p] + "! ($" + getBaseBuildingRent(PB_TYPES[p]) + "+/cycle)", 0xff5eff82));
+  }
+
+  private boolean handleDemolishBuildingAt(float wX, float wY) {
+    GameBuildings.Building target = null;
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (wX >= b.x - 6f && wX <= b.x + b.w + 6f && wY >= b.y - 6f && wY <= b.y + b.h + 6f) {
+        target = b;
+        break;
+      }
+    }
+    if (target == null) return false;
+    float cx = target.x + target.w * 0.5f, cy = target.y + target.h * 0.5f;
+    if (isInsideAnySafeZone(cx, cy, 8f)) {
+      floatingTexts.add(new FloatingText(cx, target.y - 6f, "Protected Settlement!", 0xffff7a7a));
+      return true;
+    }
+
+    // Drop any chests inside so loot is never lost
+    int gx0 = (int) Math.floor(target.x / GRID_SIZE), gx1 = (int) Math.floor((target.x + target.w) / GRID_SIZE);
+    int gy0 = (int) Math.floor(target.y / GRID_SIZE), gy1 = (int) Math.floor((target.y + target.h) / GRID_SIZE);
+    for (int gx = gx0; gx <= gx1; gx++) {
+      for (int gy = gy0; gy <= gy1; gy++) {
+        Structure st = structures.get(gridKey(gx, gy));
+        if (st != null && st.type == ST_CHEST && st.chestSlots != null) {
+          for (InvSlot cs : st.chestSlots) {
+            if (!cs.isEmpty()) itemDrops.add(new ItemDrop(cx, cy, cs.type, cs.count, 0f));
+          }
+          structures.remove(gridKey(gx, gy));
+        }
+      }
+    }
+
+    int rw = 8, rs = 6, rm = 5, cash = 45;
+    if (target.playerBuilt) {
+      for (int i = 0; i < PB_COUNT; i++) {
+        if (PB_TYPES[i] == target.type) {
+          rw = Math.max(1, (int) (PB_COST_W[i] * 0.6f));
+          rs = Math.max(1, (int) (PB_COST_S[i] * 0.6f));
+          rm = Math.max(1, (int) (PB_COST_M[i] * 0.6f));
+          cash = 0;
+          break;
+        }
+      }
+    } else if (target.type == GameBuildings.TYPE_WAREHOUSE
+        || target.type == GameBuildings.TYPE_POLICE
+        || target.type == GameBuildings.TYPE_GAS_STATION) {
+      rw += 2; rm += 3; cash = 65;
+    }
+
+    giveOrDropItem(ITEM_WOOD, rw, cx, cy, null, 0);
+    giveOrDropItem(ITEM_STONE, rs, cx, cy, null, 0);
+    giveOrDropItem(ITEM_SCRAP, rm, cx, cy, null, 0);
+    if (cash > 0) giveOrDropItem(ITEM_CASH, cash, cx, cy, null, 0);
+
+    String bKey = buildingKey(target);
+    savedBuildingStates.remove(bKey);
+    if (!target.playerBuilt) removedBuildingKeys.add(bKey);
+    buildingManager.buildings.remove(target);
+
+    sfxFlags |= SFX_CHOP;
+    shakeTimer = 0.16f; shakeIntensity = 2.0f;
+    gainSkillXp(SK_BUILDING, 12);
+    saveGameState();
+    String msg = "Demolished +" + rw + "W +" + rs + "S +" + rm + "M" + (cash > 0 ? " +$" + cash : "");
+    floatingTexts.add(new FloatingText(cx, target.y - 6f, msg, 0xffffc44d));
+    return true;
   }
 private void refreshCityBuildingStates() {
     for (GameBuildings.Building b : buildingManager.buildings) {
@@ -3976,9 +4175,32 @@ private static boolean isCitySector(int sx, int sy) {
   }
 
   private void drawBuildPreview(Canvas c) {
-    int[] t = getPreviewGridTarget();
-    float sx = t[0] * GRID_SIZE - cameraX, sy = t[1] * GRID_SIZE - cameraY;
     if (demolishMode) {
+      float checkX = px + aimX * 20f, checkY = py + aimY * 20f;
+      if (mouseAiming && getHeight() > 0) {
+        float wS = getHeight() / VIRTUAL_HEIGHT;
+        checkX = cameraX + mouseScreenX / wS;
+        checkY = cameraY + mouseScreenY / wS;
+      }
+      for (GameBuildings.Building b : buildingManager.buildings) {
+        if (checkX >= b.x - 6f && checkX <= b.x + b.w + 6f && checkY >= b.y - 6f && checkY <= b.y + b.h + 6f) {
+          boolean safe = isInsideAnySafeZone(b.x + b.w * 0.5f, b.y + b.h * 0.5f, 8f);
+          float l = b.x - cameraX, t = b.y - cameraY;
+          uiPaint.setColor(safe ? 0x44888888 : 0x44ff4444);
+          c.drawRect(l, t, l + b.w, t + b.h, uiPaint);
+          uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.6f);
+          uiPaint.setColor(safe ? 0xffcccccc : 0xffff6666);
+          c.drawRect(l, t, l + b.w, t + b.h, uiPaint);
+          uiPaint.setStyle(Paint.Style.FILL);
+          uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(5.8f);
+          drawWorldPromptBadge(c, l + b.w * 0.5f, t + b.h * 0.5f,
+              safe ? "PROTECTED" : "TAP TO DEMOLISH", safe ? 0xffcfd8e6 : 0xffff6b6b);
+          uiPaint.setTextAlign(Paint.Align.LEFT);
+          return;
+        }
+      }
+      int[] t = getPreviewGridTarget();
+      float sx = t[0] * GRID_SIZE - cameraX, sy = t[1] * GRID_SIZE - cameraY;
       boolean hasSt = structures.containsKey(gridKey(t[0], t[1]));
       uiPaint.setColor(hasSt ? 0x66ffaa33 : 0x33ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
       uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
@@ -3986,6 +4208,30 @@ private static boolean isCitySector(int sx, int sy) {
       uiPaint.setStyle(Paint.Style.FILL);
       return;
     }
+
+    if (placeBuildingMode) {
+      int p = Math.max(0, Math.min(PB_COUNT - 1, selectedPresetBuilding));
+      float bw = PB_W[p], bh = PB_H[p];
+      float[] pos = getPresetBuildingTarget(bw, bh);
+      float l = pos[0] - cameraX, t = pos[1] - cameraY;
+      boolean afford = wood >= PB_COST_W[p] && stone >= PB_COST_S[p] && scrap >= PB_COST_M[p];
+      boolean ok = isBuildingPlacementValid(pos[0], pos[1], bw, bh) && afford;
+      uiPaint.setColor(ok ? 0x445eff82 : 0x44ff4444);
+      c.drawRect(l, t, l + bw, t + bh, uiPaint);
+      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.6f);
+      uiPaint.setColor(ok ? 0xff77ff77 : 0xffff6666);
+      c.drawRect(l, t, l + bw, t + bh, uiPaint);
+      uiPaint.setStyle(Paint.Style.FILL);
+      uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(5.5f);
+      drawWorldPromptBadge(c, l + bw * 0.5f, t + bh * 0.5f,
+          PB_NAMES[p] + " • " + PB_COST_W[p] + "W " + PB_COST_S[p] + "S " + PB_COST_M[p] + "M",
+          ok ? 0xff8ce06c : 0xffff7a7a);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      return;
+    }
+
+    int[] t = getPreviewGridTarget();
+    float sx = t[0] * GRID_SIZE - cameraX, sy = t[1] * GRID_SIZE - cameraY;
     boolean ok = isPlacementValid(t[0], t[1]) && wood >= COST_W[selectedStructure] && stone >= COST_S[selectedStructure];
     uiPaint.setColor(ok ? 0x5544ff55 : 0x55ff4444); c.drawRect(sx, sy, sx + GRID_SIZE, sy + GRID_SIZE, uiPaint);
     uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f);
@@ -4868,10 +5114,15 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     gunBtnRect.set(bagBtnRect.left - 5f * dp - wW, y, bagBtnRect.left - 5f * dp, y + bH);
     carBtnRect.set(gunBtnRect.left - 5f * dp - vW, y, gunBtnRect.left - 5f * dp, y + bH);
 
-    if (buildMode && health > 0) {
+if (buildMode && health > 0) {
       demolishBtnRect.set(buildBtnRect.left, y - 28f * dp, buildBtnRect.right, y - 4f * dp);
       drawSmallButton(c, dp, demolishBtnRect, demolishMode ? "SALVAGE:ON" : "SALVAGE", demolishMode ? 0xe68c3232 : 0xe629303d, 8f);
-    } else demolishBtnRect.set(0, 0, 0, 0);
+      presetModeBtnRect.set(buildBtnRect.left, y - 56f * dp, buildBtnRect.right, y - 32f * dp);
+      drawSmallButton(c, dp, presetModeBtnRect, placeBuildingMode ? "MODE: BLD" : "MODE: WALL", placeBuildingMode ? 0xe62b594a : 0xe629303d, 7.6f);
+    } else {
+      demolishBtnRect.set(0, 0, 0, 0);
+      presetModeBtnRect.set(0, 0, 0, 0);
+    }
 
     Car nearbyCar = getNearbyCar(px, py, 28f);
     Car activeCar = (drivenCar != null) ? drivenCar : ((nearbyCar != null && nearbyCar.working) ? nearbyCar : null);
@@ -4918,6 +5169,27 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
   }
 
   private void drawBuildToolbar(Canvas c, int h, float dp) {
+    if (placeBuildingMode) {
+      float bW = Math.min(48f * dp, (availR - pad - (PB_COUNT - 1) * 3f * dp) / PB_COUNT), bH = 46f * dp;
+      float bStartX = Math.max(pad, (availR - (bW * PB_COUNT + (PB_COUNT - 1) * 3f * dp)) / 2f), bTopY = h - bH - pad;
+      for (int i = 0; i < PB_COUNT; i++) {
+        float sx = bStartX + i * (bW + 3f * dp);
+        buildSlotRects[i].set(sx, bTopY, sx + bW, bTopY + bH);
+        boolean sel = (!demolishMode && selectedPresetBuilding == i);
+        boolean afford = wood >= PB_COST_W[i] && stone >= PB_COST_S[i] && scrap >= PB_COST_M[i];
+        drawPanelBox(c, dp, buildSlotRects[i], sel ? 0xf02b5245 : 0xe6222833,
+            sel ? 0xff5eff82 : (afford ? 0xff4e596e : 0xff6e3838), 5f);
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTextSize(7.2f * dp);
+        drawShadowTextCol(c, PB_SHORT[i], buildSlotRects[i].centerX(), bTopY + 13f * dp, dp, sel ? 0xff8ce06c : 0xffffffff);
+        uiPaint.setTextSize(6.0f * dp);
+        drawShadowTextCol(c, PB_COST_W[i] + "W " + PB_COST_S[i] + "S", buildSlotRects[i].centerX(), bTopY + 25f * dp, dp, afford ? 0xffb3f0a8 : 0xffff7a7a);
+        drawShadowTextCol(c, PB_COST_M[i] + "M", buildSlotRects[i].centerX(), bTopY + 34f * dp, dp, scrap >= PB_COST_M[i] ? 0xffcfd8e6 : 0xffff7a7a);
+        drawShadowTextCol(c, "$" + getBaseBuildingRent(PB_TYPES[i]) + "+", buildSlotRects[i].centerX(), bTopY + 42f * dp, dp, 0xffffd859);
+      }
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      return;
+    }
     float pad = 10f * dp, availR = carBtnRect.left - 8f * dp;
     float sW = Math.min(34f * dp, (availR - pad - (ST_COUNT - 1) * 3f * dp) / ST_COUNT), sH = 46f * dp;
     float startX = Math.max(pad, (availR - (sW * ST_COUNT + (ST_COUNT - 1) * 3f * dp)) / 2f), topY = h - sH - pad;
@@ -6943,11 +7215,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     return true;
   }
 
-  private void handleBuildTap(float wX, float wY) {
-    int tGx = (int) Math.floor(wX / GRID_SIZE), tGy = (int) Math.floor(wY / GRID_SIZE);
-    long tKey = gridKey(tGx, tGy);
-    Structure ex = structures.get(tKey);
-    if (demolishMode) {
+  if (demolishMode) {
       if (ex != null) {
         int rw = COST_W[ex.type], rs = COST_S[ex.type];
         if (rw > 0) giveOrDropItem(ITEM_WOOD, rw, wX, wY, null, 0);
@@ -6956,7 +7224,13 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         boolean wasBed = (ex.type == ST_BED); structures.remove(tKey); sfxFlags |= SFX_CHOP;
         if (wasBed) { hasBedSpawn = false; for (Structure st : structures.values()) if (st.type == ST_BED) { hasBedSpawn = true; bedSpawnX = (st.gx + 0.5f) * GRID_SIZE; bedSpawnY = (st.gy + 0.5f) * GRID_SIZE; break; } }
         floatingTexts.add(new FloatingText(wX, wY - 8f, "Salvaged +" + rw + "W +" + rs + "S", 0xffb3f0a8));
-      } else floatingTexts.add(new FloatingText(wX, wY - 8f, "No Structure Here", 0xffffa0a0));
+      } else if (!handleDemolishBuildingAt(wX, wY)) {
+        floatingTexts.add(new FloatingText(wX, wY - 8f, "No Structure or Building Here", 0xffffa0a0));
+      }
+      return;
+    }
+    if (placeBuildingMode) {
+      handlePlacePresetBuilding();
       return;
     }
     int targetGx = tGx, targetGy = tGy;
@@ -7497,7 +7771,13 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_TAB) { bagOpen = true; clearInputState(); return true; }
     if (keyCode == KeyEvent.KEYCODE_L) { toggleFlashlight(); return true; }
     if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_4 && !buildMode) { useHotbarSlot(keyCode - KeyEvent.KEYCODE_1); return true; }
-    if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_9 && buildMode) { selectedStructure = keyCode - KeyEvent.KEYCODE_1; demolishMode = false; return true; }
+    if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_9 && buildMode) {
+      int kIdx = keyCode - KeyEvent.KEYCODE_1;
+      if (placeBuildingMode) { if (kIdx < PB_COUNT) selectedPresetBuilding = kIdx; }
+      else selectedStructure = kIdx;
+      demolishMode = false;
+      return true;
+    }
     if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_F) {
       if (buildMode) { int[] tg = getPreviewGridTarget(); handleBuildTap((tg[0] + 0.5f) * GRID_SIZE, (tg[1] + 0.5f) * GRID_SIZE); } else triggerAttack();
       return true;
@@ -7702,11 +7982,17 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (gunBtnRect.contains(tx, ty)) { cycleNextWeapon(); return true; }
       if (bagBtnRect.contains(tx, ty)) { bagOpen = true; clearInputState(); return true; }
       if (craftBtnRect.contains(tx, ty)) { craftOpen = true; clearInputState(); return true; }
+      if (presetModeBtnRect.contains(tx, ty)) { placeBuildingMode = !placeBuildingMode; demolishMode = false; sfxFlags |= SFX_PICKUP; return true; }
       if (demolishBtnRect.contains(tx, ty)) { demolishMode = !demolishMode; return true; }
-      if (buildBtnRect.contains(tx, ty)) { buildMode = !buildMode; if (!buildMode) demolishMode = false; return true; }
+      if (buildBtnRect.contains(tx, ty)) { buildMode = !buildMode; if (!buildMode) { demolishMode = false; placeBuildingMode = false; } return true; }
       if (hintFadeTimer > 0f && hintRect.contains(tx, ty)) { hintDismissed = true; saveSettingsPrefs(); return true; }
-      if (buildMode) for (int i = 0; i < ST_COUNT; i++) if (buildSlotRects[i].contains(tx, ty)) { selectedStructure = i; demolishMode = false; return true; }
-
+      if (buildMode) {
+        if (placeBuildingMode) {
+          for (int i = 0; i < PB_COUNT; i++) if (buildSlotRects[i].contains(tx, ty)) { selectedPresetBuilding = i; demolishMode = false; return true; }
+        } else {
+          for (int i = 0; i < ST_COUNT; i++) if (buildSlotRects[i].contains(tx, ty)) { selectedStructure = i; demolishMode = false; return true; }
+        }
+      }
       float wS = getHeight() / VIRTUAL_HEIGHT, wX = cameraX + tx / wS, wY = cameraY + ty / wS;
       if (isMouse) {
         if ((e.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0) { buildMode = !buildMode; if (!buildMode) demolishMode = false; return true; }
