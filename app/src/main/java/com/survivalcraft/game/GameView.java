@@ -1435,6 +1435,7 @@ public class GameView extends View {
           JSONObject o = opArr.getJSONObject(i);
           OutpostNpc on = new OutpostNpc(o.getLong("ck"), (float) o.getDouble("x"), (float) o.getDouble("y"),
               o.optBoolean("tr", false), o.optString("n", "Outpost Guard"));
+          spawnSettlementSquadRecruits();
           on.homeX = (float) o.optDouble("hx", on.x);
           on.homeY = (float) o.optDouble("hy", on.y);
           on.wx = on.homeX; on.wy = on.homeY;
@@ -2917,7 +2918,8 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       farmCrops.put(gridKey(fm[0], fm[1]), new FarmCrop(fm[0], fm[1], fm[2], 2, 42f));
     }
 
-    initRadioTowers();
+   initRadioTowers();
+    spawnSettlementSquadRecruits();
     checkProceduralSpawns();
 
     startJeep = new Jeep(35f, 25f);
@@ -2942,7 +2944,26 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     for (int i = 0; i < 5; i++) spawnZombieNearPlayer(260f, 440f);
     for (int i = 0; i < 3; i++) spawnAnimalNearPlayer(45f, 185f);
   }
-
+private void spawnSettlementSquadRecruits() {
+    if (GameSettlements.SETTLEMENTS == null) return;
+    int nameIdx = 0;
+    for (GameSettlements.Settlement st : GameSettlements.SETTLEMENTS) {
+      long sKey = gridKey((int) Math.round(st.cx), (int) Math.round(st.cy));
+      int existing = 0;
+      for (OutpostNpc on : outpostNpcs) {
+        if (on.cityKey == sKey && !on.isTrader) existing++;
+      }
+      if (existing > 0) continue;
+      float[][] offs = {{-36f, 26f}, {36f, 26f}, {0f, 38f}};
+      for (float[] off : offs) {
+        String nm = CITIZEN_NAMES[nameIdx % CITIZEN_NAMES.length];
+        nameIdx++;
+        OutpostNpc rec = new OutpostNpc(sKey, st.cx + off[0], st.cy + off[1], false, nm);
+        rec.gunItem = ITEM_GUN_PATROL9;
+        outpostNpcs.add(rec);
+      }
+    }
+  }
   private void initRadioTowers() {
     radioTowers.clear();
     radioTowers.add(new RadioTower(780f, -640f, BIOME_FOREST, "Forest Tower"));
