@@ -46,6 +46,9 @@ public class GameView extends View {
   private static final float SWING_DURATION = 0.22f;
   private static final float DAY_LENGTH_SECONDS = 260f;
   private static final int CITY_CLEAR_TARGET = 75;
+  private static final float RENT_INTERVAL_SEC = 45f;
+  private static final float RENT_ADJ_RADIUS = 190f;
+  private final HashMap<String, float[]> savedBuildingStates = new HashMap<>();
 
   private static final String[] ZOMBIE_MODES = {"Peaceful (Ignore)", "Slow Classic", "Relentless Hunt"};
   public static boolean ZOMBIE_IGNORE_PLAYER = true;
@@ -1136,6 +1139,20 @@ public class GameView extends View {
       JSONArray rubArr = new JSONArray();
       for (Long key : brokenRubble) rubArr.put(key);
       root.put("brokenRubble", rubArr);
+      JSONObject bStateObj = new JSONObject();
+      for (Map.Entry<String, float[]> en : savedBuildingStates.entrySet()) {
+        float[] v = en.getValue();
+        JSONArray a = new JSONArray();
+        a.put(v[0]); a.put(v[1]); a.put(v[2]);
+        bStateObj.put(en.getKey(), a);
+      }
+      for (GameBuildings.Building b : buildingManager.buildings) {
+        if (!b.restored && !b.playerBuilt && b.hp >= b.maxHp && b.rentTimer <= 0.1f) continue;
+        JSONArray a = new JSONArray();
+        a.put(b.hp); a.put(b.rentTimer); a.put(b.restored ? 1f : 0f);
+        bStateObj.put(buildingKey(b), a);
+      }
+      root.put("buildingStates", bStateObj);
 
       prefs.edit().putString("saved_run_v1", root.toString()).apply();
       hasSavedRun = true;
@@ -1377,7 +1394,8 @@ public class GameView extends View {
       }
 
       JSONArray lbArr = root.optJSONArray("looted");
-      lootedBuildingKeys.clear();
+     lootedBuildingKeys.clear();
+    savedBuildingStates.clear();
       if (lbArr != null) for (int i = 0; i < lbArr.length(); i++) lootedBuildingKeys.add(lbArr.getString(i));
       JSONArray plbArr = root.optJSONArray("playerLooted");
       playerLootedBuildingKeys.clear();
@@ -1408,6 +1426,22 @@ public class GameView extends View {
       JSONArray rubArr = root.optJSONArray("brokenRubble");
       brokenRubble.clear();
       if (rubArr != null) for (int i = 0; i < rubArr.length(); i++) brokenRubble.add(rubArr.getLong(i));
+      savedBuildingStates.clear();
+      JSONObject bStateObj = root.optJSONObject("buildingStates");
+      if (bStateObj != null) {
+        Iterator<String> bKeys = bStateObj.keys();
+        while (bKeys.hasNext()) {
+          String k = bKeys.next();
+          JSONArray a = bStateObj.optJSONArray(k);
+          if (a != null && a.length() >= 3) {
+            savedBuildingStates.put(k, new float[]{
+                (float) a.optDouble(0, 200.0),
+                (float) a.optDouble(1, 0.0),
+                (float) a.optDouble(2, 0.0)
+            });
+          }
+        }
+      }
 
       checkProceduralSpawns();
       for (GameBuildings.Building b : buildingManager.buildings) {
@@ -1578,8 +1612,14 @@ public class GameView extends View {
         && clearedCities.contains(getCityKeyAt(b.x + b.w * 0.5f, b.y + b.h * 0.5f))) {
       b.restored = true;
     }
+   String bKey = buildingKey(b);
+    float[] bs = savedBuildingStates.get(bKey);
+    if (bs != null && bs.length >= 3) {
+      b.hp = Math.max(0, Math.min(b.maxHp, (int) bs[0]));
+      b.rentTimer = Math.max(0f, bs[1]);
+      if (bs[2] > 0.5f) b.restored = true;
+    }
     buildingManager.buildings.add(b);
-    String bKey = buildingKey(b);
     if (lootedBuildingKeys.contains(bKey)) {
       lootedBuildings.add(b);
     } else {
@@ -1588,6 +1628,162 @@ public class GameView extends View {
       spawnBuildingLootChest(b);
     }
     return true;
+  }
+  private boolean isRentableBuilding(GameBuildings.Building b) {
+    if (!b.restored && !b.playerBuilt) return false;
+    return !isInsideAnySafeZone(b.x + b.w * 0.5f, b.y + b.h * 0.5f, 4f);
+  }
+
+  private boolean isResidentialType(int type) {
+    return type == GameBuildings.TYPE_APARTMENT || type == GameBuildings.TYPE_FAMILY_HOUSE
+        || type == GameBuildings.TYPE_CABIN;
+  }
+
+  private int getBaseBuildingRent(int type) {
+    switch (type) {
+      case GameBuildings.TYPE_POLICE: return 30;
+      case GameBuildings.TYPE_GAS_STATION: return 28;
+      case GameBuildings.TYPE_WAREHOUSE: return 26;
+      case GameBuildings.TYPE_MARKET:
+      case GameBuildings.TYPE_DINER: return 24;
+      case GameBuildings.TYPE_CLINIC:
+      case GameBuildings.TYPE_PHARMACY: return 22;
+      case GameBuildings.TYPE_APARTMENT: return 20;
+      case GameBuildings.TYPE_FAMILY_HOUSE:
+      case GameBuildings.TYPE_CABIN: return 18;
+      case GameBuildings.TYPE_CHURCH: return 16;
+      default: return 14;
+    }
+  }
+
+  private int calculateBuildingRent(GameBuildings.Building b, boolean isNight) {
+    float cx = b.x + b.w * 0.5f, cy = b.y + b.h * 0.5f;
+    int houses = 0, markets = 0, gasCount = 0, totalNearby = 0;
+    for (GameBuildings.Building o : buildingManager.buildings) {
+      if (o == b || !isRentableBuilding(o) || o.hp < o.maxHp / 2) continue;
+      float ox = o.x + o.w * 0.5f, oy = o.y + o.h * 0.5f;
+      if (Math.hypot(ox - cx, oy - cy) <= RENT_ADJ_RADIUS) {
+        totalNearby++;
+        if (isResidentialType(o.type)) houses++;
+        else if (o.type == GameBuildings.TYPE_MARKET || o.type == GameBuildings.TYPE_DINER) markets++;
+        else if (o.type == GameBuildings.TYPE_GAS_STATION) gasCount++;
+      }
+    }
+    float rent = getBaseBuildingRent(b.type);
+    if (isResidentialType(b.type)) {
+      if (markets > 0) rent += 10;
+      if (gasCount > 0) rent += 8;
+      if (isNearCampfire(cx, cy, 130f)) rent += 6;
+      rent += Math.min(5, houses) * 4;
+    } else if (b.type == GameBuildings.TYPE_MARKET || b.type == GameBuildings.TYPE_DINER) {
+      rent += Math.min(6, houses) * 8;
+    } else if (b.type == GameBuildings.TYPE_GAS_STATION) {
+      rent += Math.min(4, houses + markets) * 6;
+    }
+    rent *= 1f + Math.min(8, totalNearby) * 0.05f;
+    float waveMult = bloodMoonActive ? 2.0f : (isNight ? 1.5f : 1.0f);
+    return Math.max(1, Math.round(rent * waveMult));
+  }
+
+  private int getTownWealthNear(float wx, float wy) {
+    int wealth = 0;
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (!isRentableBuilding(b) || b.hp < b.maxHp / 2) continue;
+      float bx = b.x + b.w * 0.5f, by = b.y + b.h * 0.5f;
+      if (Math.hypot(bx - wx, by - wy) <= 480f) {
+        if (b.type == GameBuildings.TYPE_MARKET || b.type == GameBuildings.TYPE_POLICE
+            || b.type == GameBuildings.TYPE_GAS_STATION) wealth += 2;
+        else wealth += 1;
+      }
+    }
+    return wealth;
+  }
+
+  private void updateRealEstate(float dt, boolean isNight) {
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (!isRentableBuilding(b)) continue;
+      if (b.hp < b.maxHp / 2) continue; // rent pauses until repaired!
+      b.rentTimer += dt;
+      if (b.rentTimer >= RENT_INTERVAL_SEC) {
+        b.rentTimer -= RENT_INTERVAL_SEC;
+        int payout = calculateBuildingRent(b, isNight);
+        addItem(ITEM_CASH, payout);
+        float cx = b.x + b.w * 0.5f, cy = b.y - 6f;
+        if (Math.hypot(cx - px, (b.y + b.h * 0.5f) - py) < 340f) {
+          String tag = bloodMoonActive ? " (2x!)" : (isNight ? " (1.5x)" : "");
+          floatingTexts.add(new FloatingText(cx, cy, "+$" + payout + " Rent" + tag,
+              bloodMoonActive ? 0xffffd859 : 0xff5eff82));
+          sfxFlags |= SFX_COIN;
+        }
+      }
+    }
+  }
+
+  private GameBuildings.Building getNearbyDamagedBuilding(float x, float y, float radius) {
+    GameBuildings.Building best = null;
+    float bestD = radius;
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (!isRentableBuilding(b) || b.hp >= b.maxHp) continue;
+      float cx = Math.max(b.x, Math.min(x, b.x + b.w));
+      float cy = Math.max(b.y, Math.min(y, b.y + b.h));
+      float d = (float) Math.hypot(x - cx, y - cy);
+      if (d <= bestD) { bestD = d; best = b; }
+    }
+    return best;
+  }
+
+  private boolean repairBuilding(GameBuildings.Building b) {
+    if (b == null || b.hp >= b.maxHp) return false;
+    float cx = b.x + b.w * 0.5f, cy = b.y - 8f;
+    boolean paid = false;
+    if (wood >= 1 && stone >= 1) {
+      consumeItem(ITEM_WOOD, 1); consumeItem(ITEM_STONE, 1); paid = true;
+    } else if (wood >= 2) {
+      consumeItem(ITEM_WOOD, 2); paid = true;
+    } else if (stone >= 2) {
+      consumeItem(ITEM_STONE, 2); paid = true;
+    }
+    if (!paid) {
+      floatingTexts.add(new FloatingText(cx, cy, "Need 1W+1S (or 2W/2S)!", 0xffffa666));
+      return true;
+    }
+    b.hp = Math.min(b.maxHp, b.hp + 60);
+    sfxFlags |= SFX_CHOP;
+    gainSkillXp(SK_BUILDING, 8);
+    saveGameState();
+    floatingTexts.add(new FloatingText(cx, cy,
+        "Repaired " + b.name + " (" + b.hp + "/" + b.maxHp + ")", 0xff8ce06c));
+    return true;
+  }
+
+  private void drawRealEstateOverlays(Canvas c, float viewW, float viewH) {
+    boolean isNight = (dayTime >= 0.50f || dayTime < 0.08f);
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (!isRentableBuilding(b)) continue;
+      float bx = (b.x + b.w * 0.5f) - cameraX;
+      float by = b.y - cameraY - (b.hp < b.maxHp ? 15f : 7f);
+      if (bx < -40 || bx > viewW + 40 || by < -30 || by > viewH + 30) continue;
+
+      if (b.hp < b.maxHp / 2) {
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTextSize(4.6f);
+        drawWorldPromptBadge(c, bx, by, "RENT PAUSED • REPAIR", 0xffff6b6b);
+      } else {
+        float barW = 28f, barH = 3.2f;
+        float prog = Math.max(0f, Math.min(1f, b.rentTimer / RENT_INTERVAL_SEC));
+        uiPaint.setColor(0xcc10151c);
+        c.drawRect(bx - barW * 0.5f - 0.6f, by - 0.6f, bx + barW * 0.5f + 0.6f, by + barH + 0.6f, uiPaint);
+        uiPaint.setColor(prog > 0.8f ? 0xff5eff82 : (bloodMoonActive ? 0xffffd859 : 0xff38bdf8));
+        c.drawRect(bx - barW * 0.5f, by, bx - barW * 0.5f + barW * prog, by + barH, uiPaint);
+        if (Math.hypot((b.x + b.w * 0.5f) - px, (b.y + b.h * 0.5f) - py) < 150f) {
+          uiPaint.setTextAlign(Paint.Align.CENTER);
+          uiPaint.setTextSize(4.4f);
+          drawShadowTextCol(c, "$" + calculateBuildingRent(b, isNight), bx, by - 2f, 0.35f,
+              bloodMoonActive ? 0xffffd859 : 0xff8ce06c);
+        }
+      }
+    }
+    uiPaint.setTextAlign(Paint.Align.LEFT);
   }
 private void refreshCityBuildingStates() {
     for (GameBuildings.Building b : buildingManager.buildings) {
@@ -2587,7 +2783,8 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       double a = random.nextDouble() * Math.PI * 2.0; float d = minD + random.nextFloat() * (maxD - minD);
       float zx = px + (float) Math.cos(a) * d, zy = py + (float) Math.sin(a) * d;
       if (isInsideAnySafeZone(zx, zy, 36f)) continue;
-      if (isInClearedCity(zx, zy)) continue;
+      boolean isNightNowSp = (dayTime >= 0.50f || dayTime < 0.08f);
+      if (isInClearedCity(zx, zy) && !bloodMoonActive && !(isNightNowSp && getTownWealthNear(zx, zy) > 0)) continue;
       int gx = (int) Math.floor(zx / GRID_SIZE), gy = (int) Math.floor(zy / GRID_SIZE);
       if (isSolidImpassable(gx, gy) || structures.containsKey(gridKey(gx, gy)) || overlapsBuilding(zx, zy, 8f)) continue;
       int vis = nextZombieVisual;
@@ -2963,6 +3160,7 @@ private static boolean isCitySector(int sx, int sy) {
       buildingManager.setWorldMood(isNightDraw, raining, survivalSeconds);
       buildingManager.updateAndRender(c, cameraX, cameraY, px, py);
       prepareAndDrawEntities(c, viewW, viewH);
+      drawRealEstateOverlays(c, viewW, viewH);
       drawParticles(c, viewW, viewH);
       drawFishingLineAndBobber(c);
       drawBullets(c);
@@ -3975,6 +4173,16 @@ private static boolean isCitySector(int sx, int sy) {
           ? ((usedKeyboardOrMouse ? "[E] " : "Tap ") + "Repair (" + dmgSt.hp + "/" + dmgSt.maxHp + ") • " + costTxt)
           : ("Need " + costTxt + " to Repair (" + dmgSt.hp + "/" + dmgSt.maxHp + ")");
       drawWorldPromptBadge(c, (dmgSt.gx + 0.5f) * GRID_SIZE - cameraX, dmgSt.gy * GRID_SIZE - 6f - cameraY,
+          lbl, canAfford ? 0xff8ce06c : 0xffffa666);
+      uiPaint.setTextAlign(Paint.Align.LEFT); return;
+    }
+    GameBuildings.Building dmgBld = getNearbyDamagedBuilding(px, py, 24f);
+    if (dmgBld != null) {
+      boolean canAfford = (wood >= 1 && stone >= 1) || wood >= 2 || stone >= 2;
+      String lbl = canAfford
+          ? ((usedKeyboardOrMouse ? "[E] " : "Tap ") + "Repair " + dmgBld.name + " (" + dmgBld.hp + "/" + dmgBld.maxHp + ")")
+          : ("Need 1W+1S (or 2W/2S) to Repair " + dmgBld.name);
+      drawWorldPromptBadge(c, (dmgBld.x + dmgBld.w * 0.5f) - cameraX, dmgBld.y - 12f - cameraY,
           lbl, canAfford ? 0xff8ce06c : 0xffffa666);
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
@@ -5787,6 +5995,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     checkProceduralSpawns();
     checkBuildingScavenge();
     checkBountyCampSpawn();
+    updateRealEstate(dt, isNightNow);
 
     // Random ambient zombie groan
     if (zombies.size() > 0 && (zombieGroanTimer -= dt) <= 0f) {
@@ -6243,6 +6452,22 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
                   sfxFlags |= SFX_CHOP;
                   floatingTexts.add(new FloatingText((sgx + 0.5f) * GRID_SIZE, sgy * GRID_SIZE, ST_NAMES[blk.type] + " Destroyed!", 0xffff4f4f));
                 }
+              } else if (bloodMoonActive || isNightNow) {
+                for (GameBuildings.Building rb : buildingManager.buildings) {
+                  if (!isRentableBuilding(rb) || rb.hp <= 0) continue;
+                  float cxB = Math.max(rb.x, Math.min(z.x, rb.x + rb.w));
+                  float cyB = Math.max(rb.y, Math.min(z.y, rb.y + rb.h));
+                  if (Math.hypot(z.x - cxB, z.y - cyB) <= 14f) {
+                    boolean wasHealthy = (rb.hp >= rb.maxHp / 2);
+                    rb.hp = Math.max(0, rb.hp - z.damage);
+                    z.attackCooldown = 1.25f;
+                    if (wasHealthy && rb.hp < rb.maxHp / 2) {
+                      floatingTexts.add(new FloatingText(rb.x + rb.w * 0.5f, rb.y - 6f,
+                          "Rent Paused: " + rb.name + "!", 0xffff4f4f));
+                    }
+                    break;
+                  }
+                }
               }
             }
           } else if (z.attackCooldown <= 0f) {
@@ -6281,11 +6506,16 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
    boolean inActiveCity = isCityAt(px, py) && !clearedCities.contains(getCityKeyAt(px, py));
     boolean inSafeClearedCity = isInClearedCity(px, py);
-    int zCap = bloodMoonActive ? 50 : (inActiveCity ? 45 : 8);
-    float zDelay = bloodMoonActive ? 0.40f : (inActiveCity ? 0.45f : 3.6f);
-    if (!inSafeClearedCity && aliveCount < zCap && (spawnTimer += dt) >= zDelay) {
+    int townWealth = getTownWealthNear(px, py);
+    boolean waveNearTown = (bloodMoonActive || isNightNow) && townWealth > 0;
+    int wealthCapBonus = waveNearTown ? Math.min(20, townWealth * 2) : 0;
+    int zCap = (bloodMoonActive ? 50 : (inActiveCity ? 45 : 8)) + wealthCapBonus;
+    float zDelay = Math.max(0.28f, (bloodMoonActive ? 0.40f : (inActiveCity ? 0.45f : 3.6f))
+        - (waveNearTown ? Math.min(0.15f, townWealth * 0.015f) : 0f));
+    if ((!inSafeClearedCity || waveNearTown) && aliveCount < zCap && (spawnTimer += dt) >= zDelay) {
       spawnTimer = 0f;
-      spawnZombieNearPlayer(inActiveCity ? 120f : 230f, inActiveCity ? 260f : 420f, inActiveCity || bloodMoonActive);
+      spawnZombieNearPlayer(inActiveCity || waveNearTown ? 120f : 230f,
+          inActiveCity || waveNearTown ? 260f : 420f, inActiveCity || bloodMoonActive);
     }
   }
 
@@ -6888,6 +7118,9 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
     Structure dmgSt = getNearbyDamagedStructure(px, py, 30f);
     if (dmgSt != null) { repairStructure(dmgSt); return; }
+
+    GameBuildings.Building dmgBld = getNearbyDamagedBuilding(px, py, 24f);
+    if (dmgBld != null) { repairBuilding(dmgBld); return; }
 
     if (tryCookAtCampfire()) { sfxFlags |= SFX_PICKUP; return; }
     TrashCan tc = getNearbyTrashCan(px, py, 24f);
