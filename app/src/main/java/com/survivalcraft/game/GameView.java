@@ -7215,7 +7215,11 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     return true;
   }
 
-  if (demolishMode) {
+  private void handleBuildTap(float wX, float wY) {
+    int tGx = (int) Math.floor(wX / GRID_SIZE), tGy = (int) Math.floor(wY / GRID_SIZE);
+    long tKey = gridKey(tGx, tGy);
+    Structure ex = structures.get(tKey);
+    if (demolishMode) {
       if (ex != null) {
         int rw = COST_W[ex.type], rs = COST_S[ex.type];
         if (rw > 0) giveOrDropItem(ITEM_WOOD, rw, wX, wY, null, 0);
