@@ -467,7 +467,19 @@ public class GameView extends View {
   private final float[] snowX = new float[70], snowY = new float[70], snowSpeed = new float[70];
 
   private float hungerDrainTimer = 0f, thirstDrainTimer = 0f, starveDrainTimer = 0f;
-  private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f, factionSpawnTimer = 8f;
+  private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f, factionSpawnTimer = 45f;
+  private static final int MAX_SQUAD_SIZE = 3;
+  private static final String[] CITIZEN_NAMES = {
+      "Alex", "Sam", "Jordan", "Maya", "Eli", "Rosa", "Leo", "Nina", "Cole", "Tess", "Milo", "Zoe"
+  };
+  private final HashSet<GameFactions.FactionNpc> escortingSurvivors = new HashSet<>();
+  private boolean squadOpen = false, squadAutoChop = true;
+  private OutpostNpc openCitizenPack = null;
+  private final RectF squadBtnRect = new RectF();
+  private final RectF[] squadFollowRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] squadPackRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] squadHomeRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF squadAllFollowRect = new RectF(), squadAllWaitRect = new RectF(), squadChopToggleRect = new RectF();
   private long lastFrameNs = 0L;
 
   private volatile boolean musicMuted = false, autoCycle = true, viewVisible = true, audioRunning = false;
@@ -745,13 +757,19 @@ public class GameView extends View {
   }
 
   private static class OutpostNpc {
-    float x, y, homeX, homeY, attackCd = 0f;
+    float x, y, homeX, homeY, wx, wy, wanderTimer = 2f;
+    float attackCd = 0f, chopCd = 0f, hitFlash = 0f, downedTimer = 0f;
     long cityKey;
-    boolean isTrader, facingRight = true;
+    boolean isTrader, facingRight = true, moving = false;
+    boolean recruited = false, waiting = false, downed = false;
+    int hp = 100, maxHp = 100, gunItem = ITEM_GUN_PATROL9;
     String name;
+    InvSlot[] packSlots = new InvSlot[INV_SLOTS];
     OutpostNpc(long cityKey, float x, float y, boolean isTrader, String name) {
-      this.cityKey = cityKey; this.x = x; this.y = y; this.homeX = x; this.homeY = y;
+      this.cityKey = cityKey; this.x = x; this.y = y;
+      this.homeX = x; this.homeY = y; this.wx = x; this.wy = y;
       this.isTrader = isTrader; this.name = name;
+      for (int i = 0; i < INV_SLOTS; i++) packSlots[i] = new InvSlot();
     }
   }
 
@@ -1086,7 +1104,17 @@ public class GameView extends View {
       for (OutpostNpc on : outpostNpcs) {
         JSONObject o = new JSONObject();
         o.put("ck", on.cityKey); o.put("x", on.x); o.put("y", on.y);
+        o.put("hx", on.homeX); o.put("hy", on.homeY);
         o.put("tr", on.isTrader); o.put("n", on.name);
+        o.put("rec", on.recruited); o.put("wait", on.waiting);
+        o.put("hp", on.hp); o.put("gun", on.gunItem);
+        JSONArray pk = new JSONArray();
+        for (int i = 0; i < INV_SLOTS; i++) {
+          JSONObject ps = new JSONObject();
+          ps.put("t", on.packSlots[i].type); ps.put("c", on.packSlots[i].count);
+          pk.put(ps);
+        }
+        o.put("pack", pk);
         opArr.put(o);
       }
       root.put("outposts", opArr);
@@ -1405,8 +1433,24 @@ public class GameView extends View {
       if (opArr != null) {
         for (int i = 0; i < opArr.length(); i++) {
           JSONObject o = opArr.getJSONObject(i);
-          outpostNpcs.add(new OutpostNpc(o.getLong("ck"), (float) o.getDouble("x"), (float) o.getDouble("y"),
-              o.optBoolean("tr", false), o.optString("n", "Outpost Guard")));
+          OutpostNpc on = new OutpostNpc(o.getLong("ck"), (float) o.getDouble("x"), (float) o.getDouble("y"),
+              o.optBoolean("tr", false), o.optString("n", "Outpost Guard"));
+          on.homeX = (float) o.optDouble("hx", on.x);
+          on.homeY = (float) o.optDouble("hy", on.y);
+          on.wx = on.homeX; on.wy = on.homeY;
+          on.recruited = o.optBoolean("rec", false);
+          on.waiting = o.optBoolean("wait", false);
+          on.hp = o.optInt("hp", 100);
+          on.gunItem = o.optInt("gun", ITEM_GUN_PATROL9);
+          JSONArray pk = o.optJSONArray("pack");
+          if (pk != null) {
+            for (int j = 0; j < INV_SLOTS && j < pk.length(); j++) {
+              JSONObject ps = pk.getJSONObject(j);
+              on.packSlots[j].type = ps.optInt("t", -1);
+              on.packSlots[j].count = ps.optInt("c", 0);
+            }
+          }
+          outpostNpcs.add(on);
         }
       }
 
@@ -2220,7 +2264,8 @@ private void refreshCityBuildingStates() {
     return rem < amount;
   }
 
-  private InvSlot[] getOpenContainerSlots() {
+ private InvSlot[] getOpenContainerSlots() {
+    if (openCitizenPack != null) return openCitizenPack.packSlots;
     if (openCompanionPack != null) return openCompanionPack.packSlots;
     if (openChestStructure != null) return openChestStructure.chestSlots;
     if (openTrunkCar != null) {
@@ -2798,7 +2843,8 @@ private void refreshCityBuildingStates() {
     gunMagCounts.clear();
     drivenCar = null; lowFuelMsgCooldown = 0f; hornCooldown = 0f;
     isFishing = false; fishBite = false; fishWaitTimer = 0f; fishBiteWindow = 0f;
-    openChestStructure = null; openTrunkCar = null; openCompanionPack = null;
+    openChestStructure = null; openTrunkCar = null; openCompanionPack = null; openCitizenPack = null;
+    squadOpen = false; squadAutoChop = true; escortingSurvivors.clear();
     activeTalkNpc = null; dialogueOpen = false; tradeOpen = false;
     activeJobId = -1; activeJobProgress = 0;
     trunkPage = 0;
@@ -2832,7 +2878,19 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
     shakeTimer = 0f;
     hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
-    survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f; autoSaveTimer = 0f; factionSpawnTimer = 8f;
+    private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f, factionSpawnTimer = 45f;
+  private static final int MAX_SQUAD_SIZE = 3;
+  private static final String[] CITIZEN_NAMES = {
+      "Alex", "Sam", "Jordan", "Maya", "Eli", "Rosa", "Leo", "Nina", "Cole", "Tess", "Milo", "Zoe"
+  };
+  private final HashSet<GameFactions.FactionNpc> escortingSurvivors = new HashSet<>();
+  private boolean squadOpen = false, squadAutoChop = true;
+  private OutpostNpc openCitizenPack = null;
+  private final RectF squadBtnRect = new RectF();
+  private final RectF[] squadFollowRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] squadPackRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] squadHomeRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF squadAllFollowRect = new RectF(), squadAllWaitRect = new RectF(), squadChopToggleRect = new RectF();
     buildMode = false; demolishMode = false; settingsOpen = false; craftOpen = false; bagOpen = false; chestOpen = false; mapOpen = false;
     hasMoved = false; hasAttacked = false;
     hintFadeTimer = hintDismissed ? 0f : 1.0f;
@@ -3983,10 +4041,13 @@ private static boolean isCitySector(int sx, int sy) {
     }
 
     for (OutpostNpc on : outpostNpcs) {
+      if (on.recruited && drivenCar != null && !on.waiting) continue;
       float sx = on.x - cameraX, sy = on.y - cameraY;
       if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
-      int style = on.isTrader ? 2 : 3;
-      addSpriteItem(on.facingRight ? npcRight[style][0] : npcLeft[style][0], on.y, sx, sy, 5f, 2f, false, false);
+      int style = on.isTrader ? 2 : (on.recruited ? 5 : 3);
+      int fr = on.moving ? (((int) (survivalSeconds * 7f)) % 2) : 0;
+      DrawItem it = addSpriteItem(on.facingRight ? npcRight[style][fr] : npcLeft[style][fr], on.y, sx, sy, 5f, 2f, on.hitFlash > 0f, false);
+      if (on.downed) it.alpha = 150;
     }
 
     for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
@@ -3994,6 +4055,7 @@ private static boolean isCitySector(int sx, int sy) {
       float sx = fn.x - cameraX, sy = fn.y - cameraY;
       if (sx < -24 || sx > viewW + 24 || sy < -24 || sy > viewH + 24) continue;
       int fr = (fn.type == GameFactions.TYPE_RAIDER) ? (((int) (survivalSeconds * 8f)) % 2) : 0;
+      if (escortingSurvivors.contains(fn) && drivenCar != null) continue;
       int style = (fn.type == GameFactions.TYPE_RAIDER) ? (fn.isBountyTarget ? 10 : 1) : 9;
       addSpriteItem(fn.facingRight ? npcRight[style][fr] : npcLeft[style][fr], fn.y, sx, sy, 5f, 2f, fn.hitFlash > 0f, false);
     }
@@ -4107,9 +4169,14 @@ private static boolean isCitySector(int sx, int sy) {
           uiPaint.setColor(0xcc1a1012); c.drawRect(sx - bw / 2f, sy - 18f, sx + bw / 2f, sy - 16f, uiPaint);
           uiPaint.setColor(fn.isBountyTarget ? 0xffffd859 : 0xffff4d4d); c.drawRect(sx - bw / 2f, sy - 18f, sx - bw / 2f + bw * ratio, sy - 16f, uiPaint);
         }
-      } else if (!fn.helped) {
-        uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(6.5f); uiPaint.setColor(0xffffe24d);
-        c.drawText("!", sx, sy - 16f - (float) Math.abs(Math.sin(survivalSeconds * 4f)) * 1.5f, uiPaint);
+     } else if (!fn.helped) {
+        if (escortingSurvivors.contains(fn)) {
+          uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(4.6f);
+          drawWorldPromptBadge(c, sx, sy - 19f, "ESCORT -> CITY", 0xff5eff82);
+        } else {
+          uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(6.5f); uiPaint.setColor(0xffffe24d);
+          c.drawText("!", sx, sy - 16f - (float) Math.abs(Math.sin(survivalSeconds * 4f)) * 1.5f, uiPaint);
+        }
         uiPaint.setTextAlign(Paint.Align.LEFT);
       }
     }
@@ -5982,7 +6049,8 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
   }
   private GameFactions.FactionNpc getNearbySurvivor(float x, float y, float radius) {
     for (GameFactions.FactionNpc fn : factionManager.factionNpcs)
-      if (fn.alive && fn.type == GameFactions.TYPE_SURVIVOR && !fn.helped && Math.hypot(fn.x - x, fn.y - y) <= radius) return fn;
+      if (fn.alive && fn.type == GameFactions.TYPE_SURVIVOR && !fn.helped
+          && !escortingSurvivors.contains(fn) && Math.hypot(fn.x - x, fn.y - y) <= radius) return fn;
     return null;
   }
   private RadioTower getNearbyRadioTower(float x, float y, float radius) {
@@ -6615,9 +6683,22 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     updateNpcs(dt);
 
     if (!isInsideAnySafeZone(px, py, 16f) && (factionSpawnTimer -= dt) <= 0f) {
-      factionSpawnTimer = 18f + random.nextFloat() * 12f;
-      factionManager.spawnFactionEvent(px, py, random);
+      factionSpawnTimer = 110f + random.nextFloat() * 70f;
+      int aliveWildSurv = 0;
+      for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+        if (fn.alive && fn.type == GameFactions.TYPE_SURVIVOR && !fn.helped && !escortingSurvivors.contains(fn)) aliveWildSurv++;
+      }
+      if (aliveWildSurv < 1) {
+        factionManager.spawnFactionEvent(px, py, random);
+        int seen = 0;
+        for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+          if (fn.alive && fn.type == GameFactions.TYPE_SURVIVOR && !fn.helped && !escortingSurvivors.contains(fn)) {
+            if (++seen > 1) fn.alive = false;
+          }
+        }
+      }
     }
+    updateEscortingSurvivors(dt);
 
     for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
       if (!fn.alive) continue;
@@ -7033,18 +7114,74 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
   private void interactWithSurvivor(GameFactions.FactionNpc fn) {
     if (fn == null || fn.helped) return;
-    String dl = fn.dialogue;
-    if (dl.contains("Water")) {
-      if (!consumeItem(ITEM_WATER, 1)) { floatingTexts.add(new FloatingText(fn.x, fn.y - 16f, "Need Water Bottle!", 0xff7ad2ff)); return; }
-    } else if (dl.contains("Bandages")) {
-      if (!consumeItem(ITEM_MEDKIT, 1) && !consumeItem(ITEM_BANDAGE, 1) && !consumeItem(ITEM_RAGS, 1)) { floatingTexts.add(new FloatingText(fn.x, fn.y - 16f, "Need Medkit or Rags!", 0xffff7a7a)); return; }
-    } else {
-      for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - fn.x, z.y - fn.y) < 105f) { floatingTexts.add(new FloatingText(fn.x, fn.y - 16f, "Clear nearby Zombies first!", 0xffffa666)); return; }
+    if (escortingSurvivors.contains(fn)) return;
+    escortingSurvivors.add(fn);
+    sfxFlags |= SFX_PICKUP;
+    floatingTexts.add(new FloatingText(fn.x, fn.y - 20f,
+        clearedCities.isEmpty() ? "Following! Clear a city first!" : "Following! Lead me to a green city!",
+        0xff8ce06c));
+  }
+
+  private void settleSurvivorInCity(GameFactions.FactionNpc fn, long cityKey) {
+    float homeX = px, homeY = py;
+    // Pick a house/building in that city to live beside
+    ArrayList<GameBuildings.Building> homes = new ArrayList<>();
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (b.biome == GameBuildings.BIOME_CITY && getCityKeyAt(b.x + b.w * 0.5f, b.y + b.h * 0.5f) == cityKey) {
+        if (b.type == GameBuildings.TYPE_APARTMENT || b.type == GameBuildings.TYPE_FAMILY_HOUSE || b.type == GameBuildings.TYPE_MARKET) {
+          homes.add(b);
+        }
+      }
     }
-    fn.helped = true; sfxFlags |= SFX_COIN; gainSkillXp(SK_SCAVENGE, 20);
-    floatingTexts.add(new FloatingText(fn.x, fn.y - 20f, "Thank you! Take this!", 0xff8ce06c));
-    if (fn.rewardItem >= 0 && fn.rewardItem < ITEM_COUNT) giveOrDropItem(fn.rewardItem, fn.rewardCount, fn.x, fn.y, "+" + fn.rewardCount + " " + ITEM_NAMES[fn.rewardItem], 0xffffd859);
-    giveOrDropItem(ITEM_CASH, 35, fn.x, fn.y + 4f, "+$35 Cash", 0xff8ce06c);
+    if (!homes.isEmpty()) {
+      GameBuildings.Building hb = homes.get(random.nextInt(homes.size()));
+      homeX = hb.x + hb.w * 0.5f + (random.nextFloat() - 0.5f) * 32f;
+      homeY = hb.y + hb.h + 14f;
+    }
+    String nm = CITIZEN_NAMES[random.nextInt(CITIZEN_NAMES.length)];
+    OutpostNpc cit = new OutpostNpc(cityKey, homeX, homeY, false, nm);
+    cit.gunItem = ITEM_GUN_PATROL9; // basic ~$500-tier 9mm (change to ITEM_GUN_POCKET380 if preferred)
+    outpostNpcs.add(cit);
+
+    fn.helped = true;
+    fn.alive = false;
+    gainSkillXp(SK_SCAVENGE, 40);
+    giveOrDropItem(ITEM_CASH, 50, px, py, null, 0);
+    sfxFlags |= SFX_COIN;
+    showBanner("NEW CITY RESIDENT!", nm + " moved into " + getCityNameAt(px, py) + " (Patrol 9mm)", 0xff5eff82, 4.0f);
+    saveGameState();
+  }
+
+  private void updateEscortingSurvivors(float dt) {
+    if (escortingSurvivors.isEmpty()) return;
+    int slot = 0;
+    Iterator<GameFactions.FactionNpc> it = escortingSurvivors.iterator();
+    while (it.hasNext()) {
+      GameFactions.FactionNpc fn = it.next();
+      if (!fn.alive || fn.helped) { it.remove(); continue; }
+      if (drivenCar != null) {
+        fn.x = px; fn.y = py;
+      } else {
+        float backAng = (float) Math.atan2(-aimY, -aimX) + (slot == 0 ? 0.55f : -0.55f);
+        float wantDist = 48f + slot * 14f;
+        float tx = px + (float) Math.cos(backAng) * wantDist;
+        float ty = py + (float) Math.sin(backAng) * wantDist;
+        float dx = tx - fn.x, dy = ty - fn.y, d = (float) Math.hypot(dx, dy);
+        if (d > 10f) {
+          float spd = (d > 85f) ? 80f : 52f;
+          fn.x += (dx / d) * spd * dt;
+          fn.y += (dy / d) * spd * dt;
+          fn.facingRight = (dx >= 0f);
+          resolveFactionNpcCollision(fn);
+        }
+      }
+      if (isInClearedCity(px, py)) {
+        settleSurvivorInCity(fn, getCityKeyAt(px, py));
+        it.remove();
+        continue;
+      }
+      slot++;
+    }
   }
 
   private void damageAnimal(Animal a, int dmg, float kx, float ky) {
