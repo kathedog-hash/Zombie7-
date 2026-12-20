@@ -105,6 +105,7 @@ public class GameView extends View {
 
   // Vehicle visual types
   private static final int VEH_JEEP = 0, VEH_SEDAN = 1, VEH_POLICE = 2, VEH_PICKUP = 3;
+  private static final float CAR_MAX_FUEL = 250f;
 
   // ===== CONFLICT OF NATIONS: COMMAND CENTER CONSTANTS =====
   private static final int CMD_TAB_UNITS = 0, CMD_TAB_CITIES = 1, CMD_TAB_SUPPORT = 2, CMD_TAB_TECH = 3, CMD_TAB_FACTIONS = 4;
@@ -745,7 +746,7 @@ public class GameView extends View {
   }
 
   private static class Car {
-    float x, y, angle, speed = 0f, fuel = 100f;
+    float x, y, angle, speed = 0f, fuel = CAR_MAX_FUEL;
     float tireAccum = 0f;
     boolean working, isJeep = false, trunkExpanded = false;
     int vehType = VEH_SEDAN;
@@ -2980,9 +2981,9 @@ public class GameView extends View {
       used = true;
     } else if (t == ITEM_GAS_FULL) {
       Car targetCar = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
-      if (targetCar != null && targetCar.working && targetCar.fuel < 99f) {
-        targetCar.fuel = 100f;
-        floatingTexts.add(new FloatingText(px, py - 16f, "Car Refueled (100%)!", 0xff5eff82));
+      if (targetCar != null && targetCar.working && targetCar.fuel < CAR_MAX_FUEL - 1f) {
+        targetCar.fuel = CAR_MAX_FUEL;
+        floatingTexts.add(new FloatingText(px, py - 16f, "Car Refueled (" + (int) CAR_MAX_FUEL + "/" + (int) CAR_MAX_FUEL + ")!", 0xff5eff82));
         used = true;
       } else {
         floatingTexts.add(new FloatingText(px, py - 16f, targetCar == null ? "Stand by a Working Car!" : "Car Fuel Full!", 0xffffa0a0));
@@ -4740,8 +4741,7 @@ public class GameView extends View {
     Car car = getNearbyCar(px, py, 28f);
     if (car != null) {
       String txt = car.working
-          ? (usedKeyboardOrMouse ? ("[E] Drive  [T] Trunk" + (car.fuel < 99f && getItemCount(ITEM_GAS_FULL) > 0 ? "  [R] Gas" : "")) : "Tap DRIVE / TRUNK")
-          : "Need Repair Kit (5M, 2S)";
+          ? (usedKeyboardOrMouse ? ("[E] Drive  [T] Trunk" + (car.fuel < CAR_MAX_FUEL - 1f && getItemCount(ITEM_GAS_FULL) > 0 ? "  [R] Gas" : "")) : "Tap DRIVE / TRUNK")
       drawWorldPromptBadge(c, car.x - cameraX, car.y - 16f - cameraY, txt, car.working ? 0xff7eff98 : 0xffffa666);
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
@@ -5211,21 +5211,22 @@ public class GameView extends View {
   }
 
   private void drawFuelGauge(Canvas c, int w, int h, float dp) {
-    float gW = 136f * dp, gH = 22f * dp, gL = (w - gW) / 2f, gT = h - gH - 12f * dp;
+    float gW = 148f * dp, gH = 22f * dp, gL = (w - gW) / 2f, gT = h - gH - 12f * dp;
     tmpR1.set(gL, gT, gL + gW, gT + gH);
     drawPanelBox(c, dp, tmpR1, 0xe61e2430, 0xff526078, 5f);
-    float fuel = Math.max(0f, Math.min(100f, drivenCar.fuel));
+    float fuel = Math.max(0f, Math.min(CAR_MAX_FUEL, drivenCar.fuel));
+    float pct = fuel / CAR_MAX_FUEL;
     float barL = gL + 38f * dp, barR = gL + gW - 8f * dp, barW = barR - barL;
     uiPaint.setColor(0xff141820); c.drawRoundRect(barL, gT + 6f * dp, barR, gT + gH - 6f * dp, 3f * dp, 3f * dp, uiPaint);
-    int fc = fuel > 40f ? 0xff5eff82 : (fuel > 18f ? 0xffffc44d : 0xffff4d4d);
+    int fc = pct > 0.40f ? 0xff5eff82 : (pct > 0.18f ? 0xffffc44d : 0xffff4d4d);
     if (fuel > 0.5f) {
       uiPaint.setColor(fc);
-      c.drawRoundRect(barL, gT + 6f * dp, barL + barW * (fuel / 100f), gT + gH - 6f * dp, 3f * dp, 3f * dp, uiPaint);
+      c.drawRoundRect(barL, gT + 6f * dp, barL + barW * pct, gT + gH - 6f * dp, 3f * dp, 3f * dp, uiPaint);
     }
     uiPaint.setTextSize(8.2f * dp);
     drawShadowTextCol(c, "FUEL", gL + 6f * dp, gT + 14.5f * dp, dp, fc);
-    uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.5f * dp);
-    drawShadowText(c, (int) fuel + "%", (barL + barR) / 2f, gT + 14f * dp, dp);
+    uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.2f * dp);
+    drawShadowText(c, (int) fuel + "/" + (int) CAR_MAX_FUEL, (barL + barR) / 2f, gT + 14f * dp, dp);
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
 
@@ -5518,7 +5519,7 @@ public class GameView extends View {
         hornBtnRect.set(bagBtnRect.left, y - 28f * dp, bagBtnRect.right, y - 4f * dp);
         drawSmallButton(c, dp, hornBtnRect, usedKeyboardOrMouse ? "HORN [H]" : "HORN", 0xe6524222, 8f);
       } else hornBtnRect.set(0, 0, 0, 0);
-      if (activeCar.fuel < 99f) {
+      if (activeCar.fuel < CAR_MAX_FUEL - 1f) {
         chargeCarBtnRect.set(gunBtnRect.left, y - 28f * dp, gunBtnRect.right, y - 4f * dp);
         boolean hasGas = getItemCount(ITEM_GAS_FULL) > 0 || getNearbyGasPump(activeCar.x, activeCar.y, 38f) != null;
         drawSmallButton(c, dp, chargeCarBtnRect, usedKeyboardOrMouse ? "GAS+ [R]" : "GAS+", hasGas ? 0xe62d6635 : 0xe64d2b2b, 8f);
@@ -8114,18 +8115,23 @@ public class GameView extends View {
     GameSettlements.Npc activeComp = settlementManager.getActiveCompanion();
     if (drivenCar != null) {
       GameBuildings.Building pump = getNearbyGasPump(px, py, 36f);
-      if (pump != null && drivenCar.fuel < 99.5f && pump.fuelReserve > 0.5f) {
-        float add = Math.min(18f * dt, Math.min(100f - drivenCar.fuel, pump.fuelReserve));
+      if (pump != null && drivenCar.fuel < CAR_MAX_FUEL - 0.5f && pump.fuelReserve > 0.5f) {
+        float add = Math.min(45f * dt, Math.min(CAR_MAX_FUEL - drivenCar.fuel, pump.fuelReserve));
         drivenCar.fuel += add; pump.fuelReserve -= add;
       }
-      float carSpeed = 125f + (skillLevel[SK_DRIVING] - 1) * 6f;
+      int pgxCar = (int) Math.floor(px / GRID_SIZE), pgyCar = (int) Math.floor(py / GRID_SIZE);
+      boolean onRoad = isHighwayTile(pgxCar, pgyCar) || (isCityTile(pgxCar, pgyCar) && isCityRoad((pgxCar + 8) & 15, (pgyCar + 8) & 15));
+      float carSpeed = 190f + (skillLevel[SK_DRIVING] - 1) * 10f + (onRoad ? 35f : 0f);
       if (moving && drivenCar.fuel > 0f) {
         float ox = px, oy = py;
-        float fuelRate = 1.2f * Math.max(0.55f, 1f - (skillLevel[SK_DRIVING] - 1) * 0.06f);
+        float fuelRate = 0.85f * Math.max(0.55f, 1f - (skillLevel[SK_DRIVING] - 1) * 0.06f);
         if (activeComp != null && activeComp.companionId == GameSettlements.COMP_MAYA) fuelRate *= 0.75f;
         drivenCar.fuel = Math.max(0f, drivenCar.fuel - fuelRate * dt);
-        px += moveX * carSpeed * dt; resolvePlayerCollisions(true);
-        py += moveY * carSpeed * dt; resolvePlayerCollisions(true);
+        float stepX = moveX * carSpeed * dt * 0.5f, stepY = moveY * carSpeed * dt * 0.5f;
+        for (int s = 0; s < 2; s++) {
+          px += stepX; resolvePlayerCollisions(true);
+          py += stepY; resolvePlayerCollisions(true);
+        }
         drivenCar.x = px; drivenCar.y = py; hasMoved = true;
 
         float targetAng = (float) Math.atan2(moveX, -moveY);
@@ -9442,7 +9448,7 @@ public class GameView extends View {
     Car c = getNearbyCar(px, py, 28f);
     if (c != null) {
       if (c.working) { drivenCar = c; px = c.x; py = c.y; floatingTexts.add(new FloatingText(px, py - 15f, "Driving! [H] Horn", 0xff5eff82)); }
-      else if (consumeItem(ITEM_REPAIRKIT, 1)) { c.working = true; c.fuel = 100f; sfxFlags |= SFX_PICKUP; gainSkillXp(SK_DRIVING, 25); floatingTexts.add(new FloatingText(c.x, c.y - 15f, "Car Repaired!", 0xff5eff82)); }
+      else if (consumeItem(ITEM_REPAIRKIT, 1)) { c.working = true; c.fuel = CAR_MAX_FUEL; sfxFlags |= SFX_PICKUP; gainSkillXp(SK_DRIVING, 25); floatingTexts.add(new FloatingText(c.x, c.y - 15f, "Car Repaired!", 0xff5eff82)); }
       else floatingTexts.add(new FloatingText(c.x, c.y - 15f, "Need Car Repair Kit!", 0xffff7a7a));
       return;
     }
@@ -9466,19 +9472,18 @@ public class GameView extends View {
     openCitizenPack = null; openCompanionPack = null; openChestStructure = null; openTrunkCar = target; trunkPage = 0; chestOpen = true; chestLastFocusedChest = true; clearInputState();
   }
 
-  private void tryChargeCarWithBattery() {
+ private void tryChargeCarWithBattery() {
     Car target = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
     if (target == null || !target.working) { floatingTexts.add(new FloatingText(px, py - 15f, "No Working Car Nearby", 0xffffa0a0)); return; }
-    if (target.fuel >= 99f) { floatingTexts.add(new FloatingText(px, py - 15f, "Car Fuel Full!", 0xffd5dde8)); return; }
+    if (target.fuel >= CAR_MAX_FUEL - 1f) { floatingTexts.add(new FloatingText(px, py - 15f, "Car Fuel Full!", 0xffd5dde8)); return; }
     GameBuildings.Building pump = getNearbyGasPump(target.x, target.y, 38f);
     if (pump != null && pump.fuelReserve > 1f) {
-      float take = Math.min(100f - target.fuel, pump.fuelReserve); target.fuel = Math.min(100f, target.fuel + take); pump.fuelReserve -= take;
-      sfxFlags |= SFX_PICKUP; floatingTexts.add(new FloatingText(px, py - 16f, "Pumped Gas (" + (int) target.fuel + "%)", 0xff5eff82)); return;
+      float take = Math.min(CAR_MAX_FUEL - target.fuel, pump.fuelReserve); target.fuel = Math.min(CAR_MAX_FUEL, target.fuel + take); pump.fuelReserve -= take;
+      sfxFlags |= SFX_PICKUP; floatingTexts.add(new FloatingText(px, py - 16f, "Pumped Gas (" + (int) target.fuel + "/" + (int) CAR_MAX_FUEL + ")", 0xff5eff82)); return;
     }
-    if (consumeItem(ITEM_GAS_FULL, 1)) { target.fuel = 100f; giveOrDropItem(ITEM_GAS_EMPTY, 1, px, py, null, 0); sfxFlags |= SFX_PICKUP; floatingTexts.add(new FloatingText(px, py - 16f, "Car Refueled (100%)!", 0xff5eff82)); }
+    if (consumeItem(ITEM_GAS_FULL, 1)) { target.fuel = CAR_MAX_FUEL; giveOrDropItem(ITEM_GAS_EMPTY, 1, px, py, null, 0); sfxFlags |= SFX_PICKUP; floatingTexts.add(new FloatingText(px, py - 16f, "Car Refueled (" + (int) CAR_MAX_FUEL + "/" + (int) CAR_MAX_FUEL + ")!", 0xff5eff82)); }
     else floatingTexts.add(new FloatingText(px, py - 16f, "Need Full Gas Can!", 0xffff7a7a));
   }
-
   private int addItemToSlotsCount(InvSlot[] slots, int type, int amount) {
     if (slots == null || amount <= 0) return 0;
     int rem = amount, maxS = ITEM_MAX_STACK[type];
