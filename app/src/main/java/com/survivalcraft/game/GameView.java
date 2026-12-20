@@ -216,7 +216,7 @@ public class GameView extends View {
       ITEM_GUN_POLICE, ITEM_GUN_ASSAULT, ITEM_GUN_BATTLE, ITEM_GUN_SNIPER, ITEM_GUN_RAILGUN
   };
   private static final int[] SHOP_GUN_PRICES = {
-      180, 450, 600, 1000, 1500, 3000, 4500, 5500, 6500, 9500
+      500, 2500, 3500, 4500, 6500, 8000, 9500, 12500, 19500, 25000
   };
   private static final String[] JOB_TITLES = {
       "Clear 5 Zombies", "Deliver 8 Wood", "Deliver 6 Stone",
