@@ -470,7 +470,7 @@ public class GameView extends View {
   private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f, factionSpawnTimer = 45f;
   private static final int MAX_SQUAD_SIZE = 3;
   private static final String[] CITIZEN_NAMES = {
-      "Alex", "Sam", "Jordan", "Maya", "Eli", "Rosa", "Leo", "Nina", "Cole", "Tess", "Milo", "Zoe"
+      "oz", "Sam", "10k", "Maya", "Eli", "Rosa", "bubba", "Nina", "C-cole", "Tes", "Milo", "Zoe"
   };
   private final HashSet<GameFactions.FactionNpc> escortingSurvivors = new HashSet<>();
   private boolean squadOpen = false, squadAutoChop = true;
@@ -2878,19 +2878,7 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
     shakeTimer = 0f;
     hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
-    private float survivalSeconds = 0f, spawnTimer = 0f, animalSpawnTimer = 0f, resourceRespawnTimer = 0f, autoSaveTimer = 0f, factionSpawnTimer = 45f;
-  private static final int MAX_SQUAD_SIZE = 3;
-  private static final String[] CITIZEN_NAMES = {
-      "Alex", "Sam", "Jordan", "Maya", "Eli", "Rosa", "Leo", "Nina", "Cole", "Tess", "Milo", "Zoe"
-  };
-  private final HashSet<GameFactions.FactionNpc> escortingSurvivors = new HashSet<>();
-  private boolean squadOpen = false, squadAutoChop = true;
-  private OutpostNpc openCitizenPack = null;
-  private final RectF squadBtnRect = new RectF();
-  private final RectF[] squadFollowRects = {new RectF(), new RectF(), new RectF()};
-  private final RectF[] squadPackRects = {new RectF(), new RectF(), new RectF()};
-  private final RectF[] squadHomeRects = {new RectF(), new RectF(), new RectF()};
-  private final RectF squadAllFollowRect = new RectF(), squadAllWaitRect = new RectF(), squadChopToggleRect = new RectF();
+   survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f; autoSaveTimer = 0f; factionSpawnTimer = 45f;
     buildMode = false; demolishMode = false; settingsOpen = false; craftOpen = false; bagOpen = false; chestOpen = false; mapOpen = false;
     hasMoved = false; hasAttacked = false;
     hintFadeTimer = hintDismissed ? 0f : 1.0f;
