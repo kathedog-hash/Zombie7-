@@ -2076,16 +2076,21 @@ public class GameView extends View {
     else floatingTexts.add(new FloatingText(px, py - 16f, getItemCount(ITEM_EMPTY_BOTTLE) > 0 ? "Fill Empty Bottle at Lake!" : "No Water Bottle!", 0xffffa0a0));
   }
 
-  private void useHotbarSlot(int hbIdx) {
+ private void useHotbarSlot(int hbIdx) {
     if (hbIdx < 0 || hbIdx >= HOTBAR_SLOTS) return;
     int t = hotbarItems[hbIdx];
     if (t < 0) return;
     int invIdx = findFirstItemSlot(t);
-    if (invIdx < 0) { floatingTexts.add(new FloatingText(px, py - 16f, "Out of " + ITEM_NAMES[t], 0xffffa0a0)); return; }
+    if (invIdx < 0) {
+      hotbarItems[hbIdx] = -1;
+      sfxFlags |= SFX_PICKUP;
+      saveGameState();
+      floatingTexts.add(new FloatingText(px, py - 16f, "Unpinned " + ITEM_NAMES[t] + " (H" + (hbIdx + 1) + ")", 0xffffa666));
+      return;
+    }
     if (isHoldableItem(t)) holdInventorySlot(invIdx);
     else useInventorySlot(invIdx);
   }
-
   private boolean isItemPinned(int type) {
     for (int i = 0; i < HOTBAR_SLOTS; i++) if (hotbarItems[i] == type) return true;
     return false;
