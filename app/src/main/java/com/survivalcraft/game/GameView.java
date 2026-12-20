@@ -4742,6 +4742,7 @@ public class GameView extends View {
     if (car != null) {
       String txt = car.working
           ? (usedKeyboardOrMouse ? ("[E] Drive  [T] Trunk" + (car.fuel < CAR_MAX_FUEL - 1f && getItemCount(ITEM_GAS_FULL) > 0 ? "  [R] Gas" : "")) : "Tap DRIVE / TRUNK")
+          : "Need Repair Kit (5M, 2S)";
       drawWorldPromptBadge(c, car.x - cameraX, car.y - 16f - cameraY, txt, car.working ? 0xff7eff98 : 0xffffa666);
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
