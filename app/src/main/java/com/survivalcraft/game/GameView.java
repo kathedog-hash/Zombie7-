@@ -3881,8 +3881,12 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
 
+    
     if (isNearCampfire(px, py, 32f) && hasCookableFood()) {
-      drawWorldPromptBadge(c, px - cameraX, py - 18f - cameraY, usedKeyboardOrMouse ? "[E] Cook Food" : "Tap COOK", 0xffffb055);
+      int totalCook = getItemCount(ITEM_RAW_MEAT) + getItemCount(ITEM_RAW_FISH)
+          + getItemCount(ITEM_POTATO) + (getItemCount(ITEM_WHEAT) / 2);
+      drawWorldPromptBadge(c, px - cameraX, py - 18f - cameraY,
+          (usedKeyboardOrMouse ? "[E] Cook All (" : "Tap COOK ALL (") + totalCook + ")", 0xffffb055);
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
 
@@ -5456,11 +5460,35 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
   private boolean tryCookAtCampfire() {
     if (!isNearCampfire(px, py, 36f)) return false;
-    if (consumeItem(ITEM_RAW_MEAT, 1)) { giveOrDropItem(ITEM_COOKED_MEAT, 1, px, py, "+1 Cooked Meat", 0xffffbe55); return true; }
-    if (consumeItem(ITEM_RAW_FISH, 1)) { giveOrDropItem(ITEM_COOKED_FISH, 1, px, py, "+1 Cooked Fish", 0xffffbe55); return true; }
-    if (consumeItem(ITEM_POTATO, 1)) { giveOrDropItem(ITEM_BAKED_POTATO, 1, px, py, "+1 Baked Potato", 0xffffd859); return true; }
-    if (consumeItem(ITEM_WHEAT, 2)) { giveOrDropItem(ITEM_BREAD, 1, px, py, "+1 Fresh Bread", 0xffffd859); return true; }
-    return false;
+    boolean cookedAny = false;
+    float yOff = 0f;
+
+    int meat = getItemCount(ITEM_RAW_MEAT);
+    if (meat > 0 && consumeItem(ITEM_RAW_MEAT, meat)) {
+      giveOrDropItem(ITEM_COOKED_MEAT, meat, px, py, null, 0);
+      floatingTexts.add(new FloatingText(px, py - 10f - yOff, "+" + meat + " Cooked Meat", 0xffffbe55));
+      yOff += 9f; cookedAny = true;
+    }
+    int fish = getItemCount(ITEM_RAW_FISH);
+    if (fish > 0 && consumeItem(ITEM_RAW_FISH, fish)) {
+      giveOrDropItem(ITEM_COOKED_FISH, fish, px, py, null, 0);
+      floatingTexts.add(new FloatingText(px, py - 10f - yOff, "+" + fish + " Cooked Fish", 0xffffbe55));
+      yOff += 9f; cookedAny = true;
+    }
+    int pot = getItemCount(ITEM_POTATO);
+    if (pot > 0 && consumeItem(ITEM_POTATO, pot)) {
+      giveOrDropItem(ITEM_BAKED_POTATO, pot, px, py, null, 0);
+      floatingTexts.add(new FloatingText(px, py - 10f - yOff, "+" + pot + " Baked Potato", 0xffffd859));
+      yOff += 9f; cookedAny = true;
+    }
+    int loaves = getItemCount(ITEM_WHEAT) / 2;
+    if (loaves > 0 && consumeItem(ITEM_WHEAT, loaves * 2)) {
+      giveOrDropItem(ITEM_BREAD, loaves, px, py, null, 0);
+      floatingTexts.add(new FloatingText(px, py - 10f - yOff, "+" + loaves + " Fresh Bread", 0xffffd859));
+      cookedAny = true;
+    }
+    if (cookedAny) saveGameState();
+    return cookedAny;
   }
 
   private boolean isBuildingLooted(GameBuildings.Building b) { return playerLootedBuildingKeys.contains(buildingKey(b)); }
