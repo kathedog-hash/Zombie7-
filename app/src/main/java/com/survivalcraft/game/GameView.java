@@ -46,7 +46,7 @@ public class GameView extends View {
   private static final float SWING_DURATION = 0.22f;
   private static final float DAY_LENGTH_SECONDS = 260f;
   private static final int CITY_CLEAR_TARGET = 75;
-  private static final float RENT_INTERVAL_SEC = 45f;
+  private static final float RENT_INTERVAL_SEC = 120f;
   private static final float RENT_ADJ_RADIUS = 190f;
   private final HashMap<String, float[]> savedBuildingStates = new HashMap<>();
   private static final int PB_COUNT = 7;
@@ -1705,18 +1705,18 @@ public class GameView extends View {
 
   private int getBaseBuildingRent(int type) {
     switch (type) {
-      case GameBuildings.TYPE_POLICE: return 30;
-      case GameBuildings.TYPE_GAS_STATION: return 28;
-      case GameBuildings.TYPE_WAREHOUSE: return 26;
+      case GameBuildings.TYPE_POLICE: return 4;
+      case GameBuildings.TYPE_GAS_STATION: return 4;
+      case GameBuildings.TYPE_WAREHOUSE: return 3;
       case GameBuildings.TYPE_MARKET:
-      case GameBuildings.TYPE_DINER: return 24;
+      case GameBuildings.TYPE_DINER: return 3;
       case GameBuildings.TYPE_CLINIC:
-      case GameBuildings.TYPE_PHARMACY: return 22;
-      case GameBuildings.TYPE_APARTMENT: return 20;
+      case GameBuildings.TYPE_PHARMACY: return 2;
+      case GameBuildings.TYPE_APARTMENT: return 2;
       case GameBuildings.TYPE_FAMILY_HOUSE:
-      case GameBuildings.TYPE_CABIN: return 18;
-      case GameBuildings.TYPE_CHURCH: return 16;
-      default: return 14;
+      case GameBuildings.TYPE_CABIN: return 1;
+      case GameBuildings.TYPE_CHURCH: return 1;
+      default: return 1;
     }
   }
 
@@ -1735,17 +1735,17 @@ public class GameView extends View {
     }
     float rent = getBaseBuildingRent(b.type);
     if (isResidentialType(b.type)) {
-      if (markets > 0) rent += 10;
-      if (gasCount > 0) rent += 8;
-      if (isNearCampfire(cx, cy, 130f)) rent += 6;
-      rent += Math.min(5, houses) * 4;
+      if (markets > 0) rent += 1;
+      if (gasCount > 0) rent += 1;
+      if (isNearCampfire(cx, cy, 130f)) rent += 1;
+      if (houses >= 3) rent += 1;
     } else if (b.type == GameBuildings.TYPE_MARKET || b.type == GameBuildings.TYPE_DINER) {
-      rent += Math.min(6, houses) * 8;
+      rent += Math.min(3, houses);
     } else if (b.type == GameBuildings.TYPE_GAS_STATION) {
-      rent += Math.min(4, houses + markets) * 6;
+      rent += Math.min(2, houses + markets);
     }
-    rent *= 1f + Math.min(8, totalNearby) * 0.05f;
-    float waveMult = bloodMoonActive ? 2.0f : (isNight ? 1.5f : 1.0f);
+    rent *= 1f + Math.min(8, totalNearby) * 0.02f;
+    float waveMult = bloodMoonActive ? 1.5f : (isNight ? 1.25f : 1.0f);
     return Math.max(1, Math.round(rent * waveMult));
   }
 
