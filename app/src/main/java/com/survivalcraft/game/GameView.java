@@ -45,7 +45,7 @@ public class GameView extends View {
   private static final float GRID_SIZE = 16f;
   private static final float SWING_DURATION = 0.22f;
   private static final float DAY_LENGTH_SECONDS = 260f;
-  private static final int CITY_CLEAR_TARGET = 40;
+  private static final int CITY_CLEAR_TARGET = 75;
 
   private static final String[] ZOMBIE_MODES = {"Peaceful (Ignore)", "Slow Classic", "Relentless Hunt"};
   public static boolean ZOMBIE_IGNORE_PLAYER = true;
@@ -278,7 +278,7 @@ public class GameView extends View {
   private float hornCooldown = 0f;
   private float lightningAlpha = 0f;
   private float lightningTimer = 18f;
-  private float airdropTimer = 160f;
+  private float airdropTimer = 360f;
   private float encounterTimer = 85f;
   private float zombieGroanTimer = 6f;
 
@@ -2412,7 +2412,7 @@ private void refreshCityBuildingStates() {
     victoryAchieved = false; victoryOpen = false; skillsOpen = false;
     bannerText = null; bannerSub = null; bannerTimer = 0f; savedToastTimer = 0f;
     lightningAlpha = 0f; lightningTimer = 18f;
-    airdropTimer = 150f; encounterTimer = 75f; zombieGroanTimer = 6f;
+    airdropTimer = 360f; encounterTimer = 75f; zombieGroanTimer = 6f;
 
     for (int i = 0; i < SKILL_COUNT; i++) { skillXp[i] = 0; skillLevel[i] = 1; }
     hotbarItems[0] = -1; hotbarItems[1] = -1;
@@ -2605,9 +2605,15 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
   }
 
   private void spawnAirdropNearPlayer() {
+    int activeDrops = 0;
+    for (Airdrop existing : airdrops) {
+      if (!existing.looted) activeDrops++;
+    }
+    if (activeDrops >= 2) return;
+
     for (int attempt = 0; attempt < 16; attempt++) {
       double a = random.nextDouble() * Math.PI * 2.0;
-      float d = 160f + random.nextFloat() * 240f;
+      float d = 480f + random.nextFloat() * 520f;
       float ax = px + (float) Math.cos(a) * d, ay = py + (float) Math.sin(a) * d;
       if (isInsideAnySafeZone(ax, ay, 40f) || isLakeAt(ax, ay) || overlapsBuilding(ax, ay, 24f)) continue;
       Airdrop ad = new Airdrop(ax, ay);
@@ -5828,7 +5834,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
 
     // Airdrops & Road Encounters (Set 5)
-    if ((airdropTimer -= dt) <= 0f) { airdropTimer = 200f + random.nextFloat() * 100f; spawnAirdropNearPlayer(); }
+    if ((airdropTimer -= dt) <= 0f) { airdropTimer = 420f + random.nextFloat() * 240f; spawnAirdropNearPlayer(); }
     if ((encounterTimer -= dt) <= 0f) { encounterTimer = 110f + random.nextFloat() * 80f; spawnRoadEncounterNearPlayer(); }
     for (Airdrop ad : airdrops) {
       if (!ad.landed) {
@@ -6204,7 +6210,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         z.specialCd = 9.0f; sfxFlags |= SFX_GROAN;
         floatingTexts.add(new FloatingText(z.x, z.y - 18f, "SCREAM!!", 0xffc47aff));
         for (Zombie oz : zombies) if (oz.alive && Math.hypot(oz.x - z.x, oz.y - z.y) < 180f) oz.aggroed = true;
-        if (zombies.size() < 28) spawnZombieNearPlayer(110f, 180f, false);
+       if (zombies.size() < 55) spawnZombieNearPlayer(110f, 180f, false);
       }
 
       if (zombieMode == 2 || bloodMoonActive) {
@@ -6273,10 +6279,10 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (distToPlayer > 520f) z.alive = false;
     }
 
-    boolean inActiveCity = isCityAt(px, py) && !clearedCities.contains(getCityKeyAt(px, py));
+   boolean inActiveCity = isCityAt(px, py) && !clearedCities.contains(getCityKeyAt(px, py));
     boolean inSafeClearedCity = isInClearedCity(px, py);
-    int zCap = bloodMoonActive ? 26 : (inActiveCity ? 24 : 8);
-    float zDelay = bloodMoonActive ? 0.75f : (inActiveCity ? 0.9f : 3.6f);
+    int zCap = bloodMoonActive ? 50 : (inActiveCity ? 45 : 8);
+    float zDelay = bloodMoonActive ? 0.40f : (inActiveCity ? 0.45f : 3.6f);
     if (!inSafeClearedCity && aliveCount < zCap && (spawnTimer += dt) >= zDelay) {
       spawnTimer = 0f;
       spawnZombieNearPlayer(inActiveCity ? 120f : 230f, inActiveCity ? 260f : 420f, inActiveCity || bloodMoonActive);
