@@ -5170,6 +5170,7 @@ if (buildMode && health > 0) {
 
   private void drawBuildToolbar(Canvas c, int h, float dp) {
     if (placeBuildingMode) {
+      float pad = 10f * dp, availR = carBtnRect.left - 8f * dp;
       float bW = Math.min(48f * dp, (availR - pad - (PB_COUNT - 1) * 3f * dp) / PB_COUNT), bH = 46f * dp;
       float bStartX = Math.max(pad, (availR - (bW * PB_COUNT + (PB_COUNT - 1) * 3f * dp)) / 2f), bTopY = h - bH - pad;
       for (int i = 0; i < PB_COUNT; i++) {
