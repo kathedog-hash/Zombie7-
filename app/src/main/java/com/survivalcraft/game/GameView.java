@@ -3382,7 +3382,7 @@ private static boolean isCitySector(int sx, int sy) {
       if (settingsOpen) drawSettingsModal(c, w, h, dp);
     } else {
       audioPaused = settingsOpen || craftOpen || bagOpen || chestOpen || mapOpen
-          || dialogueOpen || tradeOpen || skillsOpen || victoryOpen || health <= 0;
+          || dialogueOpen || tradeOpen || dialogueOpen || tradeOpen || skillsOpen || squadOpen || victoryOpen || health <= 0;
       if (!audioPaused) updateGame(dt);
 
       float sx = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
@@ -3452,6 +3452,7 @@ private static boolean isCitySector(int sx, int sy) {
       else if (victoryOpen) drawVictoryModal(c, w, h, dp);
       else if (settingsOpen) drawSettingsModal(c, w, h, dp);
       else if (skillsOpen) drawSkillsModal(c, w, h, dp);
+        else if (squadOpen) drawSquadModal(c, w, h, dp);
       else if (mapOpen) drawFullMapModal(c, w, h, dp);
       else if (dialogueOpen) drawDialogueModal(c, w, h, dp);
       else if (tradeOpen) drawTradeModal(c, w, h, dp);
@@ -4398,8 +4399,19 @@ private static boolean isCitySector(int sx, int sy) {
     }
 
     OutpostNpc op = getNearbyOutpostNpc(px, py, 28f);
-    if (op != null && op.isTrader) {
-      drawWorldPromptBadge(c, op.x - cameraX, op.y - 17f - cameraY, op.name + " • Market [E]", 0xff5eff82);
+    if (op != null) {
+      if (op.isTrader) {
+        drawWorldPromptBadge(c, op.x - cameraX, op.y - 17f - cameraY, op.name + " • Market [E]", 0xff5eff82);
+      } else if (!op.recruited) {
+        boolean room = getRecruitedSquadCount() < MAX_SQUAD_SIZE;
+        drawWorldPromptBadge(c, op.x - cameraX, op.y - 17f - cameraY,
+            op.name + (room ? " • Recruit [E] (" + getRecruitedSquadCount() + "/3)" : " • Squad Full (3/3)"),
+            room ? 0xff8ce06c : 0xffffa666);
+      } else {
+        int wc = getWoodCountInSlots(op.packSlots);
+        drawWorldPromptBadge(c, op.x - cameraX, op.y - 17f - cameraY,
+            op.name + " • Bag [E]" + (wc > 0 ? " (" + wc + "W)" : ""), 0xff6bd6ff);
+      }
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
 
@@ -4791,6 +4803,14 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     drawSmallButton(c, dp, quickEatRect, "EAT:" + foodCnt, hunger < 50 ? 0xe67a561e : 0xe629303d, 7.6f);
     drawSmallButton(c, dp, quickDrinkRect, "H2O:" + waterCnt, thirst < 50 ? 0xe61e4b7a : 0xe629303d, 7.6f);
     drawSmallButton(c, dp, skillsBtnRect, "PERKS", 0xe6362c52, 7.6f);
+    int sqCnt = getRecruitedSquadCount();
+    if (sqCnt > 0) {
+      float sqY = qY + qH + 5f * dp;
+      squadBtnRect.set(pad, sqY, pad + 92f * dp, sqY + qH);
+      drawSmallButton(c, dp, squadBtnRect, "SQUAD (" + sqCnt + "/3)", 0xe6294754, 8.0f);
+    } else {
+      squadBtnRect.set(0, 0, 0, 0);
+    }
 
     int w = getWidth();
     float midX = w / 2f;
@@ -5288,9 +5308,10 @@ if (buildMode && health > 0) {
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
 
-    boolean isPack = (openCompanionPack != null), isTrunk = (openTrunkCar != null);
-    String title = isPack ? (openCompanionPack.name + "'s Pack")
-        : (isTrunk ? ("CAR TRUNK" + (openTrunkCar.trunkExpanded ? " (P" + (trunkPage + 1) + "/2)" : " (32)")) : "STORAGE CRATE");
+    boolean isPack = (openCompanionPack != null || openCitizenPack != null), isTrunk = (openTrunkCar != null);
+    String title = openCitizenPack != null ? (openCitizenPack.name + "'s Bag")
+        : (openCompanionPack != null ? (openCompanionPack.name + "'s Pack")
+        : (isTrunk ? ("CAR TRUNK" + (openTrunkCar.trunkExpanded ? " (P" + (trunkPage + 1) + "/2)" : " (32)")) : "STORAGE CRATE"));
     uiPaint.setTextSize(13.5f * dp);
     drawShadowTextCol(c, title, mL + 14f * dp, mT + 20f * dp, dp, isPack ? 0xff6bd6ff : (isTrunk ? 0xff5eff82 : 0xffffc44d));
 
@@ -6708,20 +6729,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     factionManager.updateFactions(dt, px, py, random);
     for (GameFactions.FactionNpc fn : factionManager.factionNpcs) if (fn.alive) resolveFactionNpcCollision(fn);
 
-    // Outpost Guards shoot nearby zombies
-    for (OutpostNpc on : outpostNpcs) {
-      if (on.isTrader) continue;
-      if ((on.attackCd -= dt) <= 0f) {
-        for (Zombie z : zombies) {
-          if (z.alive && Math.hypot(z.x - on.x, z.y - on.y) < 120f) {
-            on.attackCd = 0.85f; on.facingRight = z.x >= on.x;
-            float d = Math.max(1f, (float) Math.hypot(z.x - on.x, z.y - on.y));
-            bullets.add(new Bullet(on.x, on.y - 5f, ((z.x - on.x) / d) * 320f, ((z.y - on.y) / d) * 320f, 0.55f, 5));
-            sfxFlags |= SFX_GUN_LIGHT; break;
-          }
-        }
-      }
-    }
+    updateOutpostAndSquadNpcs(dt);
 
     // Zombie AI (Blood Moon + Wall Attacks + Special Infected!)
     float activeShambleRange = bloodMoonActive ? 220f : (zombieMode == 2 ? 155f : (zombieMode == 1 ? 90f : 0f));
@@ -6886,6 +6894,279 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         float dx = npc.x - cx, dy = npc.y - cy, d2 = dx * dx + dy * dy;
         if (d2 < rad * rad && d2 > 0.0001f) { float d = (float) Math.sqrt(d2); npc.x = cx + (dx / d) * rad; npc.y = cy + (dy / d) * rad; }
       }
+    }
+  }
+  private int getRecruitedSquadCount() {
+    int cnt = 0;
+    for (OutpostNpc on : outpostNpcs) if (on.recruited) cnt++;
+    return cnt;
+  }
+
+  private ArrayList<OutpostNpc> getRecruitedSquad() {
+    ArrayList<OutpostNpc> list = new ArrayList<>();
+    for (OutpostNpc on : outpostNpcs) if (on.recruited) list.add(on);
+    return list;
+  }
+
+  private int getWoodCountInSlots(InvSlot[] slots) {
+    int total = 0;
+    if (slots == null) return 0;
+    for (InvSlot s : slots) if (!s.isEmpty() && s.type == ITEM_WOOD) total += s.count;
+    return total;
+  }
+
+  private int getBestGunForCitizen(OutpostNpc on) {
+    int best = (on.gunItem >= 0 && isGunItem(on.gunItem)) ? on.gunItem : ITEM_GUN_PATROL9;
+    int bestPower = getGunDamage(best) * getGunPellets(best);
+    if (on.packSlots != null) {
+      for (InvSlot s : on.packSlots) {
+        if (!s.isEmpty() && isGunItem(s.type)) {
+          int pwr = getGunDamage(s.type) * getGunPellets(s.type);
+          if (pwr > bestPower) { bestPower = pwr; best = s.type; }
+        }
+      }
+    }
+    return best;
+  }
+
+  private void resolveOutpostNpcCollision(OutpostNpc on) {
+    float rad = 5.5f;
+    int ngx = (int) Math.floor(on.x / GRID_SIZE), ngy = (int) Math.floor(on.y / GRID_SIZE);
+    for (int gx = ngx - 1; gx <= ngx + 1; gx++) for (int gy = ngy - 1; gy <= ngy + 1; gy++) {
+      Structure st = structures.get(gridKey(gx, gy));
+      boolean solid = (st != null && isSolidToPlayer(st.type));
+      if (solid || isSolidImpassable(gx, gy)) {
+        float cx = Math.max(gx * GRID_SIZE, Math.min(on.x, (gx + 1) * GRID_SIZE));
+        float cy = Math.max(gy * GRID_SIZE, Math.min(on.y, (gy + 1) * GRID_SIZE));
+        float dx = on.x - cx, dy = on.y - cy, d2 = dx * dx + dy * dy;
+        if (d2 < rad * rad && d2 > 0.0001f) {
+          float d = (float) Math.sqrt(d2);
+          on.x = cx + (dx / d) * rad;
+          on.y = cy + (dy / d) * rad;
+        }
+      }
+    }
+  }
+
+  private void updateOutpostAndSquadNpcs(float dt) {
+    ArrayList<OutpostNpc> squad = getRecruitedSquad();
+    for (OutpostNpc on : outpostNpcs) {
+      if (on.hitFlash > 0f) on.hitFlash = Math.max(0f, on.hitFlash - dt);
+      if (on.attackCd > 0f) on.attackCd = Math.max(0f, on.attackCd - dt);
+      if (on.chopCd > 0f) on.chopCd = Math.max(0f, on.chopCd - dt);
+
+      if (on.downed) {
+        if ((on.downedTimer -= dt) <= 0f) { on.downed = false; on.hp = 40; }
+        continue;
+      }
+
+      if (on.recruited) {
+        // Auto-heal from own bag if low HP
+        if (on.hp < 50 && on.packSlots != null) {
+          for (InvSlot ps : on.packSlots) {
+            if (!ps.isEmpty() && (ps.type == ITEM_MEDKIT || ps.type == ITEM_BANDAGE)) {
+              on.hp = Math.min(on.maxHp, on.hp + (ps.type == ITEM_MEDKIT ? 50 : 25));
+              ps.count--; if (ps.count <= 0) ps.clear();
+              floatingTexts.add(new FloatingText(on.x, on.y - 16f, on.name + " healed!", 0xff7ae070));
+              break;
+            }
+          }
+        }
+
+        // Ride inside car with player!
+        if (drivenCar != null && !on.waiting) {
+          on.x = px; on.y = py; on.moving = false;
+          continue;
+        }
+
+        int slot = squad.indexOf(on);
+        if (slot < 0) slot = 0;
+        float baseBack = (float) Math.atan2(-aimY, -aimX);
+        float angOff = (slot == 0) ? 0.65f : ((slot == 1) ? -0.65f : 0f);
+        float distOff = (slot == 2) ? 66f : 54f;
+        float formX = px + (float) Math.cos(baseBack + angOff) * distOff;
+        float formY = py + (float) Math.sin(baseBack + angOff) * distOff;
+
+        boolean choppingNow = false;
+        if (!on.waiting && squadAutoChop && !isInsideAnySafeZone(px, py, 20f)) {
+          // Find nearest wild tree near player
+          int bestTx = 0, bestTy = 0;
+          float bestTrX = 0f, bestTrY = 0f, bestD = 88f;
+          boolean foundTree = false;
+          int ptx = (int) Math.floor(px / TREE_CELL), pty = (int) Math.floor(py / TREE_CELL);
+          for (int tx = ptx - 3; tx <= ptx + 3; tx++) {
+            for (int ty = pty - 3; ty <= pty + 3; ty++) {
+              int hash = cellHash(tx, ty);
+              if (!hasTreeAtCell(tx, ty, hash) || choppedTrees.contains(gridKey(tx, ty))) continue;
+              float trX = treeWorldX(tx, hash), trY = treeWorldY(ty, hash);
+              if (overlapsBuilding(trX, trY, 22f)) continue;
+              float dToNpc = (float) Math.hypot(trX - on.x, trY - on.y);
+              if (dToNpc < bestD && Math.hypot(trX - px, trY - py) < 105f) {
+                bestD = dToNpc; bestTx = tx; bestTy = ty; bestTrX = trX; bestTrY = trY; foundTree = true;
+              }
+            }
+          }
+          if (foundTree) {
+            choppingNow = true;
+            if (bestD > 18f) {
+              float dx = bestTrX - on.x, dy = bestTrY - on.y, d = Math.max(1f, bestD);
+              on.x += (dx / d) * 56f * dt; on.y += (dy / d) * 56f * dt;
+              on.facingRight = (dx >= 0f); on.moving = true;
+              resolveOutpostNpcCollision(on);
+            } else {
+              on.moving = false;
+              on.facingRight = (bestTrX >= on.x);
+              if (on.chopCd <= 0f) {
+                on.chopCd = 1.6f;
+                choppedTrees.add(gridKey(bestTx, bestTy));
+                int put = addItemToSlotsCount(on.packSlots, ITEM_WOOD, 3);
+                if (put < 3) itemDrops.add(new ItemDrop(bestTrX, bestTrY, ITEM_WOOD, 3 - put, 0f));
+                sfxFlags |= SFX_CHOP;
+                floatingTexts.add(new FloatingText(on.x, on.y - 16f, on.name + ": +3 Wood", 0xffe6ba7a));
+              }
+            }
+          }
+        }
+
+        if (!choppingNow) {
+          if (!on.waiting) {
+            float dToForm = (float) Math.hypot(formX - on.x, formY - on.y);
+            if (dToForm > 250f) {
+              on.x = formX; on.y = formY;
+            } else if (dToForm > 10f) {
+              float spd = (dToForm > 105f) ? 84f : 56f;
+              on.x += ((formX - on.x) / dToForm) * spd * dt;
+              on.y += ((formY - on.y) / dToForm) * spd * dt;
+              on.facingRight = (formX >= on.x);
+              on.moving = true;
+              resolveOutpostNpcCollision(on);
+            } else {
+              on.moving = false;
+            }
+            // Keep squad members neatly spread apart
+            for (OutpostNpc other : squad) {
+              if (other == on) continue;
+              float sx = on.x - other.x, sy = on.y - other.y, sd = (float) Math.hypot(sx, sy);
+              if (sd > 0.1f && sd < 22f) {
+                on.x += (sx / sd) * (22f - sd) * 0.25f;
+                on.y += (sy / sd) * (22f - sd) * 0.25f;
+              }
+            }
+          } else {
+            on.moving = false;
+          }
+        }
+      } else {
+        // City resident gently wanders around their home house
+        if ((on.wanderTimer -= dt) <= 0f) {
+          on.wanderTimer = 3f + random.nextFloat() * 5f;
+          double ang = random.nextDouble() * Math.PI * 2.0;
+          float rad = random.nextFloat() * 26f;
+          on.wx = on.homeX + (float) Math.cos(ang) * rad;
+          on.wy = on.homeY + (float) Math.sin(ang) * rad;
+        }
+        float wdx = on.wx - on.x, wdy = on.wy - on.y, wd = (float) Math.hypot(wdx, wdy);
+        if (wd > 2.5f) {
+          on.moving = true; on.facingRight = (wdx >= 0f);
+          on.x += (wdx / wd) * 18f * dt; on.y += (wdy / wd) * 18f * dt;
+          resolveOutpostNpcCollision(on);
+        } else {
+          on.moving = false;
+        }
+      }
+
+      // All non-trader citizens & squad shoot zombies and raiders with Patrol 9mm (or better gun in bag!)
+      if (!on.isTrader && on.attackCd <= 0f) {
+        int gun = getBestGunForCitizen(on);
+        float maxRng = Math.min(185f, Math.max(125f, getGunBulletSpeed(gun) * getGunRangeLife(gun) * 0.55f));
+        Zombie bestZ = null; GameFactions.FactionNpc bestR = null;
+        float bestD = maxRng;
+        for (Zombie z : zombies) {
+          if (!z.alive) continue;
+          float d = (float) Math.hypot(z.x - on.x, z.y - on.y);
+          if (d < bestD) { bestD = d; bestZ = z; bestR = null; }
+        }
+        for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+          if (!fn.alive || fn.type != GameFactions.TYPE_RAIDER) continue;
+          float d = (float) Math.hypot(fn.x - on.x, fn.y - on.y);
+          if (d < bestD) { bestD = d; bestR = fn; bestZ = null; }
+        }
+        if (bestZ != null || bestR != null) {
+          float tx = (bestZ != null) ? bestZ.x : bestR.x;
+          float ty = (bestZ != null) ? bestZ.y : bestR.y;
+          float d = Math.max(1f, bestD);
+          float bSpd = getGunBulletSpeed(gun);
+          on.attackCd = Math.max(0.32f, getGunCooldown(gun) * 1.45f);
+          on.facingRight = (tx >= on.x);
+          bullets.add(new Bullet(on.x, on.y - 5f, ((tx - on.x) / d) * bSpd, ((ty - on.y) / d) * bSpd,
+              0.65f, Math.max(3, getGunDamage(gun)), getGunTracerColor(gun), 1.3f));
+          sfxFlags |= getGunSfxFlag(gun);
+        }
+      }
+    }
+  }
+
+  private void drawSquadModal(Canvas c, int w, int h, float dp) {
+    uiPaint.setColor(0x99080b10); c.drawRect(0, 0, w, h, uiPaint);
+    float mW = Math.min(w - 40f * dp, 420f * dp), mH = Math.min(h - 24f * dp, 250f * dp);
+    float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
+    modalRect.set(mL, mT, mL + mW, mT + mH);
+    drawPanelBox(c, dp, modalRect, 0xf5232934, 0xff526078, 9f);
+
+    ArrayList<OutpostNpc> squad = getRecruitedSquad();
+    uiPaint.setTextSize(15f * dp);
+    drawShadowTextCol(c, "SQUAD (" + squad.size() + "/" + MAX_SQUAD_SIZE + ")", mL + 16f * dp, mT + 25f * dp, dp, 0xff5eff82);
+    modalCloseRect.set(mL + mW - 34f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 30f * dp);
+    drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12f);
+
+    // Top all-squad quick controls
+    float topY = mT + 38f * dp, topH = 26f * dp, gap = 6f * dp;
+    float tw = (mW - 28f * dp - gap * 2f) / 3f;
+    squadAllFollowRect.set(mL + 14f * dp, topY, mL + 14f * dp + tw, topY + topH);
+    squadAllWaitRect.set(squadAllFollowRect.right + gap, topY, squadAllFollowRect.right + gap + tw, topY + topH);
+    squadChopToggleRect.set(squadAllWaitRect.right + gap, topY, squadAllWaitRect.right + gap + tw, topY + topH);
+    drawSmallButton(c, dp, squadAllFollowRect, "ALL FOLLOW", 0xff2d6635, 8.6f);
+    drawSmallButton(c, dp, squadAllWaitRect, "ALL WAIT", 0xff6e4a22, 8.6f);
+    drawSmallButton(c, dp, squadChopToggleRect, squadAutoChop ? "CHOP: ON" : "CHOP: OFF",
+        squadAutoChop ? 0xff2f593b : 0xff3b4252, 8.6f);
+
+    float rowT = topY + topH + 10f * dp, rowH = 48f * dp;
+    for (int i = 0; i < MAX_SQUAD_SIZE; i++) {
+      if (i >= squad.size()) {
+        squadFollowRects[i].set(0, 0, 0, 0);
+        squadPackRects[i].set(0, 0, 0, 0);
+        squadHomeRects[i].set(0, 0, 0, 0);
+        float ry = rowT + i * (rowH + 6f * dp);
+        tmpR1.set(mL + 14f * dp, ry, mL + mW - 14f * dp, ry + rowH);
+        drawPanelBox(c, dp, tmpR1, 0xff191e28, 0xff2f3644, 5f);
+        uiPaint.setTextSize(9.5f * dp);
+        drawShadowTextCol(c, "Empty Slot — Recruit a citizen in a green city [E]", mL + 24f * dp, ry + 27f * dp, dp, 0xff7c8799);
+        continue;
+      }
+      OutpostNpc on = squad.get(i);
+      float ry = rowT + i * (rowH + 6f * dp);
+      tmpR1.set(mL + 14f * dp, ry, mL + mW - 14f * dp, ry + rowH);
+      drawPanelBox(c, dp, tmpR1, 0xff1a222d, on.waiting ? 0xff8c6239 : 0xff497a52, 5f);
+
+      int woodCnt = getWoodCountInSlots(on.packSlots);
+      int gun = getBestGunForCitizen(on);
+      uiPaint.setTextSize(11.5f * dp);
+      drawShadowTextCol(c, on.name + "  (" + on.hp + "HP)", mL + 22f * dp, ry + 18f * dp, dp, 0xffffffff);
+      uiPaint.setTextSize(8.2f * dp);
+      drawShadowTextCol(c, ITEM_NAMES[gun] + "  •  Wood: " + woodCnt, mL + 22f * dp, ry + 34f * dp, dp, 0xffe8c266);
+
+      float btnH = 28f * dp, btnY = ry + (rowH - btnH) / 2f;
+      float bW = 54f * dp, bGap = 4f * dp;
+      float homeL = mL + mW - 22f * dp - bW;
+      float packL = homeL - bGap - bW;
+      float folL = packL - bGap - 64f * dp;
+      squadFollowRects[i].set(folL, btnY, folL + 64f * dp, btnY + btnH);
+      squadPackRects[i].set(packL, btnY, packL + bW, btnY + btnH);
+      squadHomeRects[i].set(homeL, btnY, homeL + bW, btnY + btnH);
+      drawSmallButton(c, dp, squadFollowRects[i], on.waiting ? "WAITING" : "FOLLOW",
+          on.waiting ? 0xff6e4a22 : 0xff2d6635, 8.0f);
+      drawSmallButton(c, dp, squadPackRects[i], "BAG", 0xff29384d, 8.4f);
+      drawSmallButton(c, dp, squadHomeRects[i], "HOME", 0xff593236, 8.2f);
     }
   }
 
@@ -7489,7 +7770,24 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
 
     OutpostNpc op = getNearbyOutpostNpc(px, py, 28f);
-    if (op != null && op.isTrader) { shopTab = 0; activeTalkNpc = null; tradeOpen = true; clearInputState(); return; }
+    if (op != null) {
+      if (op.isTrader) {
+        shopTab = 0; activeTalkNpc = null; tradeOpen = true; clearInputState(); return;
+      }
+      if (!op.recruited) {
+        if (getRecruitedSquadCount() < MAX_SQUAD_SIZE) {
+          op.recruited = true; op.waiting = false;
+          sfxFlags |= SFX_PICKUP; saveGameState();
+          floatingTexts.add(new FloatingText(op.x, op.y - 18f,
+              op.name + " joined squad! (" + getRecruitedSquadCount() + "/" + MAX_SQUAD_SIZE + ")", 0xff5eff82));
+        } else {
+          floatingTexts.add(new FloatingText(op.x, op.y - 18f, "Squad Full (3/3)!", 0xffffa666));
+        }
+        return;
+      }
+      openCitizenPack = op; openCompanionPack = null; openChestStructure = null; openTrunkCar = null;
+      chestOpen = true; chestLastFocusedChest = true; clearInputState(); return;
+    }
 
     GameSettlements.Npc talkNpc = getNearbyNpc(px, py, 28f);
     if (talkNpc != null) {
@@ -7886,6 +8184,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (settingsOpen) { settingsOpen = false; saveSettingsPrefs(); }
       else if (victoryOpen) victoryOpen = false;
       else if (skillsOpen) skillsOpen = false;
+        else if (squadOpen) squadOpen = false;
       else if (mapOpen) mapOpen = false;
       else if (dialogueOpen) { dialogueOpen = false; activeTalkNpc = null; }
       else if (tradeOpen) { tradeOpen = false; activeTalkNpc = null; }
@@ -7901,6 +8200,39 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (skillsOpen) { if (keyCode == KeyEvent.KEYCODE_K) skillsOpen = false; return true; }
     if (dialogueOpen) {
       if (keyCode == KeyEvent.KEYCODE_1) dialogueBranch = 1;
+        if (squadOpen) {
+      if (action == MotionEvent.ACTION_DOWN) {
+        if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { squadOpen = false; return true; }
+        ArrayList<OutpostNpc> squad = getRecruitedSquad();
+        if (squadAllFollowRect.contains(tx, ty)) {
+          for (OutpostNpc on : squad) on.waiting = false;
+          sfxFlags |= SFX_PICKUP; return true;
+        }
+        if (squadAllWaitRect.contains(tx, ty)) {
+          for (OutpostNpc on : squad) on.waiting = true;
+          sfxFlags |= SFX_PICKUP; return true;
+        }
+        if (squadChopToggleRect.contains(tx, ty)) {
+          squadAutoChop = !squadAutoChop;
+          sfxFlags |= SFX_PICKUP; return true;
+        }
+        for (int i = 0; i < squad.size() && i < MAX_SQUAD_SIZE; i++) {
+          OutpostNpc on = squad.get(i);
+          if (squadFollowRects[i].contains(tx, ty)) { on.waiting = !on.waiting; sfxFlags |= SFX_PICKUP; return true; }
+          if (squadPackRects[i].contains(tx, ty)) {
+            openCitizenPack = on; openCompanionPack = null; openChestStructure = null; openTrunkCar = null;
+            chestOpen = true; chestLastFocusedChest = true; squadOpen = false; return true;
+          }
+          if (squadHomeRects[i].contains(tx, ty)) {
+            on.recruited = false; on.waiting = false; on.x = on.homeX; on.y = on.homeY;
+            saveGameState(); sfxFlags |= SFX_PICKUP;
+            floatingTexts.add(new FloatingText(px, py - 18f, on.name + " returned home!", 0xff8ce06c));
+            return true;
+          }
+        }
+      }
+      return true;
+    }
       else if (keyCode == KeyEvent.KEYCODE_2) dialogueBranch = 2;
       else if (keyCode == KeyEvent.KEYCODE_3) dialogueBranch = 3;
       return true;
@@ -8126,6 +8458,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (quickEatRect.contains(tx, ty)) { tryQuickEat(); return true; }
       if (quickDrinkRect.contains(tx, ty)) { tryQuickDrink(); return true; }
       if (skillsBtnRect.contains(tx, ty)) { skillsOpen = true; clearInputState(); return true; }
+      if (squadBtnRect.contains(tx, ty)) { squadOpen = true; clearInputState(); return true; }
       for (int i = 0; i < HOTBAR_SLOTS; i++) if (hotbarRects[i].contains(tx, ty)) { useHotbarSlot(i); return true; }
       if (hornBtnRect.contains(tx, ty)) { triggerCarHorn(); return true; }
 
