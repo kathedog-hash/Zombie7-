@@ -5570,10 +5570,12 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     dayCount++;
     if (!clearedCities.isEmpty()) {
       int cashInc = clearedCities.size() * 75;
-      int ammoInc = clearedCities.size() * 10;
+      int ammoInc = Math.min(120, clearedCities.size() * 10);
       addItem(ITEM_CASH, cashInc);
       addItem(ITEM_AMMO, ammoInc);
-      showBanner("DAY " + dayCount + " • OUTPOST INCOME", "+$" + cashInc + " & +" + ammoInc + " Ammo from " + clearedCities.size() + " liberated city(s)!", 0xff5eff82, 4.5f);
+      showBanner("DAY " + dayCount + " • OUTPOST INCOME",
+          "+$" + cashInc + " & +" + ammoInc + " Ammo from " + clearedCities.size() + " liberated city(s)!",
+          0xff5eff82, 4.5f);
       sfxFlags |= SFX_COIN;
     }
     if (dayCount % 5 == 0) {
