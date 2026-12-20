@@ -1412,6 +1412,7 @@ public class GameView extends View {
           spawnBuildingLootChest(b);
         }
       }
+      refreshCityBuildingStates();
 
       JSONArray carArr = root.optJSONArray("cars");
       if (carArr != null && carArr.length() > 0) {
@@ -1565,6 +1566,10 @@ public class GameView extends View {
       if (b.x + b.w + gap > ex.x && b.x - gap < ex.x + ex.w && b.y + b.h + gap > ex.y && b.y - gap < ex.y + ex.h) return false;
     }
 
+    if (b.biome == GameBuildings.BIOME_CITY
+        && clearedCities.contains(getCityKeyAt(b.x + b.w * 0.5f, b.y + b.h * 0.5f))) {
+      b.restored = true;
+    }
     buildingManager.buildings.add(b);
     String bKey = buildingKey(b);
     if (lootedBuildingKeys.contains(bKey)) {
@@ -1576,7 +1581,13 @@ public class GameView extends View {
     }
     return true;
   }
-
+private void refreshCityBuildingStates() {
+    for (GameBuildings.Building b : buildingManager.buildings) {
+      if (b.biome == GameBuildings.BIOME_CITY) {
+        b.restored = clearedCities.contains(getCityKeyAt(b.x + b.w * 0.5f, b.y + b.h * 0.5f));
+      }
+    }
+  }
   private void spawnBuildingLootChest(GameBuildings.Building b) {
     boolean isCabin = GameBuildings.isCabin(b.type, b.biome, b.name);
     float[][] spots = isCabin
@@ -1602,8 +1613,10 @@ public class GameView extends View {
 
       boolean isGas = (b.type == GameBuildings.TYPE_GAS_STATION);
       boolean isCity = (b.biome == GameBuildings.BIOME_CITY);
-      boolean isMed = (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY);
-      boolean isHardware = (b.type == GameBuildings.TYPE_HARDWARE || b.type == GameBuildings.TYPE_POLICE);
+      boolean isMed = (b.type == GameBuildings.TYPE_CLINIC || b.type == GameBuildings.TYPE_PHARMACY
+          || b.type == GameBuildings.TYPE_CHURCH);
+      boolean isHardware = (b.type == GameBuildings.TYPE_HARDWARE || b.type == GameBuildings.TYPE_POLICE
+          || b.type == GameBuildings.TYPE_WAREHOUSE);
       int[] foundGuns = {ITEM_GUN_REVOLVER, ITEM_GUN_SAWEDOFF, ITEM_GUN_BOLT, ITEM_GUN_SMG, ITEM_GUN_CARBINE};
 
       if (isCabin) addItemToSlots(chest.chestSlots, ITEM_CASH, 75 + rng.nextInt(135));
@@ -1672,12 +1685,53 @@ public class GameView extends View {
       trashCans.add(new TrashCan(-75f, -65f));
     } else if (isCitySector(sx, sy)) {
       int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
-      boolean isGasBlock = ((sx - rx * 3 == 1 && sy - ry * 3 == 1) || ((sx + sy) & 1) == 0);
-      addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_HARDWARE, bBiome, "Gun & Armory");
-      addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_PHARMACY, bBiome, "Med Supply");
-      if (isGasBlock) addBuildingIfDry(cx - 125f, cy + 25f, 108f, 70f, GameBuildings.TYPE_GAS_STATION, bBiome, "Gas Station");
-      else addBuildingIfDry(cx - 125f, cy + 25f, bw, bh, GameBuildings.TYPE_CLINIC, bBiome, "City Clinic");
-      addBuildingIfDry(cx + 25f, cy + 25f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Bank & Trade");
+      } else if (isCitySector(sx, sy)) {
+      int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
+      int blockIdx = Math.abs((sx - rx * 3) + (sy - ry * 3) * 3) % 9;
+      switch (blockIdx) {
+        case 0:
+          addBuildingIfDry(cx - 125f, cy - 105f, 100f, bh, GameBuildings.TYPE_POLICE, bBiome, "Police Station");
+          addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_CHURCH, bBiome, "Church");
+          addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_APARTMENT, bBiome, "Apartments");
+          addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_MARKET, bBiome, "Market");
+          break;
+        case 1:
+          addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_CLINIC, bBiome, "Hospital");
+          addBuildingIfDry(cx + 25f,  cy - 105f, 108f, 70f, GameBuildings.TYPE_GAS_STATION, bBiome, "Gas & Go");
+          addBuildingIfDry(cx - 125f, cy + 25f,  104f, bh, GameBuildings.TYPE_WAREHOUSE, bBiome, "Warehouse");
+          addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_APARTMENT, bBiome, "Apartments");
+          break;
+        case 2:
+          addBuildingIfDry(cx - 125f, cy - 105f, 104f, bh, GameBuildings.TYPE_WAREHOUSE, bBiome, "Warehouse");
+          addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_MARKET, bBiome, "Market");
+          addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_PHARMACY, bBiome, "Clinic");
+          addBuildingIfDry(cx + 25f,  cy + 25f,  100f, bh, GameBuildings.TYPE_POLICE, bBiome, "Police Station");
+          break;
+        case 3:
+          addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_CHURCH, bBiome, "Church");
+          addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_APARTMENT, bBiome, "Apartments");
+          addBuildingIfDry(cx - 125f, cy + 25f,  108f, 70f, GameBuildings.TYPE_GAS_STATION, bBiome, "Gas & Go");
+          addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_MARKET, bBiome, "Market");
+          break;
+        case 4:
+          addBuildingIfDry(cx - 125f, cy - 105f, 100f, bh, GameBuildings.TYPE_POLICE, bBiome, "Police Station");
+          addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_CLINIC, bBiome, "Hospital");
+          addBuildingIfDry(cx - 125f, cy + 25f,  108f, 70f, GameBuildings.TYPE_GAS_STATION, bBiome, "Gas & Go");
+          addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_MARKET, bBiome, "Market");
+          break;
+        case 5:
+          addBuildingIfDry(cx - 125f, cy - 105f, 104f, bh, GameBuildings.TYPE_WAREHOUSE, bBiome, "Warehouse");
+          addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_APARTMENT, bBiome, "Apartments");
+          addBuildingIfDry(cx - 125f, cy + 25f,  bw, bh, GameBuildings.TYPE_CHURCH, bBiome, "Church");
+          addBuildingIfDry(cx + 25f,  cy + 25f,  bw, bh, GameBuildings.TYPE_MARKET, bBiome, "Market");
+          break;
+        default:
+          addBuildingIfDry(cx - 125f, cy - 105f, bw, bh, GameBuildings.TYPE_APARTMENT, bBiome, "Apartments");
+          addBuildingIfDry(cx + 25f,  cy - 105f, bw, bh, GameBuildings.TYPE_MARKET, bBiome, "Market");
+          addBuildingIfDry(cx - 125f, cy + 25f,  108f, 70f, GameBuildings.TYPE_GAS_STATION, bBiome, "Gas & Go");
+          addBuildingIfDry(cx + 25f,  cy + 25f,  104f, bh, GameBuildings.TYPE_WAREHOUSE, bBiome, "Warehouse");
+          break;
+      }
       for (int lx = 0; lx < 16; lx++) {
         for (int ly = 0; ly < 16; ly++) {
           if (isCitySidewalk(lx, ly)) {
@@ -2893,6 +2947,8 @@ private static boolean isCitySector(int sx, int sy) {
       drawTireTracks(c, viewW, viewH);
       drawBloodDecals(c, viewW, viewH);
       drawAcidPuddles(c, viewW, viewH);
+     boolean isNightDraw = (dayTime >= 0.50f || dayTime < 0.08f);
+      buildingManager.setWorldMood(isNightDraw, raining, survivalSeconds);
       buildingManager.updateAndRender(c, cameraX, cameraY, px, py);
       prepareAndDrawEntities(c, viewW, viewH);
       drawParticles(c, viewW, viewH);
@@ -2911,6 +2967,9 @@ private static boolean isCitySector(int sx, int sy) {
 
       if (rainIntensity > 0.01f || getBiome(px, py) == BIOME_SNOW) drawWeatherParticles(c, w, h, dp);
       drawDayNightOverlay(c, w, h, worldScale, viewW, viewH);
+      c.save(); c.scale(worldScale, worldScale);
+      buildingManager.drawGlowOverlay(c, cameraX, cameraY);
+      c.restore();
 
       if (lightningAlpha > 0.01f) {
         c.drawColor(((int) (Math.min(1f, lightningAlpha) * 145f) << 24) | 0xe8f4ff);
@@ -6488,6 +6547,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         cityZombieKills.put(ck, nk);
         if (nk >= CITY_CLEAR_TARGET) {
           clearedCities.add(ck);
+          refreshCityBuildingStates();
           String cName = isCityAt(z.x, z.y) ? getCityNameAt(z.x, z.y) : getCityNameAt(px, py);
           int rx = (int) (ck >> 32), ry = (int) (ck & 0xffffffffL);
           spawnReclaimedOutpost(ck, (rx * 3 + 1) * 256f, (ry * 3 + 1) * 256f);
