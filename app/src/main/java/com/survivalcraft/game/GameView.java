@@ -1685,7 +1685,6 @@ private void refreshCityBuildingStates() {
       trashCans.add(new TrashCan(-75f, -65f));
     } else if (isCitySector(sx, sy)) {
       int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
-      } else if (isCitySector(sx, sy)) {
       int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
       int blockIdx = Math.abs((sx - rx * 3) + (sy - ry * 3) * 3) % 9;
       switch (blockIdx) {
