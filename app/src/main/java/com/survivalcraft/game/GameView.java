@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -105,6 +106,86 @@ public class GameView extends View {
   // Vehicle visual types
   private static final int VEH_JEEP = 0, VEH_SEDAN = 1, VEH_POLICE = 2, VEH_PICKUP = 3;
 
+  // ===== CONFLICT OF NATIONS: COMMAND CENTER CONSTANTS =====
+  private static final int CMD_TAB_UNITS = 0, CMD_TAB_CITIES = 1, CMD_TAB_SUPPORT = 2, CMD_TAB_TECH = 3, CMD_TAB_FACTIONS = 4;
+  private static final int CMD_TARGET_NONE = 0, CMD_TARGET_MARCH = 1, CMD_TARGET_ARTILLERY = 2, CMD_TARGET_AIRSTRIKE = 3, CMD_TARGET_MISSILE = 4;
+
+  private static final int WU_MILITIA = 0, WU_RECON = 1, WU_ASSAULT = 2, WU_TANK = 3, WU_ARTILLERY = 4, WU_COUNT = 5;
+  private static final int WU_TRAINING = 0, WU_IDLE = 1, WU_MARCHING = 2, WU_FIGHTING = 3;
+  private static final String[] WU_NAMES = {"Militia Squad", "Recon Truck", "Assault Platoon", "Tank Division", "Mobile Artillery"};
+  private static final String[] WU_SHORT = {"MIL", "RCN", "ASL", "TNK", "ART"};
+  private static final int[] WU_COST = {10000, 22000, 45000, 90000, 140000};
+  private static final int[] WU_UPKEEP = {450, 950, 1800, 3500, 5200};
+  private static final int[] WU_MAX_HP = {100, 130, 200, 360, 150};
+  private static final float[] WU_SPEED = {28f, 64f, 38f, 30f, 22f};
+  private static final int[] WU_CLEAR_PER_TICK = {4, 6, 10, 18, 14};
+  private static final int[] WU_ATTRITION = {4, 4, 5, 4, 0};
+  private static final float[] WU_TRAIN_SEC = {45f, 60f, 90f, 130f, 160f};
+  private static final int[] WU_REQ_HQ = {0, 0, 1, 2, 3};
+  private static final int[] WU_COLORS = {0xff8ce06c, 0xff5cb5ff, 0xffffd859, 0xffff8844, 0xffc47aff};
+
+  private static final int[] INF_IND_COST = {8000, 16000, 30000, 55000, 95000};
+  private static final int[] INF_HQ_COST  = {18000, 38000, 75000};
+  private static final int[] INF_BNK_COST = {10000, 20000, 36000, 60000, 95000};
+  private static final int[] INF_HSP_COST = {7500, 15000, 28000, 50000, 80000};
+  private static final int[] INF_RDR_COST = {20000, 48000, 95000};
+  private static final int CITY_CLEAR_BONUS_CASH = 2500;
+  private static final int CITY_DAILY_INCOME_BASE = 750;
+  private static final int INF_PACIFY_COST = 12000;
+
+  private static final int FS_ARTILLERY = 0, FS_AIRSTRIKE = 1, FS_AIRLIFT = 2, FS_PARAS = 3, FS_MISSILE = 4, FS_COUNT = 5;
+  private static final String[] FS_NAMES = {"Artillery Barrage", "Napalm Airstrike", "Supply Airlift", "Paratrooper Drop", "Cruise Missile"};
+  private static final int[] FS_COST = {8000, 22000, 12000, 18000, 65000};
+  private static final float[] FS_CD = {20f, 45f, 60f, 90f, 120f};
+  private static final int CONVOY_LIGHT_COST = 10000, CONVOY_LIGHT_PAY = 15500;
+  private static final int CONVOY_HEAVY_COST = 30000, CONVOY_HEAVY_PAY = 46000;
+  private static final int CONVOY_ESCORT_COST = 8000;
+
+  private static final int DOC_NONE = 0, DOC_WESTERN = 1, DOC_EASTERN = 2, DOC_FORTRESS = 3;
+  private static final String[] DOC_NAMES = {"None", "High-Tech", "Mass Mob", "Fortress"};
+  private static final String[] DOC_DESCS = {
+      "Pick 1 doctrine",
+      "+25% Strike/Unit DMG, -20% CD",
+      "-25% Unit Cost/Train/Upkeep",
+      "+30% Income/Rent, -35% Dmg"
+  };
+  private static final int DOC_SWITCH_COST = 25000;
+
+  private static final int TECH_INF = 0, TECH_ARM = 1, TECH_ART = 2, TECH_DRN = 3, TECH_LOG = 4, TECH_ECO = 5, TECH_COUNT = 6;
+  private static final String[] TECH_NAMES = {"Infantry Arms", "Heavy Armor", "Artillery Optics", "Recon Drones", "Logistics", "War Economy"};
+  private static final String[] TECH_PERKS = {
+      "+25% Clear & Squad DMG/lv",
+      "+30% Unit HP, -15% Attr/lv",
+      "+35% Strike DMG & Range/lv",
+      "+15% Loot/Sell & Reveal",
+      "+20% Convoy, -15% Upkeep/lv",
+      "+25% City Income & Rent/lv"
+  };
+  private static final int[][] TECH_COSTS = {
+      {15000, 38000, 75000},
+      {25000, 55000, 110000},
+      {28000, 60000, 120000},
+      {20000, 45000, 85000},
+      {18000, 40000, 80000},
+      {22000, 50000, 100000}
+  };
+  private static final float[][] TECH_TIMES = {
+      {120f, 200f, 280f},
+      {150f, 240f, 320f},
+      {160f, 240f, 340f},
+      {120f, 200f, 280f},
+      {120f, 200f, 280f},
+      {140f, 220f, 300f}
+  };
+
+  private static final int RIVAL_COUNT = 3;
+  private static final int FAC_WAR = 0, FAC_NEUTRAL = 1, FAC_CEASEFIRE = 2;
+  private static final String[] RIVAL_NAMES = {"Iron Vanguard", "Frostline Synd.", "Dune Cartel"};
+  private static final int[] RIVAL_COLORS = {0xffff5252, 0xff38bdf8, 0xffffaa33};
+  private static final int RIVAL_INTEL_COST = 12000;
+  private static final int RIVAL_PROXY_COST = 35000;
+  private static final int RIVAL_ANNEX_COST = 50000;
+
   private static final int TREE_CELL = 28;
   private static final int STATE_MENU = 0, STATE_PLAYING = 1;
   private static final int ST_WOOD = 0, ST_STONE = 1, ST_GATE = 2, ST_FIRE = 3, ST_SPIKE = 4;
@@ -182,7 +263,7 @@ public class GameView extends View {
       "Restores +30 Thirst, +10 Hunger & cures Inf", "Restores +18 Hunger",
       "Cook at Campfire/Stove for +55 Hunger", "Restores +55 Hunger & +10 HP",
       "Refuels a working car (+100% fuel)", "Use near a working car to expand trunk (+32 slots)",
-      "Unlimited currency (1 slot). Spend at settlements", "Fill at a lake or collector [E]",
+      "Unlimited currency (1 slot). Spend at settlements & War Table", "Fill at a lake or collector [E]",
       "Stops bleed, cures infection & heals +45 HP",
       "Found Gun • 5 DMG, crisp cylinder", "Found Gun • 3x4 pellets close burst",
       "Found Gun • 10 DMG long rifle", "Found Gun • 5 DMG rapid SMG",
@@ -246,9 +327,9 @@ public class GameView extends View {
       "Clear 5 Zombies", "Deliver 8 Wood", "Deliver 6 Stone",
       "Deliver 5 Scrap", "Deliver 4 Raw Meat", "Eliminate 2 Raiders"
   };
-  private static final int[] JOB_REWARDS = { 90, 65, 75, 95, 110, 240 };
+  private static final int[] JOB_REWARDS = { 240, 180, 200, 260, 280, 650 };
 
-  // Skills / XP system (Set 6)
+  // Skills / XP system
   private static final int SK_COMBAT = 0, SK_SCAVENGE = 1, SK_FARMING = 2, SK_DRIVING = 3, SK_BUILDING = 4;
   private static final int SKILL_COUNT = 5;
   private static final String[] SKILL_NAMES = {"Combat", "Scavenge", "Farming", "Driving", "Building"};
@@ -263,7 +344,7 @@ public class GameView extends View {
   private int currentWeapon = WEP_BAT;
   private int equippedGunItem = ITEM_PISTOL;
 
-  // Quick Hotbar (Set 7)
+  // Quick Hotbar
   private static final int HOTBAR_SLOTS = 4;
   private final int[] hotbarItems = {-1, -1, -1, -1};
 
@@ -281,20 +362,20 @@ public class GameView extends View {
   private final HashSet<Long> spawnedBountyBosses = new HashSet<>();
   private int nextZombieVisual = 0;
 
-  // Banners (Set 1)
+  // Banners
   private String bannerText = null;
   private String bannerSub = null;
   private int bannerColor = 0xff5eff82;
   private float bannerTimer = 0f;
   private float savedToastTimer = 0f;
 
-  // Reload / Magazine system (Set 2)
+  // Reload / Magazine system
   private final HashMap<Integer, Integer> gunMagCounts = new HashMap<>();
   private float reloadTimer = 0f;
   private float reloadDuration = 1.2f;
   private int reloadingGunItem = -1;
 
-  // Blood moon & Endgame (Sets 4 & 6)
+  // Blood moon & Endgame
   private boolean bloodMoonActive = false;
   private boolean victoryAchieved = false;
   private boolean victoryOpen = false;
@@ -306,9 +387,63 @@ public class GameView extends View {
   private float encounterTimer = 85f;
   private float zombieGroanTimer = 6f;
 
-  // XP & levels (Set 6)
+  // XP & levels
   private final int[] skillXp = new int[SKILL_COUNT];
   private final int[] skillLevel = {1, 1, 1, 1, 1};
+
+  // ===== COMMAND CENTER STATE =====
+  private boolean commandOpen = false;
+  private int cmdTab = CMD_TAB_UNITS;
+  private int cmdTargetMode = CMD_TARGET_NONE;
+  private long selectedCmdCityKey = Long.MIN_VALUE;
+  private int selectedWarUnitId = -1;
+  private int nextWarUnitId = 1;
+  private int cmdCityPage = 0;
+  private int cmdUnitPage = 0;
+  private boolean cmdConvoyEscort = true;
+  private int armyDoctrine = DOC_NONE;
+  private final int[] techLevels = new int[TECH_COUNT];
+  private int activeTechId = -1;
+  private float activeTechTimer = 0f;
+  private float activeTechDuration = 1f;
+  private float intelTimer = 0f;
+  private final float[] fsCooldowns = new float[FS_COUNT];
+  private float cmdMapCamX = 0f, cmdMapCamY = 0f, cmdMapRange = 2400f;
+  private boolean cmdMapDragging = false;
+  private float cmdDragStartX = 0f, cmdDragStartY = 0f, cmdDragLastX = 0f, cmdDragLastY = 0f;
+  private float cmdDragMoved = 0f;
+  private float cmdBlinkTimer = 0f;
+  private final ArrayList<WarUnit> warUnits = new ArrayList<>();
+  private final HashMap<Long, CityInfra> cityInfraMap = new HashMap<>();
+  private final ArrayList<SupplyConvoy> supplyConvoys = new ArrayList<>();
+  private final ArrayList<ActiveStrike> activeStrikes = new ArrayList<>();
+  private final RivalNation[] rivalNations = new RivalNation[RIVAL_COUNT];
+  private final HashMap<Long, Integer> rivalOwnedCities = new HashMap<>();
+  private final Paint dashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+  // Command Center UI Rects
+  private final RectF cmdBtnRect = new RectF(), mapCommandBtnRect = new RectF();
+  private final RectF cmdMapRect = new RectF(), cmdCancelTargetRect = new RectF();
+  private final RectF[] cmdTabRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF[] cmdUnitRecruitRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF[] cmdUnitRowRects = {new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF cmdUnitPrevRect = new RectF(), cmdUnitNextRect = new RectF();
+  private final RectF cmdUnitRushRect = new RectF(), cmdUnitRepairRect = new RectF();
+  private final RectF cmdUnitDisbandRect = new RectF(), cmdUnitMarchRect = new RectF();
+  private final RectF[] cmdCityRowRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF cmdCityPrevRect = new RectF(), cmdCityNextRect = new RectF();
+  private final RectF[] cmdCityUpgRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF cmdCityPacifyRect = new RectF();
+  private final RectF[] cmdFsTargetRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF[] cmdFsHereRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF cmdConvoyLightRect = new RectF(), cmdConvoyHeavyRect = new RectF(), cmdConvoyEscortRect = new RectF();
+  private final RectF[] cmdDocRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] cmdTechRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+  private final RectF cmdTechRushRect = new RectF();
+  private final RectF[] cmdFacCeaseRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] cmdFacProxyRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF[] cmdFacAnnexRects = {new RectF(), new RectF(), new RectF()};
+  private final RectF cmdFacIntelRect = new RectF();
 
   private volatile boolean audioMoving = false, audioDriving = false, audioInWoods = false, audioIsDay = true, audioPaused = false;
   private final Paint spritePaint = new Paint(), fadePaint = new Paint(), flashPaint = new Paint(), hurtPaint = new Paint();
@@ -516,6 +651,65 @@ public class GameView extends View {
   private final ArrayList<DrawItem> drawList = new ArrayList<>();
   private final Rect srcRect = new Rect();
   private final RectF dstRect = new RectF();
+
+  // ===== COMMAND CENTER DATA CLASSES =====
+  private static class WarUnit {
+    int id, type, state, hp, maxHp;
+    float x, y, targetX, targetY, buildTimer, totalBuildTime, tickTimer = 0f;
+    long homeCityKey = Long.MIN_VALUE;
+    long targetCityKey = Long.MIN_VALUE;
+    int targetCampIdx = -1;
+    WarUnit(int id, int type, long homeKey, float x, float y, int maxHp, float buildTime) {
+      this.id = id; this.type = type; this.homeCityKey = homeKey;
+      this.x = x; this.y = y; this.targetX = x; this.targetY = y;
+      this.hp = maxHp; this.maxHp = maxHp;
+      this.buildTimer = buildTime; this.totalBuildTime = Math.max(1f, buildTime);
+      this.state = buildTime > 0.1f ? WU_TRAINING : WU_IDLE;
+    }
+  }
+
+  private static class CityInfra {
+    long cityKey;
+    String name;
+    float cx, cy;
+    int industryLv = 0, hqLv = 0, bunkerLv = 0, hospitalLv = 0, radarLv = 0;
+    float morale = 85f;
+    boolean insurgency = false;
+    CityInfra(long cityKey, String name, float cx, float cy) {
+      this.cityKey = cityKey; this.name = name; this.cx = cx; this.cy = cy;
+    }
+  }
+
+  private static class SupplyConvoy {
+    float startX, startY, endX, endY, x, y, progress = 0f, duration;
+    int payout;
+    boolean heavy, escorted;
+    String routeName;
+    SupplyConvoy(float sx, float sy, float ex, float ey, float dur, int payout, boolean heavy, boolean escorted, String routeName) {
+      this.startX = sx; this.startY = sy; this.endX = ex; this.endY = ey;
+      this.x = sx; this.y = sy; this.duration = Math.max(10f, dur);
+      this.payout = payout; this.heavy = heavy; this.escorted = escorted; this.routeName = routeName;
+    }
+  }
+
+  private static class RivalNation {
+    int id, state = FAC_NEUTRAL, relation = 0, strength = 100;
+    float ceasefireTimer = 0f, raidTimer = 260f, expandTimer = 310f;
+    long pendingRaidCityKey = Long.MIN_VALUE;
+    RivalNation(int id, int state, int strength, float raidTimer) {
+      this.id = id; this.state = state; this.strength = strength; this.raidTimer = raidTimer;
+    }
+  }
+
+  private static class ActiveStrike {
+    float x, y, radius, life, tickCd = 0f;
+    int type, dmgPerPulse;
+    boolean worldEffect;
+    ActiveStrike(float x, float y, float radius, float life, int type, int dmg, boolean worldEffect) {
+      this.x = x; this.y = y; this.radius = radius; this.life = life;
+      this.type = type; this.dmgPerPulse = dmg; this.worldEffect = worldEffect;
+    }
+  }
 
   public static class InvSlot {
     public int type = -1, count = 0;
@@ -749,7 +943,7 @@ public class GameView extends View {
     float x, y;
     int biome;
     String name;
-    int partsInstalled = 0; // needs 3
+    int partsInstalled = 0;
     boolean restored = false;
     RadioTower(float x, float y, int biome, String name) {
       this.x = x; this.y = y; this.biome = biome; this.name = name;
@@ -884,6 +1078,8 @@ public class GameView extends View {
     lightDrawPaint.setFilterBitmap(true);
     shadowPaint.setColor(0x4a0b1c08);
     uiPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+    dashPaint.setStyle(Paint.Style.STROKE);
+    dashPaint.setPathEffect(new DashPathEffect(new float[]{6f, 4f}, 0f));
 
     buildTiles();
     buildSprites();
@@ -1217,6 +1413,9 @@ public class GameView extends View {
       }
       root.put("playerBuildings", pbArr);
 
+      // Conflict of Nations Command Center persistence
+      root.put("commandCenter", commandCenterToJson());
+
       prefs.edit().putString("saved_run_v1", root.toString()).apply();
       hasSavedRun = true;
     } catch (Throwable ignored) {}
@@ -1435,7 +1634,6 @@ public class GameView extends View {
           JSONObject o = opArr.getJSONObject(i);
           OutpostNpc on = new OutpostNpc(o.getLong("ck"), (float) o.getDouble("x"), (float) o.getDouble("y"),
               o.optBoolean("tr", false), o.optString("n", "Outpost Guard"));
-          spawnSettlementSquadRecruits();
           on.homeX = (float) o.optDouble("hx", on.x);
           on.homeY = (float) o.optDouble("hy", on.y);
           on.wx = on.homeX; on.wy = on.homeY;
@@ -1454,6 +1652,7 @@ public class GameView extends View {
           outpostNpcs.add(on);
         }
       }
+      spawnSettlementSquadRecruits();
 
       factionManager.factionNpcs.clear();
       JSONArray facArr = root.optJSONArray("factions");
@@ -1474,11 +1673,11 @@ public class GameView extends View {
       }
 
       JSONArray lbArr = root.optJSONArray("looted");
-     lootedBuildingKeys.clear();
-    savedBuildingStates.clear();
-    removedBuildingKeys.clear();
-    placeBuildingMode = false;
-    selectedPresetBuilding = 0;
+      lootedBuildingKeys.clear();
+      savedBuildingStates.clear();
+      removedBuildingKeys.clear();
+      placeBuildingMode = false;
+      selectedPresetBuilding = 0;
       if (lbArr != null) for (int i = 0; i < lbArr.length(); i++) lootedBuildingKeys.add(lbArr.getString(i));
       JSONArray plbArr = root.optJSONArray("playerLooted");
       playerLootedBuildingKeys.clear();
@@ -1501,7 +1700,6 @@ public class GameView extends View {
         }
       }
 
-      // Trees stay permanently chopped — no regrowth timers loaded
       JSONArray chopArr = root.optJSONArray("chopped");
       choppedTrees.clear();
       if (chopArr != null) for (int i = 0; i < chopArr.length(); i++) choppedTrees.add(chopArr.getLong(i));
@@ -1509,8 +1707,6 @@ public class GameView extends View {
       JSONArray rubArr = root.optJSONArray("brokenRubble");
       brokenRubble.clear();
       if (rubArr != null) for (int i = 0; i < rubArr.length(); i++) brokenRubble.add(rubArr.getLong(i));
-      savedBuildingStates.clear();
-      removedBuildingKeys.clear();
       JSONArray remArr = root.optJSONArray("removedBuildings");
       if (remArr != null) {
         for (int i = 0; i < remArr.length(); i++) removedBuildingKeys.add(remArr.getString(i));
@@ -1595,6 +1791,9 @@ public class GameView extends View {
         }
       }
 
+      loadCommandCenterFromJson(root.optJSONObject("commandCenter"));
+      for (Long ck : clearedCities) ensureCityInfra(ck);
+
       if (health <= 0) respawnPlayerAtBed();
       return true;
     } catch (Throwable t) {
@@ -1628,7 +1827,7 @@ public class GameView extends View {
     touchMoving = false; touchAiming = false; mouseFiring = false; moving = false;
     movePointerId = -1; aimPointerId = -1;
     joyX = joyY = 0f; aimStickX = aimStickY = 0f;
-    draggingSlider = 0; mapDragging = false;
+    draggingSlider = 0; mapDragging = false; cmdMapDragging = false;
   }
 
   private void updateAimTowardWorld(float wX, float wY) {
@@ -1721,7 +1920,7 @@ public class GameView extends View {
         && clearedCities.contains(getCityKeyAt(b.x + b.w * 0.5f, b.y + b.h * 0.5f))) {
       b.restored = true;
     }
-   String bKey = buildingKey(b);
+    String bKey = buildingKey(b);
     float[] bs = savedBuildingStates.get(bKey);
     if (bs != null && bs.length >= 3) {
       b.hp = Math.max(0, Math.min(b.maxHp, (int) bs[0]));
@@ -1738,6 +1937,7 @@ public class GameView extends View {
     }
     return true;
   }
+
   private boolean isRentableBuilding(GameBuildings.Building b) {
     if (!b.restored && !b.playerBuilt) return false;
     return !isInsideAnySafeZone(b.x + b.w * 0.5f, b.y + b.h * 0.5f, 4f);
@@ -1748,20 +1948,21 @@ public class GameView extends View {
         || type == GameBuildings.TYPE_CABIN;
   }
 
+  // Scaled real-estate rents to pair naturally with the high-stakes Command Center economy
   private int getBaseBuildingRent(int type) {
     switch (type) {
-      case GameBuildings.TYPE_POLICE: return 4;
-      case GameBuildings.TYPE_GAS_STATION: return 4;
-      case GameBuildings.TYPE_WAREHOUSE: return 3;
+      case GameBuildings.TYPE_POLICE: return 60;
+      case GameBuildings.TYPE_GAS_STATION: return 60;
+      case GameBuildings.TYPE_WAREHOUSE: return 45;
       case GameBuildings.TYPE_MARKET:
-      case GameBuildings.TYPE_DINER: return 3;
+      case GameBuildings.TYPE_DINER: return 45;
       case GameBuildings.TYPE_CLINIC:
-      case GameBuildings.TYPE_PHARMACY: return 2;
-      case GameBuildings.TYPE_APARTMENT: return 2;
+      case GameBuildings.TYPE_PHARMACY: return 30;
+      case GameBuildings.TYPE_APARTMENT: return 30;
       case GameBuildings.TYPE_FAMILY_HOUSE:
-      case GameBuildings.TYPE_CABIN: return 1;
-      case GameBuildings.TYPE_CHURCH: return 1;
-      default: return 1;
+      case GameBuildings.TYPE_CABIN: return 15;
+      case GameBuildings.TYPE_CHURCH: return 15;
+      default: return 15;
     }
   }
 
@@ -1780,16 +1981,26 @@ public class GameView extends View {
     }
     float rent = getBaseBuildingRent(b.type);
     if (isResidentialType(b.type)) {
-      if (markets > 0) rent += 1;
-      if (gasCount > 0) rent += 1;
-      if (isNearCampfire(cx, cy, 130f)) rent += 1;
-      if (houses >= 3) rent += 1;
+      if (markets > 0) rent += 15;
+      if (gasCount > 0) rent += 15;
+      if (isNearCampfire(cx, cy, 130f)) rent += 12;
+      if (houses >= 3) rent += 15;
     } else if (b.type == GameBuildings.TYPE_MARKET || b.type == GameBuildings.TYPE_DINER) {
-      rent += Math.min(3, houses);
+      rent += Math.min(3, houses) * 12;
     } else if (b.type == GameBuildings.TYPE_GAS_STATION) {
-      rent += Math.min(2, houses + markets);
+      rent += Math.min(2, houses + markets) * 15;
     }
-    rent *= 1f + Math.min(8, totalNearby) * 0.02f;
+    rent *= 1f + Math.min(8, totalNearby) * 0.04f;
+    if (b.biome == GameBuildings.BIOME_CITY) {
+      long ck = getCityKeyAt(cx, cy);
+      CityInfra ci = cityInfraMap.get(ck);
+      if (ci != null) {
+        if (ci.insurgency) return 0;
+        rent *= 1f + ci.industryLv * 0.35f;
+      }
+    }
+    rent *= 1f + techLevels[TECH_ECO] * 0.25f;
+    if (armyDoctrine == DOC_FORTRESS) rent *= 1.30f;
     float waveMult = bloodMoonActive ? 1.5f : (isNight ? 1.25f : 1.0f);
     return Math.max(1, Math.round(rent * waveMult));
   }
@@ -1811,15 +2022,16 @@ public class GameView extends View {
   private void updateRealEstate(float dt, boolean isNight) {
     for (GameBuildings.Building b : buildingManager.buildings) {
       if (!isRentableBuilding(b)) continue;
-      if (b.hp < b.maxHp / 2) continue; // rent pauses until repaired!
+      if (b.hp < b.maxHp / 2) continue;
       b.rentTimer += dt;
       if (b.rentTimer >= RENT_INTERVAL_SEC) {
         b.rentTimer -= RENT_INTERVAL_SEC;
         int payout = calculateBuildingRent(b, isNight);
+        if (payout <= 0) continue;
         addItem(ITEM_CASH, payout);
         float cx = b.x + b.w * 0.5f, cy = b.y - 6f;
         if (Math.hypot(cx - px, (b.y + b.h * 0.5f) - py) < 340f) {
-          String tag = bloodMoonActive ? " (2x!)" : (isNight ? " (1.5x)" : "");
+          String tag = bloodMoonActive ? " (1.5x!)" : (isNight ? " (1.25x)" : "");
           floatingTexts.add(new FloatingText(cx, cy, "+$" + payout + " Rent" + tag,
               bloodMoonActive ? 0xffffd859 : 0xff5eff82));
           sfxFlags |= SFX_COIN;
@@ -1894,6 +2106,7 @@ public class GameView extends View {
     }
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
+
   private float[] getPresetBuildingTarget(float bw, float bh) {
     float cx, cy;
     if (mouseAiming && getHeight() > 0) {
@@ -1979,7 +2192,6 @@ public class GameView extends View {
       return true;
     }
 
-    // Drop any chests inside so loot is never lost
     int gx0 = (int) Math.floor(target.x / GRID_SIZE), gx1 = (int) Math.floor((target.x + target.w) / GRID_SIZE);
     int gy0 = (int) Math.floor(target.y / GRID_SIZE), gy1 = (int) Math.floor((target.y + target.h) / GRID_SIZE);
     for (int gx = gx0; gx <= gx1; gx++) {
@@ -1994,7 +2206,7 @@ public class GameView extends View {
       }
     }
 
-    int rw = 8, rs = 6, rm = 5, cash = 45;
+    int rw = 8, rs = 6, rm = 5, cash = 120;
     if (target.playerBuilt) {
       for (int i = 0; i < PB_COUNT; i++) {
         if (PB_TYPES[i] == target.type) {
@@ -2008,7 +2220,7 @@ public class GameView extends View {
     } else if (target.type == GameBuildings.TYPE_WAREHOUSE
         || target.type == GameBuildings.TYPE_POLICE
         || target.type == GameBuildings.TYPE_GAS_STATION) {
-      rw += 2; rm += 3; cash = 65;
+      rw += 2; rm += 3; cash = 180;
     }
 
     giveOrDropItem(ITEM_WOOD, rw, cx, cy, null, 0);
@@ -2029,13 +2241,15 @@ public class GameView extends View {
     floatingTexts.add(new FloatingText(cx, target.y - 6f, msg, 0xffffc44d));
     return true;
   }
-private void refreshCityBuildingStates() {
+
+  private void refreshCityBuildingStates() {
     for (GameBuildings.Building b : buildingManager.buildings) {
       if (b.biome == GameBuildings.BIOME_CITY) {
         b.restored = clearedCities.contains(getCityKeyAt(b.x + b.w * 0.5f, b.y + b.h * 0.5f));
       }
     }
   }
+
   private void spawnBuildingLootChest(GameBuildings.Building b) {
     boolean isCabin = GameBuildings.isCabin(b.type, b.biome, b.name);
     float[][] spots = isCabin
@@ -2067,12 +2281,12 @@ private void refreshCityBuildingStates() {
           || b.type == GameBuildings.TYPE_WAREHOUSE);
       int[] foundGuns = {ITEM_GUN_REVOLVER, ITEM_GUN_SAWEDOFF, ITEM_GUN_BOLT, ITEM_GUN_SMG, ITEM_GUN_CARBINE};
 
-      if (isCabin) addItemToSlots(chest.chestSlots, ITEM_CASH, 75 + rng.nextInt(135));
+      if (isCabin) addItemToSlots(chest.chestSlots, ITEM_CASH, 120 + rng.nextInt(220));
       else if (isGas) {
-        addItemToSlots(chest.chestSlots, ITEM_CASH, 25 + rng.nextInt(55));
+        addItemToSlots(chest.chestSlots, ITEM_CASH, 40 + rng.nextInt(90));
         if (rng.nextFloat() < 0.75f) addItemToSlots(chest.chestSlots, rng.nextFloat() < 0.55f ? ITEM_GAS_FULL : ITEM_GAS_EMPTY, 1);
-      } else if (isCity && rng.nextFloat() < 0.65f) addItemToSlots(chest.chestSlots, ITEM_CASH, (b.type == GameBuildings.TYPE_DINER ? 35 : 20) + rng.nextInt(55));
-      else if (rng.nextFloat() < 0.40f) addItemToSlots(chest.chestSlots, ITEM_CASH, 10 + rng.nextInt(25));
+      } else if (isCity && rng.nextFloat() < 0.65f) addItemToSlots(chest.chestSlots, ITEM_CASH, (b.type == GameBuildings.TYPE_DINER ? 60 : 35) + rng.nextInt(90));
+      else if (rng.nextFloat() < 0.40f) addItemToSlots(chest.chestSlots, ITEM_CASH, 20 + rng.nextInt(40));
 
       if (isCabin && rng.nextFloat() < (cIdx == 0 ? 0.45f : 0.25f)) addItemToSlots(chest.chestSlots, foundGuns[rng.nextInt(foundGuns.length)], 1);
       else if (isCity && rng.nextFloat() < (isHardware ? 0.22f : 0.09f)) addItemToSlots(chest.chestSlots, foundGuns[rng.nextInt(foundGuns.length)], 1);
@@ -2265,7 +2479,7 @@ private void refreshCityBuildingStates() {
     return rem < amount;
   }
 
- private InvSlot[] getOpenContainerSlots() {
+  private InvSlot[] getOpenContainerSlots() {
     if (openCitizenPack != null) return openCitizenPack.packSlots;
     if (openCompanionPack != null) return openCompanionPack.packSlots;
     if (openChestStructure != null) return openChestStructure.chestSlots;
@@ -2580,7 +2794,7 @@ private void refreshCityBuildingStates() {
     else floatingTexts.add(new FloatingText(px, py - 16f, getItemCount(ITEM_EMPTY_BOTTLE) > 0 ? "Fill Empty Bottle at Lake!" : "No Water Bottle!", 0xffffa0a0));
   }
 
- private void useHotbarSlot(int hbIdx) {
+  private void useHotbarSlot(int hbIdx) {
     if (hbIdx < 0 || hbIdx >= HOTBAR_SLOTS) return;
     int t = hotbarItems[hbIdx];
     if (t < 0) return;
@@ -2595,6 +2809,7 @@ private void refreshCityBuildingStates() {
     if (isHoldableItem(t)) holdInventorySlot(invIdx);
     else useInventorySlot(invIdx);
   }
+
   private boolean isItemPinned(int type) {
     for (int i = 0; i < HOTBAR_SLOTS; i++) if (hotbarItems[i] == type) return true;
     return false;
@@ -2718,7 +2933,7 @@ private void refreshCityBuildingStates() {
       else floatingTexts.add(new FloatingText(px, py - 16f, "Stand by a Lake/Collector!", 0xff7ad2ff));
       return;
     } else if (t == ITEM_CASH) {
-      floatingTexts.add(new FloatingText(px, py - 16f, "Cash: $" + s.count + " (Spend at Settlements)", 0xff8ce06c));
+      floatingTexts.add(new FloatingText(px, py - 16f, "Cash: $" + s.count + " (Spend at Settlements/Command)", 0xff8ce06c));
       return;
     } else if (t == ITEM_COOKED_FISH) {
       if (hunger >= 100 && health >= 100) return;
@@ -2824,6 +3039,7 @@ private void refreshCityBuildingStates() {
     itemDrops.add(new ItemDrop(px + (facingRight ? 8f : -8f), py + 6f, type, dropAmt, 2.5f));
     sfxFlags |= SFX_PICKUP;
   }
+
   private void resetWorld() {
     px = 0f; py = 0f;
     health = 100; hunger = 100; thirst = 100; stamina = 100f;
@@ -2858,7 +3074,7 @@ private void refreshCityBuildingStates() {
 
     for (int i = 0; i < SKILL_COUNT; i++) { skillXp[i] = 0; skillLevel[i] = 1; }
     hotbarItems[0] = -1; hotbarItems[1] = -1;
-hotbarItems[2] = -1; hotbarItems[3] = -1;
+    hotbarItems[2] = -1; hotbarItems[3] = -1;
 
     dayTime = 0.20f; dayCount = 1;
     raining = false; rainIntensity = 0f; weatherTimer = 220f;
@@ -2869,7 +3085,7 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     addItem(ITEM_MEDKIT, 1);
     addItem(ITEM_WATER, 1);
     addItem(ITEM_EMPTY_BOTTLE, 2);
-    addItem(ITEM_CASH, 25);
+    addItem(ITEM_CASH, 250);
     syncResources();
 
     facingRight = true; aimX = 1f; aimY = 0f;
@@ -2879,7 +3095,7 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     swingTimer = 0f; playerHurtFlash = 0f; drinkCooldown = 0f; campfireHealTimer = 0f;
     shakeTimer = 0f;
     hungerDrainTimer = 0f; thirstDrainTimer = 0f; starveDrainTimer = 0f;
-   survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f; autoSaveTimer = 0f; factionSpawnTimer = 45f;
+    survivalSeconds = 0f; spawnTimer = 0f; animalSpawnTimer = 0f; resourceRespawnTimer = 0f; autoSaveTimer = 0f; factionSpawnTimer = 45f;
     buildMode = false; demolishMode = false; settingsOpen = false; craftOpen = false; bagOpen = false; chestOpen = false; mapOpen = false;
     hasMoved = false; hasAttacked = false;
     hintFadeTimer = hintDismissed ? 0f : 1.0f;
@@ -2888,7 +3104,7 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     itemDrops.clear(); bullets.clear(); acidPuddles.clear(); bloodDecals.clear(); tireTracks.clear();
     particles.clear(); airdrops.clear(); roadEncounters.clear(); radioTowers.clear(); outpostNpcs.clear();
     ponds.clear(); berryBushes.clear(); bolts.clear(); floatingTexts.clear();
-   plantedTrees.clear(); waypoints.clear(); farmCrops.clear(); choppedTrees.clear(); brokenRubble.clear(); structures.clear();
+    plantedTrees.clear(); waypoints.clear(); farmCrops.clear(); choppedTrees.clear(); brokenRubble.clear(); structures.clear();
     factionManager.factionNpcs.clear();
     factionManager.initCamps();
     buildingManager.buildings.clear();
@@ -2900,7 +3116,13 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     enteredCities.clear();
     cityZombieKills.clear();
     spawnedBountyBosses.clear();
+    savedBuildingStates.clear();
+    removedBuildingKeys.clear();
+    placeBuildingMode = false;
+    selectedPresetBuilding = 0;
     nextZombieVisual = 0;
+
+    resetCommandCenter();
 
     settlementManager.resetNpcs();
     settlementManager.populateSettlementBuildings(buildingManager);
@@ -2918,7 +3140,7 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       farmCrops.put(gridKey(fm[0], fm[1]), new FarmCrop(fm[0], fm[1], fm[2], 2, 42f));
     }
 
-   initRadioTowers();
+    initRadioTowers();
     spawnSettlementSquadRecruits();
     checkProceduralSpawns();
 
@@ -2944,7 +3166,7 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     for (int i = 0; i < 5; i++) spawnZombieNearPlayer(260f, 440f);
     for (int i = 0; i < 3; i++) spawnAnimalNearPlayer(45f, 185f);
   }
-private void spawnSettlementSquadRecruits() {
+   private void spawnSettlementSquadRecruits() {
     if (GameSettlements.SETTLEMENTS == null) return;
     int nameIdx = 0;
     for (GameSettlements.Settlement st : GameSettlements.SETTLEMENTS) {
@@ -2964,6 +3186,7 @@ private void spawnSettlementSquadRecruits() {
       }
     }
   }
+
   private void initRadioTowers() {
     radioTowers.clear();
     radioTowers.add(new RadioTower(780f, -640f, BIOME_FOREST, "Forest Tower"));
@@ -3002,6 +3225,14 @@ private void spawnSettlementSquadRecruits() {
     return pre + suf;
   }
 
+  private String getCityNameByKey(long ck) {
+    int rx = (int) (ck >> 32), ry = (int) (ck & 0xffffffffL);
+    return getCityName(rx, ry);
+  }
+
+  private float getCityCenterX(long ck) { return (((int) (ck >> 32)) * 3 + 1) * 256f; }
+  private float getCityCenterY(long ck) { return (((int) (ck & 0xffffffffL)) * 3 + 1) * 256f; }
+
   private String getCityNameAt(float wx, float wy) {
     int gx = (int) Math.floor(wx / GRID_SIZE), gy = (int) Math.floor(wy / GRID_SIZE);
     int sx = (gx + 8) >> 4, sy = (gy + 8) >> 4;
@@ -3024,11 +3255,13 @@ private void spawnSettlementSquadRecruits() {
   }
 
   private void spawnReclaimedOutpost(long cityKey, float cx, float cy) {
+    ensureCityInfra(cityKey);
+    rivalOwnedCities.remove(cityKey);
     int gx = (int) Math.floor(cx / GRID_SIZE), gy = (int) Math.floor(cy / GRID_SIZE);
     if (!structures.containsKey(gridKey(gx, gy))) {
       Structure chest = new Structure(gx, gy, ST_CHEST);
-      addItemToSlots(chest.chestSlots, ITEM_CASH, 75);
-      addItemToSlots(chest.chestSlots, ITEM_AMMO, 16);
+      addItemToSlots(chest.chestSlots, ITEM_CASH, 250);
+      addItemToSlots(chest.chestSlots, ITEM_AMMO, 24);
       addItemToSlots(chest.chestSlots, ITEM_MEDKIT, 1);
       addItemToSlots(chest.chestSlots, ITEM_RATION, 2);
       structures.put(gridKey(gx, gy), chest);
@@ -3080,8 +3313,8 @@ private void spawnSettlementSquadRecruits() {
       float ax = px + (float) Math.cos(a) * d, ay = py + (float) Math.sin(a) * d;
       if (isInsideAnySafeZone(ax, ay, 40f) || isLakeAt(ax, ay) || overlapsBuilding(ax, ay, 24f)) continue;
       Airdrop ad = new Airdrop(ax, ay);
-      addItemToSlots(ad.slots, ITEM_CASH, 120 + random.nextInt(140));
-      addItemToSlots(ad.slots, ITEM_AMMO, 18 + random.nextInt(14));
+      addItemToSlots(ad.slots, ITEM_CASH, 250 + random.nextInt(350));
+      addItemToSlots(ad.slots, ITEM_AMMO, 20 + random.nextInt(16));
       addItemToSlots(ad.slots, ITEM_MEDKIT, 2);
       addItemToSlots(ad.slots, ITEM_RATION, 2);
       if (random.nextFloat() < 0.65f) addItemToSlots(ad.slots, ITEM_RADIO_PART, 1);
@@ -3103,7 +3336,7 @@ private void spawnSettlementSquadRecruits() {
       float d = 180f + random.nextFloat() * 220f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
       if (isInsideAnySafeZone(rx, ry, 48f) || isLakeAt(rx, ry) || overlapsBuilding(rx, ry, 32f)) continue;
-      int type = random.nextInt(3); // 0=roadblock, 1=burning wreck, 2=caravan
+      int type = random.nextInt(3);
       roadEncounters.add(new RoadEncounter(rx, ry, type));
       if (type == 0) {
         for (int i = 0; i < 2; i++) spawnZombieNearPlayer(170f, 250f, false);
@@ -3239,7 +3472,7 @@ private void spawnSettlementSquadRecruits() {
     return r;
   }
 
-private static boolean isCitySector(int sx, int sy) {
+  private static boolean isCitySector(int sx, int sy) {
     int rx = floorDiv(sx, 3), ry = floorDiv(sy, 3);
     if (rx >= -1 && rx <= 0 && ry >= -1 && ry <= 0) return false;
     if ((rx & 1) != 0 || (ry & 1) != 0) return false;
@@ -3403,8 +3636,9 @@ private static boolean isCitySector(int sx, int sy) {
       if (settingsOpen) drawSettingsModal(c, w, h, dp);
     } else {
       audioPaused = settingsOpen || craftOpen || bagOpen || chestOpen || mapOpen
-          || dialogueOpen || tradeOpen || dialogueOpen || tradeOpen || skillsOpen || squadOpen || victoryOpen || health <= 0;
+          || dialogueOpen || tradeOpen || skillsOpen || squadOpen || commandOpen || victoryOpen || health <= 0;
       if (!audioPaused) updateGame(dt);
+      cmdBlinkTimer += dt;
 
       float sx = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
       float sy = (shakeTimer > 0f) ? (random.nextFloat() * 2f - 1f) * shakeIntensity : 0f;
@@ -3422,11 +3656,12 @@ private static boolean isCitySector(int sx, int sy) {
       drawTireTracks(c, viewW, viewH);
       drawBloodDecals(c, viewW, viewH);
       drawAcidPuddles(c, viewW, viewH);
-     boolean isNightDraw = (dayTime >= 0.50f || dayTime < 0.08f);
+      boolean isNightDraw = (dayTime >= 0.50f || dayTime < 0.08f);
       buildingManager.setWorldMood(isNightDraw, raining, survivalSeconds);
       buildingManager.updateAndRender(c, cameraX, cameraY, px, py);
       prepareAndDrawEntities(c, viewW, viewH);
       drawRealEstateOverlays(c, viewW, viewH);
+      drawActiveStrikes(c, viewW, viewH);
       drawParticles(c, viewW, viewH);
       drawFishingLineAndBobber(c);
       drawBullets(c);
@@ -3466,14 +3701,15 @@ private static boolean isCitySector(int sx, int sy) {
       if (buildMode && health > 0) drawBuildToolbar(c, h, dp);
       if (touchMoving && health > 0) drawJoystick(c, dp);
       if (touchAiming && health > 0 && currentWeapon == WEP_PISTOL && !buildMode) drawAimJoystick(c, dp);
-     if (bannerTimer > 0f && bannerText != null) drawBannerOverlay(c, w, h, dp);
+      if (bannerTimer > 0f && bannerText != null) drawBannerOverlay(c, w, h, dp);
       if (savedToastTimer > 0f) drawSavedToast(c, w, dp, rSafe);
 
       if (health <= 0) drawGameOverOverlay(c, w, h, dp);
       else if (victoryOpen) drawVictoryModal(c, w, h, dp);
       else if (settingsOpen) drawSettingsModal(c, w, h, dp);
       else if (skillsOpen) drawSkillsModal(c, w, h, dp);
-        else if (squadOpen) drawSquadModal(c, w, h, dp);
+      else if (squadOpen) drawSquadModal(c, w, h, dp);
+      else if (commandOpen) drawCommandCenterModal(c, w, h, dp);
       else if (mapOpen) drawFullMapModal(c, w, h, dp);
       else if (dialogueOpen) drawDialogueModal(c, w, h, dp);
       else if (tradeOpen) drawTradeModal(c, w, h, dp);
@@ -3483,6 +3719,7 @@ private static boolean isCitySector(int sx, int sy) {
     }
     postInvalidateOnAnimation();
   }
+
   private void drawSavedToast(Canvas c, int w, float dp, float rSafe) {
     float alpha = Math.min(1f, savedToastTimer / 0.5f);
     int bgA = (int) (alpha * 215f), fgA = (int) (alpha * 255f);
@@ -3503,6 +3740,7 @@ private static boolean isCitySector(int sx, int sy) {
     c.drawText("Saved ✓", tmpR1.centerX(), tT + 12.8f * dp, uiPaint);
     uiPaint.setTextAlign(Paint.Align.LEFT);
   }
+
   private void drawBannerOverlay(Canvas c, int w, int h, float dp) {
     float alpha = Math.min(1f, Math.min(bannerTimer / 0.6f, 1f));
     int bgA = (int) (alpha * 225f), fgA = (int) (alpha * 255f);
@@ -3721,6 +3959,22 @@ private static boolean isCitySector(int sx, int sy) {
       uiPaint.setColor((a << 24) | 0xafff73);
       dstRect.inset(ap.radius * 0.35f, ap.radius * 0.22f);
       c.drawOval(dstRect, uiPaint);
+    }
+  }
+
+  private void drawActiveStrikes(Canvas c, float viewW, float viewH) {
+    for (ActiveStrike st : activeStrikes) {
+      float sx = st.x - cameraX, sy = st.y - cameraY;
+      if (sx < -240 || sx > viewW + 240 || sy < -240 || sy > viewH + 240) continue;
+      int col = (st.type == FS_MISSILE) ? 0xff38bdf8 : ((st.type == FS_AIRSTRIKE) ? 0xffff6622 : 0xffffd859);
+      uiPaint.setStyle(Paint.Style.STROKE);
+      uiPaint.setStrokeWidth(1.8f);
+      uiPaint.setColor((170 << 24) | (col & 0x00ffffff));
+      float pulseR = st.radius * (0.75f + 0.25f * (float) Math.abs(Math.sin(survivalSeconds * 7f)));
+      c.drawCircle(sx, sy, pulseR, uiPaint);
+      uiPaint.setStyle(Paint.Style.FILL);
+      uiPaint.setColor((35 << 24) | (col & 0x00ffffff));
+      c.drawCircle(sx, sy, st.radius, uiPaint);
     }
   }
 
@@ -3974,7 +4228,7 @@ private static boolean isCitySector(int sx, int sy) {
     }
 
     for (Car car : cars) {
-      if (car == drivenCar || car.working) continue; // working cars drawn rotating below
+      if (car == drivenCar || car.working) continue;
       float sx = car.x - cameraX, sy = car.y - cameraY;
       if (sx >= -50 && sx <= viewW + 50 && sy >= -50 && sy <= viewH + 50) {
         addProp(car.vehType == VEH_POLICE ? policeCarBmp : wreckedCarBmp, car.y, sx, sy, 1.9f, 14f, 5.5f);
@@ -4091,10 +4345,8 @@ private static boolean isCitySector(int sx, int sy) {
           py, px - cameraX, py - cameraY, 5f, 2f, false, playerHurtFlash > 0f).isPlayer = true;
     }
 
-    // Single drawSortedEntities call (fixed duplicate draw bug!)
     drawSortedEntities(c);
 
-    // Rotating top-down sprites for ALL working vehicles (Set 3)
     if (startJeep != null) {
       c.save();
       c.translate(-cameraX, -cameraY);
@@ -4119,7 +4371,6 @@ private static boolean isCitySector(int sx, int sy) {
       uiPaint.setTextAlign(Paint.Align.LEFT);
     }
 
-    // Special Zombie labels & boss HP bars
     for (Zombie z : zombies) {
       if (!z.alive || z.variant < ZV_SPITTER) continue;
       float sx = z.x - cameraX, sy = z.y - cameraY;
@@ -4135,7 +4386,6 @@ private static boolean isCitySector(int sx, int sy) {
       uiPaint.setTextAlign(Paint.Align.LEFT);
     }
 
-    // Damaged structure HP bars
     for (Structure st : structures.values()) {
       if (st.hp >= st.maxHp) continue;
       float sx = (st.gx + 0.5f) * GRID_SIZE - cameraX, sy = st.gy * GRID_SIZE - 3f - cameraY;
@@ -4145,7 +4395,6 @@ private static boolean isCitySector(int sx, int sy) {
       uiPaint.setColor(rat > 0.45f ? 0xffffc44d : 0xffff4d4d); c.drawRect(sx - 6f, sy, sx - 6f + 12f * rat, sy + 2f, uiPaint);
     }
 
-    // Radio Tower progress badges
     for (RadioTower rt : radioTowers) {
       float sx = rt.x - cameraX, sy = rt.y - 36f - cameraY;
       if (sx < -40 || sx > viewW + 40 || sy < -30 || sy > viewH + 30) continue;
@@ -4179,7 +4428,7 @@ private static boolean isCitySector(int sx, int sy) {
           uiPaint.setColor(0xcc1a1012); c.drawRect(sx - bw / 2f, sy - 18f, sx + bw / 2f, sy - 16f, uiPaint);
           uiPaint.setColor(fn.isBountyTarget ? 0xffffd859 : 0xffff4d4d); c.drawRect(sx - bw / 2f, sy - 18f, sx - bw / 2f + bw * ratio, sy - 16f, uiPaint);
         }
-     } else if (!fn.helped) {
+      } else if (!fn.helped) {
         if (escortingSurvivors.contains(fn)) {
           uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(4.6f);
           drawWorldPromptBadge(c, sx, sy - 19f, "ESCORT -> CITY", 0xff5eff82);
@@ -4521,7 +4770,6 @@ private static boolean isCitySector(int sx, int sy) {
       uiPaint.setTextAlign(Paint.Align.LEFT); return;
     }
 
-    
     if (isNearCampfire(px, py, 32f) && hasCookableFood()) {
       int totalCook = getItemCount(ITEM_RAW_MEAT) + getItemCount(ITEM_RAW_FISH)
           + getItemCount(ITEM_POTATO) + (getItemCount(ITEM_WHEAT) / 2);
@@ -4619,7 +4867,7 @@ private static boolean isCitySector(int sx, int sy) {
     c.restore();
   }
 
- private void drawPlayerBat(Canvas c, float x, float y) {
+  private void drawPlayerBat(Canvas c, float x, float y) {
     if (swingTimer > 0f) {
       float prog = 1f - (swingTimer / SWING_DURATION), r = 11f + (reachLevel - 1) * 2f;
       uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(2.2f);
@@ -4633,18 +4881,15 @@ private static boolean isCitySector(int sx, int sy) {
     c.translate(x, y);
     if (!facingRight) c.scale(-1f, 1f);
     c.rotate(swingAng);
-    // Wooden axe handle
     uiPaint.setColor(0xff23160c);
     tmpR1.set(-1.3f, -11.5f, 1.3f, 2.0f);
     c.drawRoundRect(tmpR1, 1f, 1f, uiPaint);
     uiPaint.setColor(batLevel >= 3 ? 0xff5e3a1e : 0xff9c6334);
     c.drawRect(-0.75f, -10.8f, 0.75f, 1.3f, uiPaint);
-    // Axe head collar + steel blade facing forward
     uiPaint.setColor(0xff262c33);
     c.drawRect(-2.0f, -12.0f, 3.6f, -7.8f, uiPaint);
     uiPaint.setColor(batLevel >= 2 ? 0xff8c9aa8 : 0xff6e7a87);
     c.drawRect(-1.4f, -11.4f, 4.2f, -8.3f, uiPaint);
-    // Gleaming cutting edge (turns gold at Lv.3+)
     uiPaint.setColor(batLevel >= 3 ? 0xffffd859 : 0xffdce8f5);
     c.drawRect(3.4f, -12.2f, 5.1f, -7.5f, uiPaint);
     c.restore();
@@ -4669,7 +4914,8 @@ private static boolean isCitySector(int sx, int sy) {
     lightCanvas.drawBitmap(coneGlowBmp, srcConeRect, dstRect, lightPunchPaint);
     lightCanvas.restore();
   }
-private void drawLowHealthVignette(Canvas c, int w, int h) {
+
+  private void drawLowHealthVignette(Canvas c, int w, int h) {
     if (w != vignetteW || h != vignetteH) {
       vignetteW = w; vignetteH = h;
       float baseR = w * 0.62f;
@@ -4691,6 +4937,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     vignettePaint.setAlpha((int) (Math.max(0f, Math.min(1f, strength)) * 255f));
     c.drawRect(0f, 0f, w, h, vignettePaint);
   }
+
   private void drawDayNightOverlay(Canvas c, int w, int h, float worldScale, float viewW, float viewH) {
     int darkAlpha = 0;
     int darkRGB = 0x050918;
@@ -4721,7 +4968,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     float pSx = px - cameraX, pSy = py - cameraY - 5f;
     punchLightCircle(pSx, pSy, 24f, 0.72f);
 
-   if (drivenCar != null) {
+    if (drivenCar != null) {
       if (carHeadlightsOn) {
         float dx = (float) Math.sin(drivenCar.angle), dy = (float) -Math.cos(drivenCar.angle);
         punchLightCone(pSx, pSy, dx, dy, 245f, 0.44f, 1.0f);
@@ -4761,6 +5008,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     c.drawBitmap(lightBmp, srcRect, dstRect, lightDrawPaint);
     if (bloodMoonActive && darkAlpha > 40) c.drawColor(0x28ff1f1f);
   }
+
   private int getHeldItemType() {
     switch (currentWeapon) {
       case WEP_SPEAR: return ITEM_SPEAR;
@@ -4824,14 +5072,21 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     drawSmallButton(c, dp, quickEatRect, "EAT:" + foodCnt, hunger < 50 ? 0xe67a561e : 0xe629303d, 7.6f);
     drawSmallButton(c, dp, quickDrinkRect, "H2O:" + waterCnt, thirst < 50 ? 0xe61e4b7a : 0xe629303d, 7.6f);
     drawSmallButton(c, dp, skillsBtnRect, "PERKS", 0xe6362c52, 7.6f);
+
+    float row2Y = qY + qH + 5f * dp;
     int sqCnt = getRecruitedSquadCount();
     if (sqCnt > 0) {
-      float sqY = qY + qH + 5f * dp;
-      squadBtnRect.set(pad, sqY, pad + 92f * dp, sqY + qH);
-      drawSmallButton(c, dp, squadBtnRect, "SQUAD (" + sqCnt + "/3)", 0xe6294754, 8.0f);
+      squadBtnRect.set(pad, row2Y, pad + 92f * dp, row2Y + qH);
+      drawSmallButton(c, dp, squadBtnRect, "SQUAD (" + sqCnt + "/3)", 0xe6294754, 7.8f);
+      cmdBtnRect.set(squadBtnRect.right + 5f * dp, row2Y, pad + pW, row2Y + qH);
     } else {
       squadBtnRect.set(0, 0, 0, 0);
+      cmdBtnRect.set(pad, row2Y, pad + 116f * dp, row2Y + qH);
     }
+    boolean cmdAlert = hasCommandAlert();
+    int cmdCol = (cmdAlert && ((int) (cmdBlinkTimer * 3f) % 2 == 0)) ? 0xe68c2e24 : 0xe6243b4d;
+    drawSmallButton(c, dp, cmdBtnRect,
+        (cmdAlert ? "! " : "") + (usedKeyboardOrMouse ? "CMD [N]" : "COMMAND"), cmdCol, 8.0f);
 
     int w = getWidth();
     float midX = w / 2f;
@@ -4921,8 +5176,8 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
       int ha = (int) (hintFadeTimer * 255f);
       uiPaint.setTextSize(8.8f * dp);
       String txt = usedKeyboardOrMouse
-          ? "WASD:Move E:Interact R:Reload/Gas H:Heal/Horn M:Map I:Bag C:Craft B:Build [✕]"
-          : "Pin items to Hotbar in Bag • Restore 3 Radio Towers to win! [✕]";
+          ? "WASD:Move E:Interact R:Reload N:Command M:Map I:Bag C:Craft B:Build [✕]"
+          : "Tap COMMAND for War Table • Restore 3 Radio Towers to win! [✕]";
       hintRect.set(tX - 4f * dp, pad + 78f * dp, tX + uiPaint.measureText(txt) + 6f * dp, pad + 96f * dp);
       uiPaint.setColor((ha << 24) & 0xbb000000); c.drawText(txt, tX + 1f * dp, pad + 90f * dp, uiPaint);
       uiPaint.setColor((ha << 24) | 0x00eef3fa); c.drawText(txt, tX, pad + 89f * dp, uiPaint);
@@ -5001,7 +5256,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     minimapRect.set(mL, mT, mL + sz, mT + sz);
     drawMapContents(c, dp, minimapRect, 260f, true);
     drawSettingsButton(c, dp, mL - 36f * dp, mT, 30f * dp, 28f * dp);
-   if (drivenCar != null) {
+    if (drivenCar != null) {
       lightBtnRect.set(mL - 58f * dp, mT + 34f * dp, mL - 6f * dp, mT + 60f * dp);
       drawSmallButton(c, dp, lightBtnRect, carHeadlightsOn ? "HL: ON" : "HL: OFF",
           carHeadlightsOn ? 0xe6695f20 : 0xe61f2937, 8.2f);
@@ -5020,6 +5275,8 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     modalRect.set(mL, mT, mL + mW, mT + mH);
     drawMapContents(c, dp, modalRect, mapRange, false);
 
+    mapCommandBtnRect.set(mL + mW - 116f * dp, mT + 8f * dp, mL + mW - 38f * dp, mT + 32f * dp);
+    drawSmallButton(c, dp, mapCommandBtnRect, "COMMAND", 0xff244c63, 9.0f);
     modalCloseRect.set(mL + mW - 32f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 32f * dp);
     drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12f);
     uiPaint.setTextSize(10f * dp);
@@ -5046,10 +5303,11 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     drawPanelBox(c, dp, targetRect, 0xeb1b3016, 0xff495366, 5f);
     minimapClip.reset(); minimapClip.addRoundRect(targetRect, 5f * dp, 5f * dp, Path.Direction.CW);
     c.save(); c.clipPath(minimapClip);
-    float centerX = mini ? px : mapCamX, centerY = mini ? py : mapCamY;
+    float centerX = mini ? px : (commandOpen ? cmdMapCamX : mapCamX);
+    float centerY = mini ? py : (commandOpen ? cmdMapCamY : mapCamY);
     float sz = Math.min(targetRect.width(), targetRect.height());
     float cx = targetRect.centerX(), cy = targetRect.centerY(), sc = (sz / 2f) / rng;
-    int stepG = mini ? 2 : Math.max(2, (int) Math.ceil(rng / 300f));
+    int stepG = mini ? 2 : Math.max(2, (int) Math.ceil(rng / 260f));
     float halfSpanX = (targetRect.width() / 2f) / sc, halfSpanY = (targetRect.height() / 2f) / sc;
     int gsX = ((int) Math.floor((centerX - halfSpanX) / GRID_SIZE) / stepG) * stepG;
     int geX = (int) Math.floor((centerX + halfSpanX) / GRID_SIZE);
@@ -5087,21 +5345,35 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     int rMaxY = floorDiv((int) Math.floor((centerY + halfSpanY + 384f) / 256f), 3);
     for (int rx = rMinX; rx <= rMaxX; rx++) for (int ry = rMinY; ry <= rMaxY; ry++) {
       if (!isCitySector(rx * 3, ry * 3)) continue;
+      long cKey = gridKey(rx, ry);
       float cityCx = (rx * 3 + 1) * 256f, cityCy = (ry * 3 + 1) * 256f;
-      float csx = cx + (cityCx - centerX) * sc, csy = cy + (cityCy - centerY) * sc, hw = 384f * sc;
-      boolean cleared = clearedCities.contains(gridKey(rx, ry));
-      uiPaint.setColor(cleared ? 0x1a5eff82 : 0x14ff5555); c.drawRect(csx - hw, csy - hw, csx + hw, csy + hw, uiPaint);
-      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.2f * dp);
-      uiPaint.setColor(cleared ? 0x995eff82 : 0x88ff5555); c.drawRect(csx - hw, csy - hw, csx + hw, csy + hw, uiPaint);
+      float csx = cx + (cityCx - centerX) * sc, csy = cy + (cityCy - centerY) * sc, hw = Math.max(4f * dp, 384f * sc);
+      boolean cleared = clearedCities.contains(cKey);
+      Integer rivalOwner = rivalOwnedCities.get(cKey);
+      int borderCol = cleared ? 0xff5eff82 : (rivalOwner != null ? RIVAL_COLORS[rivalOwner] : 0xffff5555);
+      int fillCol = cleared ? 0x245eff82 : (rivalOwner != null ? ((0x26 << 24) | (RIVAL_COLORS[rivalOwner] & 0x00ffffff)) : 0x1aff5555);
+      if (commandOpen && cKey == selectedCmdCityKey) {
+        fillCol = (0x42 << 24) | (borderCol & 0x00ffffff);
+      }
+      uiPaint.setColor(fillCol); c.drawRect(csx - hw, csy - hw, csx + hw, csy + hw, uiPaint);
+      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth((commandOpen && cKey == selectedCmdCityKey ? 2.4f : 1.2f) * dp);
+      uiPaint.setColor(borderCol); c.drawRect(csx - hw, csy - hw, csx + hw, csy + hw, uiPaint);
       uiPaint.setStyle(Paint.Style.FILL);
       if (!mini) {
-        String cName = getCityName(rx, ry) + (cleared ? " ✓" : "");
-        float lblY = (hw > 22f * dp) ? (csy - 4f * dp) : (csy - hw - 4f * dp);
-        uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(8.5f * dp);
+        String cName = getCityName(rx, ry);
+        CityInfra ci = cityInfraMap.get(cKey);
+        if (cleared) cName += (ci != null && ci.insurgency ? " [REV!]" : " ✓");
+        else if (rivalOwner != null) cName += " [" + RIVAL_NAMES[rivalOwner].substring(0, 4).toUpperCase(Locale.US) + "]";
+        else {
+          Integer kz = cityZombieKills.get(cKey);
+          if (kz != null && kz > 0) cName += " (" + kz + "/75)";
+        }
+        float lblY = (hw > 18f * dp) ? (csy - 2f * dp) : (csy - hw - 4f * dp);
+        uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize((commandOpen ? 7.2f : 8.5f) * dp);
         float tw = uiPaint.measureText(cName);
-        tmpR1.set(csx - tw / 2f - 4f * dp, lblY - 8.5f * dp, csx + tw / 2f + 4f * dp, lblY + 2.5f * dp);
+        tmpR1.set(csx - tw / 2f - 3.5f * dp, lblY - 7.5f * dp, csx + tw / 2f + 3.5f * dp, lblY + 2.5f * dp);
         uiPaint.setColor(0xbb10151c); c.drawRoundRect(tmpR1, 3f * dp, 3f * dp, uiPaint);
-        drawShadowTextCol(c, cName, csx, lblY, dp, cleared ? 0xff5eff82 : 0xffff6b6b);
+        drawShadowTextCol(c, cName, csx, lblY, dp, borderCol);
         uiPaint.setTextAlign(Paint.Align.LEFT);
       }
     }
@@ -5112,7 +5384,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
         float sx = cx + dx * sc, sy = cy + dy * sc, sw = Math.max(3f * dp, st.halfW * sc), sh = Math.max(3f * dp, st.halfH * sc);
         uiPaint.setColor(0x35388ee6); c.drawRect(sx - sw, sy - sh, sx + sw, sy + sh, uiPaint);
         uiPaint.setColor(0xff5cb5ff); c.drawCircle(sx, sy, 3.0f * dp, uiPaint);
-        if (!mini) { uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(8f * dp); drawShadowTextCol(c, st.name, sx, sy - sh - 3f * dp, dp, 0xff8cd0ff); uiPaint.setTextAlign(Paint.Align.LEFT); }
+        if (!mini) { uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.5f * dp); drawShadowTextCol(c, st.name, sx, sy - sh - 3f * dp, dp, 0xff8cd0ff); uiPaint.setTextAlign(Paint.Align.LEFT); }
       }
     }
 
@@ -5121,8 +5393,8 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
       if (Math.abs(dx) <= halfSpanX + 60f && Math.abs(dy) <= halfSpanY + 60f) {
         float sx = cx + dx * sc, sy = cy + dy * sc;
         uiPaint.setColor(rt.restored ? 0xff5eff82 : 0xff38bdf8);
-        c.drawCircle(sx, sy, 4.0f * dp, uiPaint);
-        if (!mini) {
+        c.drawCircle(sx, sy, 3.5f * dp, uiPaint);
+        if (!mini && !commandOpen) {
           uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.5f * dp);
           drawShadowTextCol(c, rt.name + (rt.restored ? " ✓" : " (" + rt.partsInstalled + "/3)"), sx, sy - 6f * dp, dp, rt.restored ? 0xff5eff82 : 0xff7dd3fc);
           uiPaint.setTextAlign(Paint.Align.LEFT);
@@ -5135,8 +5407,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
       float dx = ad.x - centerX, dy = ad.y - centerY;
       if (Math.abs(dx) <= halfSpanX + 40f && Math.abs(dy) <= halfSpanY + 40f) {
         float sx = cx + dx * sc, sy = cy + dy * sc;
-        uiPaint.setColor(0xffffa64d); c.drawRect(sx - 3.5f * dp, sy - 3.5f * dp, sx + 3.5f * dp, sy + 3.5f * dp, uiPaint);
-        if (!mini) { uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.5f * dp); drawShadowTextCol(c, "AIRDROP", sx, sy - 5.5f * dp, dp, 0xffffa64d); uiPaint.setTextAlign(Paint.Align.LEFT); }
+        uiPaint.setColor(0xffffa64d); c.drawRect(sx - 3.2f * dp, sy - 3.2f * dp, sx + 3.2f * dp, sy + 3.2f * dp, uiPaint);
       }
     }
 
@@ -5144,15 +5415,16 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
       float dx = fc.x - centerX, dy = fc.y - centerY;
       if (Math.abs(dx) <= halfSpanX + 60f && Math.abs(dy) <= halfSpanY + 60f) {
         float sx = cx + dx * sc, sy = cy + dy * sc;
-        if (!fc.discovered) {
-          uiPaint.setColor(0xbb1e2530); c.drawCircle(sx, sy, 5.0f * dp, uiPaint);
-          uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.0f * dp); uiPaint.setColor(0xffb8c7db); c.drawCircle(sx, sy, 5.0f * dp, uiPaint);
-          uiPaint.setStyle(Paint.Style.FILL); uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(mini ? 6.5f * dp : 8.0f * dp);
-          drawShadowTextCol(c, "?", sx, sy + 2.8f * dp, dp, 0xffffe27a); uiPaint.setTextAlign(Paint.Align.LEFT);
+        boolean revealed = fc.discovered || intelTimer > 0f;
+        if (!revealed) {
+          uiPaint.setColor(0xbb1e2530); c.drawCircle(sx, sy, 4.5f * dp, uiPaint);
+          uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.0f * dp); uiPaint.setColor(0xffb8c7db); c.drawCircle(sx, sy, 4.5f * dp, uiPaint);
+          uiPaint.setStyle(Paint.Style.FILL); uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(mini ? 6.5f * dp : 7.5f * dp);
+          drawShadowTextCol(c, "?", sx, sy + 2.5f * dp, dp, 0xffffe27a); uiPaint.setTextAlign(Paint.Align.LEFT);
         } else {
           int col = (fc.type == GameFactions.TYPE_RAIDER) ? 0xffff4444 : 0xffffe24d;
           uiPaint.setColor(col); c.drawRect(sx - 3f * dp, sy - 3f * dp, sx + 3f * dp, sy + 3f * dp, uiPaint);
-          if (!mini) { uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7.5f * dp); drawShadowTextCol(c, fc.name, sx, sy - 5f * dp, dp, col); uiPaint.setTextAlign(Paint.Align.LEFT); }
+          if (!mini) { uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(7f * dp); drawShadowTextCol(c, fc.name, sx, sy - 5f * dp, dp, col); uiPaint.setTextAlign(Paint.Align.LEFT); }
         }
       }
     }
@@ -5166,23 +5438,25 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
         else if (b.type == GameBuildings.TYPE_GAS_STATION) uiPaint.setColor(0xff5eff82);
         else uiPaint.setColor(0xffa83232);
         float bx = cx + dx * sc, by = cy + dy * sc;
-        c.drawRect(bx - Math.max(2f * dp, (b.w / 2f) * sc), by - Math.max(1.8f * dp, (b.h / 2f) * sc),
-            bx + Math.max(2f * dp, (b.w / 2f) * sc), by + Math.max(1.8f * dp, (b.h / 2f) * sc), uiPaint);
+        c.drawRect(bx - Math.max(1.8f * dp, (b.w / 2f) * sc), by - Math.max(1.6f * dp, (b.h / 2f) * sc),
+            bx + Math.max(1.8f * dp, (b.w / 2f) * sc), by + Math.max(1.6f * dp, (b.h / 2f) * sc), uiPaint);
       }
     }
 
-    for (Structure st : structures.values()) {
-      float dx = (st.gx + 0.5f) * GRID_SIZE - centerX, dy = (st.gy + 0.5f) * GRID_SIZE - centerY;
-      if (Math.abs(dx) > halfSpanX || Math.abs(dy) > halfSpanY) continue;
-      uiPaint.setColor(st.type == ST_BED ? 0xffff6b6b : (st.type == ST_FIRE || st.type == ST_STOVE ? 0xffffd24d : (st.type == ST_CHEST ? 0xffffbb33 : (st.type == ST_WORKBENCH ? 0xffa66544 : 0xffc78a4e))));
-      float hs = 1.7f * dp; c.drawRect(cx + dx * sc - hs, cy + dy * sc - hs, cx + dx * sc + hs, cy + dy * sc + hs, uiPaint);
+    if (!commandOpen) {
+      for (Structure st : structures.values()) {
+        float dx = (st.gx + 0.5f) * GRID_SIZE - centerX, dy = (st.gy + 0.5f) * GRID_SIZE - centerY;
+        if (Math.abs(dx) > halfSpanX || Math.abs(dy) > halfSpanY) continue;
+        uiPaint.setColor(st.type == ST_BED ? 0xffff6b6b : (st.type == ST_FIRE || st.type == ST_STOVE ? 0xffffd24d : (st.type == ST_CHEST ? 0xffffbb33 : (st.type == ST_WORKBENCH ? 0xffa66544 : 0xffc78a4e))));
+        float hs = 1.6f * dp; c.drawRect(cx + dx * sc - hs, cy + dy * sc - hs, cx + dx * sc + hs, cy + dy * sc + hs, uiPaint);
+      }
     }
 
     for (Car car : cars) {
       float dx = car.x - centerX, dy = car.y - centerY;
       if (Math.abs(dx) <= halfSpanX && Math.abs(dy) <= halfSpanY) {
         uiPaint.setColor(car.working ? 0xff5eff82 : 0xffff9e4d);
-        c.drawRect(cx + dx * sc - 2.5f * dp, cy + dy * sc - 1.8f * dp, cx + dx * sc + 2.5f * dp, cy + dy * sc + 1.8f * dp, uiPaint);
+        c.drawRect(cx + dx * sc - 2.2f * dp, cy + dy * sc - 1.6f * dp, cx + dx * sc + 2.2f * dp, cy + dy * sc + 1.6f * dp, uiPaint);
       }
     }
 
@@ -5190,25 +5464,27 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
       float dx = wp.x - centerX, dy = wp.y - centerY;
       if (Math.abs(dx) <= halfSpanX + 20f && Math.abs(dy) <= halfSpanY + 20f) {
         float wx = cx + dx * sc, wy = cy + dy * sc;
-        uiPaint.setColor(wp.color); c.drawCircle(wx, wy, 3.8f * dp, uiPaint);
-        if (!mini) { uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(8f * dp); drawShadowTextCol(c, wp.name, wx, wy - 6f * dp, dp, wp.color); uiPaint.setTextAlign(Paint.Align.LEFT); }
+        uiPaint.setColor(wp.color); c.drawCircle(wx, wy, 3.5f * dp, uiPaint);
+        if (!mini && !commandOpen) { uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(8f * dp); drawShadowTextCol(c, wp.name, wx, wy - 6f * dp, dp, wp.color); uiPaint.setTextAlign(Paint.Align.LEFT); }
       }
     }
 
+    // Draw War Table units, dashed march lines, radar rings, convoys & active strikes!
+    drawCommandOverlayOnMap(c, dp, cx, cy, centerX, centerY, sc, mini);
+
     float pMapX = cx + (px - centerX) * sc, pMapY = cy + (py - centerY) * sc;
-    uiPaint.setColor(0xffffffff); c.drawCircle(pMapX, pMapY, 3.2f * dp, uiPaint);
-    uiPaint.setColor(0xff389bff); c.drawCircle(pMapX, pMapY, 2.2f * dp, uiPaint);
+    uiPaint.setColor(0xffffffff); c.drawCircle(pMapX, pMapY, 3.0f * dp, uiPaint);
+    uiPaint.setColor(0xff389bff); c.drawCircle(pMapX, pMapY, 2.0f * dp, uiPaint);
 
     if (!mini) {
-      uiPaint.setColor(0x99ffffff); uiPaint.setStrokeWidth(1.2f * dp);
-      c.drawLine(cx - 7f * dp, cy, cx + 7f * dp, cy, uiPaint); c.drawLine(cx, cy - 7f * dp, cx, cy + 7f * dp, uiPaint);
+      uiPaint.setColor(0x88ffffff); uiPaint.setStrokeWidth(1.1f * dp);
+      c.drawLine(cx - 6f * dp, cy, cx + 6f * dp, cy, uiPaint); c.drawLine(cx, cy - 6f * dp, cx, cy + 6f * dp, uiPaint);
       uiPaint.setStrokeWidth(1f);
     }
     c.restore();
     uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.5f * dp); uiPaint.setColor(0xff495366);
     c.drawRoundRect(targetRect, 5f * dp, 5f * dp, uiPaint); uiPaint.setStyle(Paint.Style.FILL);
   }
-
   private void drawBottomButtons(Canvas c, int w, int h, float dp, float rSafe) {
     float padB = 10f * dp, bH = 30f * dp, y = h - bH - padB;
     float bW = usedKeyboardOrMouse ? 72f * dp : 62f * dp;
@@ -5223,7 +5499,7 @@ private void drawLowHealthVignette(Canvas c, int w, int h) {
     gunBtnRect.set(bagBtnRect.left - 5f * dp - wW, y, bagBtnRect.left - 5f * dp, y + bH);
     carBtnRect.set(gunBtnRect.left - 5f * dp - vW, y, gunBtnRect.left - 5f * dp, y + bH);
 
-if (buildMode && health > 0) {
+    if (buildMode && health > 0) {
       demolishBtnRect.set(buildBtnRect.left, y - 28f * dp, buildBtnRect.right, y - 4f * dp);
       drawSmallButton(c, dp, demolishBtnRect, demolishMode ? "SALVAGE:ON" : "SALVAGE", demolishMode ? 0xe68c3232 : 0xe629303d, 8f);
       presetModeBtnRect.set(buildBtnRect.left, y - 56f * dp, buildBtnRect.right, y - 32f * dp);
@@ -5460,7 +5736,7 @@ if (buildMode && health > 0) {
       drawSmallButton(c, dp, invDropOneRect, "DROP 1", 0xff59422b, 8.2f);
       drawSmallButton(c, dp, invDropAllRect, "DROP ALL", 0xff6e3236, 8.2f);
       boolean isPinned = isItemPinned(sel.type);
-drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e3236 : 0xff362c52, 8.5f);
+      drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e3236 : 0xff362c52, 8.5f);
     } else {
       invUseRect.set(0, 0, 0, 0); invHoldRect.set(0, 0, 0, 0); invDropOneRect.set(0, 0, 0, 0); invDropAllRect.set(0, 0, 0, 0); invPinRect.set(0, 0, 0, 0);
       uiPaint.setTextSize(10f * dp);
@@ -5472,7 +5748,8 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
   private int getEffectiveSellPrice(int itemType) {
     int base = ITEM_SELL_PRICE[itemType];
     if (base <= 0) return 0;
-    return Math.round(base * (1f + (skillLevel[SK_SCAVENGE] - 1) * 0.08f));
+    float mult = 1f + (skillLevel[SK_SCAVENGE] - 1) * 0.08f + techLevels[TECH_DRN] * 0.15f;
+    return Math.round(base * mult);
   }
 
   private void drawDialogueModal(Canvas c, int w, int h, float dp) {
@@ -5666,7 +5943,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       }
     }
   }
-
   private void drawStartScreen(Canvas c, int w, int h, float dp, float rSafe) {
     uiPaint.setColor(0x7a0c120d); c.drawRect(0, 0, w, h, uiPaint);
     drawSettingsButton(c, dp, w - rSafe - 36f * dp, 12f * dp, 36f * dp, 32f * dp);
@@ -5678,7 +5954,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     float midX = cL + cW / 2f;
     uiPaint.setTextSize(26f * dp); drawShadowTextCol(c, "SURVIVALCRAFT", midX, cT + 42f * dp, dp, 0xff8ce06c);
     uiPaint.setTextSize(10.5f * dp);
-    drawShadowTextCol(c, bestKills > 0 ? "ULTIMATE SURVIVAL UPDATE   •   BEST KILLS: " + bestKills : "ULTIMATE SURVIVAL UPDATE", midX, cT + 62f * dp, dp, 0xffe8c266);
+    drawShadowTextCol(c, bestKills > 0 ? "COMMAND CENTER UPDATE   •   BEST KILLS: " + bestKills : "COMMAND CENTER UPDATE", midX, cT + 62f * dp, dp, 0xffe8c266);
 
     float sc = 2.9f * dp, sprY = cT + 74f * dp;
     Bitmap pB = playerRight[0], zB = zombieLeft[0][0];
@@ -5690,7 +5966,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     c.drawBitmap(zB, srcRect, dstRect, spritePaint);
 
     uiPaint.setTextSize(9.2f * dp);
-    drawShadowTextCol(c, "Clear Cities (40 Kills) • Survive Blood Moons • Restore 3 Radio Towers!", midX, cT + 148f * dp, dp, 0xffd5dde8);
+    drawShadowTextCol(c, "Clear Cities (75) • Command Armies & Tech • Restore 3 Radio Towers!", midX, cT + 148f * dp, dp, 0xffd5dde8);
 
     float bH = 44f * dp, bY = cT + cH - bH - 20f * dp;
     if (hasSavedRun) {
@@ -5947,6 +6223,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       uiPaint.setColor(hi); tmpR2.set(bX + 1f * dp, bT + 1f * dp, bX + fW - 1f * dp, bT + 3.0f * dp); c.drawRoundRect(tmpR2, 1.5f * dp, 1.5f * dp, uiPaint);
     }
   }
+
   private boolean isNearLake(float wx, float wy) {
     int pgx = (int) Math.floor(wx / GRID_SIZE), pgy = (int) Math.floor(wy / GRID_SIZE);
     for (int gx = pgx - 1; gx <= pgx + 1; gx++) for (int gy = pgy - 1; gy <= pgy + 1; gy++) {
@@ -6012,7 +6289,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (st.type == ST_BED && Math.hypot((st.gx + 0.5f) * GRID_SIZE - x, (st.gy + 0.5f) * GRID_SIZE - y) <= radius) return st;
     return null;
   }
- private Structure getNearbyChest(float x, float y, float radius) {
+  private Structure getNearbyChest(float x, float y, float radius) {
     for (Structure st : structures.values())
       if (st.type == ST_CHEST && Math.hypot((st.gx + 0.5f) * GRID_SIZE - x, (st.gy + 0.5f) * GRID_SIZE - y) <= radius) return st;
     return null;
@@ -6095,7 +6372,1352 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     for (RoadEncounter re : roadEncounters) if (Math.hypot(re.x - x, re.y - y) <= radius) return re;
     return null;
   }
+  // ===== CONFLICT OF NATIONS: COMMAND CENTER LOGIC =====
+  private void resetCommandCenter() {
+    commandOpen = false;
+    cmdTab = CMD_TAB_UNITS;
+    cmdTargetMode = CMD_TARGET_NONE;
+    selectedCmdCityKey = Long.MIN_VALUE;
+    selectedWarUnitId = -1;
+    nextWarUnitId = 1;
+    cmdCityPage = 0;
+    cmdUnitPage = 0;
+    cmdConvoyEscort = true;
+    armyDoctrine = DOC_NONE;
+    for (int i = 0; i < TECH_COUNT; i++) techLevels[i] = 0;
+    activeTechId = -1;
+    activeTechTimer = 0f;
+    activeTechDuration = 1f;
+    intelTimer = 0f;
+    for (int i = 0; i < FS_COUNT; i++) fsCooldowns[i] = 0f;
+    cmdMapCamX = 0f;
+    cmdMapCamY = 0f;
+    cmdMapRange = 2400f;
+    cmdMapDragging = false;
+    warUnits.clear();
+    cityInfraMap.clear();
+    supplyConvoys.clear();
+    activeStrikes.clear();
+    rivalOwnedCities.clear();
+    rivalNations[0] = new RivalNation(0, FAC_WAR, 110, 320f);
+    rivalNations[1] = new RivalNation(1, FAC_NEUTRAL, 95, 420f);
+    rivalNations[2] = new RivalNation(2, FAC_NEUTRAL, 90, 460f);
+  }
 
+  private CityInfra ensureCityInfra(long ck) {
+    CityInfra ci = cityInfraMap.get(ck);
+    if (ci == null) {
+      ci = new CityInfra(ck, getCityNameByKey(ck), getCityCenterX(ck), getCityCenterY(ck));
+      cityInfraMap.put(ck, ci);
+    }
+    return ci;
+  }
+
+  private long getFirstClearedCityKey() {
+    if (clearedCities.isEmpty()) return Long.MIN_VALUE;
+    if (selectedCmdCityKey != Long.MIN_VALUE && clearedCities.contains(selectedCmdCityKey)) return selectedCmdCityKey;
+    return clearedCities.iterator().next();
+  }
+
+  private WarUnit getWarUnitById(int id) {
+    for (WarUnit u : warUnits) if (u.id == id) return u;
+    return null;
+  }
+
+  private boolean hasAnyMissileSilo() {
+    for (CityInfra ci : cityInfraMap.values()) {
+      if (clearedCities.contains(ci.cityKey) && ci.radarLv >= 2) return true;
+    }
+    return false;
+  }
+
+  private boolean hasCommandAlert() {
+    for (RivalNation rn : rivalNations) {
+      if (rn != null && rn.state == FAC_WAR && rn.pendingRaidCityKey != Long.MIN_VALUE && rn.raidTimer < 140f) return true;
+    }
+    for (CityInfra ci : cityInfraMap.values()) {
+      if (clearedCities.contains(ci.cityKey) && ci.insurgency) return true;
+    }
+    return false;
+  }
+
+  private int getEffectiveUnitCost(int type) {
+    float c = WU_COST[type];
+    if (armyDoctrine == DOC_WESTERN) c *= 1.10f;
+    else if (armyDoctrine == DOC_EASTERN) c *= 0.75f;
+    return Math.round(c);
+  }
+
+  private int getEffectiveUnitUpkeep(int type) {
+    float u = WU_UPKEEP[type];
+    u *= Math.max(0.45f, 1f - techLevels[TECH_LOG] * 0.15f);
+    if (armyDoctrine == DOC_EASTERN) u *= 0.80f;
+    return Math.max(50, Math.round(u));
+  }
+
+  private float getEffectiveUnitTrainTime(int type, long homeCk) {
+    float t = WU_TRAIN_SEC[type];
+    CityInfra ci = cityInfraMap.get(homeCk);
+    if (ci != null) t *= Math.max(0.40f, 1f - ci.hqLv * 0.18f);
+    if (armyDoctrine == DOC_EASTERN) t *= 0.75f;
+    return Math.max(10f, t);
+  }
+
+  private int getEffectiveUnitMaxHp(int type) {
+    float hp = WU_MAX_HP[type] * (1f + techLevels[TECH_ARM] * 0.30f);
+    return Math.round(hp);
+  }
+
+  private int getEffectiveUnitClearRate(int type) {
+    float p = WU_CLEAR_PER_TICK[type] * (1f + techLevels[TECH_INF] * 0.25f);
+    if (armyDoctrine == DOC_WESTERN) p *= 1.25f;
+    else if (armyDoctrine == DOC_EASTERN && type == WU_MILITIA) p += 2f;
+    return Math.max(1, Math.round(p));
+  }
+
+  private int getEffectiveUnitAttrition(int type, long cityCk) {
+    if (WU_ATTRITION[type] <= 0) return 0;
+    float a = WU_ATTRITION[type] * Math.max(0.35f, 1f - techLevels[TECH_ARM] * 0.15f);
+    if (armyDoctrine == DOC_FORTRESS) a *= 0.65f;
+    CityInfra ci = cityInfraMap.get(cityCk);
+    if (ci != null) a *= Math.max(0.35f, 1f - ci.bunkerLv * 0.12f);
+    return Math.max(1, Math.round(a));
+  }
+
+  private int getEffectiveFsCost(int fs) { return FS_COST[fs]; }
+
+  private float getEffectiveFsCd(int fs) {
+    float cd = FS_CD[fs];
+    if (armyDoctrine == DOC_WESTERN) cd *= 0.80f;
+    return cd;
+  }
+
+  private int getCityDailyCashIncome(long ck) {
+    CityInfra ci = cityInfraMap.get(ck);
+    if (ci != null && ci.insurgency) return 0;
+    float amt = CITY_DAILY_INCOME_BASE;
+    if (ci != null) amt *= (1f + ci.industryLv * 0.50f);
+    amt *= (1f + techLevels[TECH_ECO] * 0.25f);
+    if (armyDoctrine == DOC_FORTRESS) amt *= 1.30f;
+    return Math.round(amt);
+  }
+
+  private int getTotalDailyCityIncome() {
+    int total = 0;
+    for (Long ck : clearedCities) total += getCityDailyCashIncome(ck);
+    return total;
+  }
+
+  private int getTotalDailyUpkeep() {
+    int total = 0;
+    for (WarUnit u : warUnits) total += getEffectiveUnitUpkeep(u.type);
+    return total;
+  }
+
+  private void liberateCity(long ck, float cx, float cy, String cName, boolean playerPresent) {
+    if (clearedCities.contains(ck)) return;
+    clearedCities.add(ck);
+    cityZombieKills.put(ck, CITY_CLEAR_TARGET);
+    Integer prevRival = rivalOwnedCities.remove(ck);
+    if (prevRival != null && prevRival >= 0 && prevRival < RIVAL_COUNT && rivalNations[prevRival] != null) {
+      rivalNations[prevRival].strength = Math.max(20, rivalNations[prevRival].strength - 22);
+      rivalNations[prevRival].relation = Math.max(-100, rivalNations[prevRival].relation - 20);
+    }
+    refreshCityBuildingStates();
+    spawnReclaimedOutpost(ck, cx, cy);
+    if (selectedCmdCityKey == Long.MIN_VALUE) selectedCmdCityKey = ck;
+    showBanner(cName.toUpperCase(Locale.US) + " LIBERATED!",
+        "Outpost active • +$" + getCityDailyCashIncome(ck) + "/day & +$" + CITY_CLEAR_BONUS_CASH + " bonus!",
+        0xff5eff82, 5.5f);
+    if (playerPresent) giveOrDropItem(ITEM_CASH, CITY_CLEAR_BONUS_CASH, px, py, "+$" + CITY_CLEAR_BONUS_CASH + " City Bonus!", 0xff8ce06c);
+    else addItem(ITEM_CASH, CITY_CLEAR_BONUS_CASH);
+    sfxFlags |= SFX_COIN;
+    saveGameState();
+  }
+
+  private void recruitWarUnit(int type) {
+    long homeCk = getFirstClearedCityKey();
+    if (homeCk == Long.MIN_VALUE) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Liberate a city first!", 0xffff7a7a));
+      return;
+    }
+    CityInfra ci = ensureCityInfra(homeCk);
+    if (ci.hqLv < WU_REQ_HQ[type]) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Need HQ Lv." + WU_REQ_HQ[type] + " in " + ci.name, 0xffffa666));
+      return;
+    }
+    int cost = getEffectiveUnitCost(type);
+    if (!consumeItem(ITEM_CASH, cost)) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + cost + "!", 0xffff7a7a));
+      return;
+    }
+    float tTime = getEffectiveUnitTrainTime(type, homeCk);
+    WarUnit wu = new WarUnit(nextWarUnitId++, type, homeCk, ci.cx, ci.cy, getEffectiveUnitMaxHp(type), tTime);
+    warUnits.add(wu);
+    selectedWarUnitId = wu.id;
+    sfxFlags |= SFX_COIN;
+    saveGameState();
+    floatingTexts.add(new FloatingText(px, py - 18f, "Training " + WU_NAMES[type] + " (" + (int) tTime + "s)", WU_COLORS[type]));
+  }
+
+  private void rushWarUnit(WarUnit u) {
+    if (u == null || u.state != WU_TRAINING) return;
+    int rushCost = Math.round(getEffectiveUnitCost(u.type) * 0.50f * (u.buildTimer / u.totalBuildTime));
+    rushCost = Math.max(500, rushCost);
+    if (!consumeItem(ITEM_CASH, rushCost)) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + rushCost + " to Rush!", 0xffff7a7a));
+      return;
+    }
+    u.buildTimer = 0f;
+    u.state = WU_IDLE;
+    sfxFlags |= SFX_COIN;
+    saveGameState();
+  }
+
+  private void repairWarUnit(WarUnit u) {
+    if (u == null || u.hp >= u.maxHp) return;
+    int repCost = Math.max(1000, Math.round(getEffectiveUnitCost(u.type) * 0.30f));
+    if (!consumeItem(ITEM_CASH, repCost)) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + repCost + " to Repair!", 0xffff7a7a));
+      return;
+    }
+    u.hp = u.maxHp;
+    sfxFlags |= SFX_PICKUP;
+    saveGameState();
+  }
+
+  private void disbandWarUnit(WarUnit u) {
+    if (u == null) return;
+    int refund = Math.round(getEffectiveUnitCost(u.type) * 0.25f);
+    addItem(ITEM_CASH, refund);
+    warUnits.remove(u);
+    if (selectedWarUnitId == u.id) selectedWarUnitId = warUnits.isEmpty() ? -1 : warUnits.get(0).id;
+    sfxFlags |= SFX_COIN;
+    saveGameState();
+    floatingTexts.add(new FloatingText(px, py - 18f, "Disbanded +$" + refund, 0xffffd859));
+  }
+
+  private void orderWarUnitMarch(WarUnit u, float tx, float ty, long targetCk, int campIdx) {
+    if (u == null || u.state == WU_TRAINING) return;
+    u.targetX = tx;
+    u.targetY = ty;
+    u.targetCityKey = targetCk;
+    u.targetCampIdx = campIdx;
+    u.state = WU_MARCHING;
+    u.tickTimer = 0f;
+    sfxFlags |= SFX_PICKUP;
+    saveGameState();
+  }
+
+  private void launchSupplyConvoy(boolean heavy) {
+    if (supplyConvoys.size() >= 4) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Max 4 Convoys Active!", 0xffffa666));
+      return;
+    }
+    long ck = getFirstClearedCityKey();
+    if (ck == Long.MIN_VALUE) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Liberate a city first!", 0xffff7a7a));
+      return;
+    }
+    int cost = (heavy ? CONVOY_HEAVY_COST : CONVOY_LIGHT_COST) + (cmdConvoyEscort ? CONVOY_ESCORT_COST : 0);
+    if (!consumeItem(ITEM_CASH, cost)) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + cost + "!", 0xffff7a7a));
+      return;
+    }
+    float sx = getCityCenterX(ck), sy = getCityCenterY(ck);
+    float ex = 0f, ey = 0f;
+    String destName = "Oakhaven";
+    if (GameSettlements.SETTLEMENTS != null && GameSettlements.SETTLEMENTS.length > 0) {
+      GameSettlements.Settlement st = GameSettlements.SETTLEMENTS[random.nextInt(GameSettlements.SETTLEMENTS.length)];
+      ex = st.cx; ey = st.cy; destName = st.name;
+    }
+    int basePay = heavy ? CONVOY_HEAVY_PAY : CONVOY_LIGHT_PAY;
+    basePay = Math.round(basePay * (1f + techLevels[TECH_LOG] * 0.20f));
+    supplyConvoys.add(new SupplyConvoy(sx, sy, ex, ey, heavy ? 130f : 90f, basePay, heavy, cmdConvoyEscort,
+        getCityNameByKey(ck) + " -> " + destName));
+    sfxFlags |= SFX_COIN;
+    saveGameState();
+    floatingTexts.add(new FloatingText(px, py - 18f, "Convoy Launched! (+$" + basePay + ")", 0xff5eff82));
+  }
+
+  private void executeFireSupport(int type, float tx, float ty, long targetCk, int campIdx) {
+    if (fsCooldowns[type] > 0f) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Support on Cooldown!", 0xffffa666));
+      return;
+    }
+    if (type == FS_MISSILE && !hasAnyMissileSilo()) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Need Radar Lv.2+ in any City!", 0xffffa666));
+      return;
+    }
+    int cost = getEffectiveFsCost(type);
+    if (!consumeItem(ITEM_CASH, cost)) {
+      floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + cost + "!", 0xffff7a7a));
+      return;
+    }
+    fsCooldowns[type] = getEffectiveFsCd(type);
+    float dmgMult = (1f + techLevels[TECH_ART] * 0.35f) * (armyDoctrine == DOC_WESTERN ? 1.25f : 1f);
+
+    if (type == FS_AIRLIFT) {
+      Airdrop ad = new Airdrop(tx + 22f, ty);
+      addItemToSlots(ad.slots, ITEM_CASH, 1500);
+      addItemToSlots(ad.slots, ITEM_AMMO, 40);
+      addItemToSlots(ad.slots, ITEM_MEDKIT, 3);
+      addItemToSlots(ad.slots, ITEM_GAS_FULL, 2);
+      addItemToSlots(ad.slots, ITEM_RATION, 3);
+      addItemToSlots(ad.slots, ITEM_RADIO_PART, 1);
+      airdrops.add(ad);
+      showBanner("TACTICAL AIRLIFT INBOUND", "Custom crate dropping near you!", 0xffffa64d, 4.0f);
+      sfxFlags |= SFX_COIN;
+      return;
+    }
+    if (type == FS_PARAS) {
+      for (int i = 0; i < 3; i++) {
+        OutpostNpc para = new OutpostNpc(getFirstClearedCityKey(),
+            tx + (i - 1) * 24f, ty + 18f, false, "Para-" + (i + 1));
+        para.gunItem = (armyDoctrine == DOC_WESTERN || techLevels[TECH_INF] >= 2) ? ITEM_GUN_ASSAULT : ITEM_GUN_POLICE;
+        para.maxHp = 160; para.hp = 160;
+        if (getRecruitedSquadCount() < MAX_SQUAD_SIZE) para.recruited = true;
+        outpostNpcs.add(para);
+      }
+      showBanner("PARATROOPERS DEPLOYED", "3 elite troopers on site!", 0xff5eff82, 4.0f);
+      sfxFlags |= SFX_THUNDER;
+      return;
+    }
+
+    boolean nearPlayer = Math.hypot(tx - px, ty - py) < 620f;
+    float rad = (type == FS_MISSILE) ? 180f : (type == FS_AIRSTRIKE ? 140f : 95f);
+    float life = (type == FS_MISSILE) ? 2.0f : (type == FS_AIRSTRIKE ? 4.2f : 5.0f);
+    int dmg = Math.round((type == FS_MISSILE ? 80 : (type == FS_AIRSTRIKE ? 24 : 12)) * dmgMult);
+    activeStrikes.add(new ActiveStrike(tx, ty, rad, life, type, dmg, nearPlayer));
+
+    if (targetCk != Long.MIN_VALUE && !clearedCities.contains(targetCk)) {
+      int bonusKills = Math.round((type == FS_MISSILE ? CITY_CLEAR_TARGET : (type == FS_AIRSTRIKE ? 35 : 18)) * dmgMult);
+      int cur = cityZombieKills.containsKey(targetCk) ? cityZombieKills.get(targetCk) : 0;
+      int nk = Math.min(CITY_CLEAR_TARGET, cur + bonusKills);
+      cityZombieKills.put(targetCk, nk);
+      if (nk >= CITY_CLEAR_TARGET) liberateCity(targetCk, getCityCenterX(targetCk), getCityCenterY(targetCk), getCityNameByKey(targetCk), false);
+    }
+    if (campIdx >= 0 && campIdx < factionManager.camps.size()) {
+      GameFactions.FactionCamp fc = factionManager.camps.get(campIdx);
+      fc.discovered = true;
+      if (type == FS_MISSILE || type == FS_AIRSTRIKE) {
+        addItem(ITEM_CASH, type == FS_MISSILE ? 10000 : 5000);
+        addItem(ITEM_AMMO, 20);
+        showBanner(FS_NAMES[type].toUpperCase(Locale.US) + " HIT!", "Raider camp devastated (+Loot)!", 0xffffd859, 4f);
+      }
+    } else {
+      showBanner(FS_NAMES[type].toUpperCase(Locale.US) + " INBOUND!", "Impact on target coordinates!", 0xffff8833, 3.8f);
+    }
+    sfxFlags |= SFX_THUNDER;
+    saveGameState();
+  }
+
+  private void updateCommandCenter(float dt) {
+    if (intelTimer > 0f) intelTimer = Math.max(0f, intelTimer - dt);
+    for (int i = 0; i < FS_COUNT; i++) if (fsCooldowns[i] > 0f) fsCooldowns[i] = Math.max(0f, fsCooldowns[i] - dt);
+
+    // Active tech research countdown
+    if (activeTechId >= 0 && activeTechId < TECH_COUNT) {
+      activeTechTimer -= dt;
+      if (activeTechTimer <= 0f) {
+        techLevels[activeTechId] = Math.min(3, techLevels[activeTechId] + 1);
+        showBanner("RESEARCH COMPLETE!", TECH_NAMES[activeTechId] + " Lv." + techLevels[activeTechId], 0xff38bdf8, 4.5f);
+        sfxFlags |= SFX_COIN;
+        activeTechId = -1; activeTechTimer = 0f;
+        saveGameState();
+      }
+    }
+
+    // Active Fire Support explosions
+    for (int i = activeStrikes.size() - 1; i >= 0; i--) {
+      ActiveStrike st = activeStrikes.get(i);
+      st.life -= dt; st.tickCd -= dt;
+      if (st.life <= 0f) { activeStrikes.remove(i); continue; }
+      if (st.tickCd <= 0f) {
+        st.tickCd = (st.type == FS_MISSILE) ? 0.65f : 0.42f;
+        if (st.worldEffect || Math.hypot(st.x - px, st.y - py) < 580f) {
+          float ox = (random.nextFloat() - 0.5f) * st.radius * 0.9f;
+          float oy = (random.nextFloat() - 0.5f) * st.radius * 0.9f;
+          float ex = st.x + ox, ey = st.y + oy;
+          shakeTimer = 0.22f; shakeIntensity = (st.type == FS_MISSILE ? 5.0f : 3.2f);
+          sfxFlags |= SFX_THUNDER;
+          for (int p = 0; p < 10 && particles.size() < 110; p++) {
+            double ang = random.nextDouble() * Math.PI * 2.0;
+            float spd = 18f + random.nextFloat() * 44f;
+            particles.add(new Particle(ex, ey, (float) Math.cos(ang) * spd, (float) Math.sin(ang) * spd,
+                2.5f + random.nextFloat() * 3.5f, 0.55f + random.nextFloat() * 0.5f,
+                p % 2 == 0 ? (st.type == FS_MISSILE ? 0xff38bdf8 : 0xffff7722) : 0xffffd859));
+          }
+          for (Zombie z : zombies) {
+            if (z.alive && Math.hypot(z.x - st.x, z.y - st.y) <= st.radius) {
+              damageZombie(z, st.dmgPerPulse, (z.x - ex) * 3f, (z.y - ey) * 3f);
+            }
+          }
+          for (GameFactions.FactionNpc fn : factionManager.factionNpcs) {
+            if (fn.alive && fn.type == GameFactions.TYPE_RAIDER && Math.hypot(fn.x - st.x, fn.y - st.y) <= st.radius) {
+              damageRaider(fn, st.dmgPerPulse * 4, (fn.x - ex) * 2.5f, (fn.y - ey) * 2.5f);
+            }
+          }
+        }
+      }
+    }
+
+    // Radar camp reveals (city Radar Lv + Recon Drones tech)
+    for (CityInfra ci : cityInfraMap.values()) {
+      if (!clearedCities.contains(ci.cityKey)) continue;
+      if (ci.radarLv > 0) {
+        float rr = ci.radarLv * 950f;
+        for (GameFactions.FactionCamp fc : factionManager.camps) {
+          if (!fc.discovered && Math.hypot(fc.x - ci.cx, fc.y - ci.cy) <= rr) fc.discovered = true;
+        }
+      }
+      // Hospital morale & insurgency recovery
+      float mGain = (0.04f + ci.hospitalLv * 0.08f) * (armyDoctrine == DOC_FORTRESS ? 1.2f : 1f);
+      if (ci.insurgency) {
+        boolean guarded = false;
+        for (WarUnit u : warUnits) if (u.state != WU_TRAINING && Math.hypot(u.x - ci.cx, u.y - ci.cy) < 120f) { guarded = true; break; }
+        ci.morale = Math.max(0f, Math.min(100f, ci.morale + (guarded ? (0.8f + mGain) : -0.15f) * dt));
+        if (ci.morale >= 50f) {
+          ci.insurgency = false;
+          showBanner("INSURGENCY SUPPRESSED", ci.name + " restored to order!", 0xff5eff82, 3.8f);
+        }
+      } else {
+        ci.morale = Math.min(100f, ci.morale + mGain * dt);
+      }
+    }
+    if (techLevels[TECH_DRN] > 0) {
+      float dr = 1100f * techLevels[TECH_DRN];
+      for (GameFactions.FactionCamp fc : factionManager.camps) {
+        if (!fc.discovered && Math.hypot(fc.x - px, fc.y - py) <= dr) fc.discovered = true;
+      }
+    }
+
+    // War Units update (training, marching, off-screen sieges, camp raids)
+    for (int i = warUnits.size() - 1; i >= 0; i--) {
+      WarUnit u = warUnits.get(i);
+      if (u.hp <= 0) {
+        showBanner("UNIT DESTROYED!", WU_NAMES[u.type] + " was lost in combat!", 0xffff4d4d, 4.0f);
+        warUnits.remove(i);
+        continue;
+      }
+      if (u.state == WU_TRAINING) {
+        u.buildTimer -= dt;
+        if (u.buildTimer <= 0f) {
+          u.buildTimer = 0f; u.state = WU_IDLE;
+          showBanner(WU_NAMES[u.type].toUpperCase(Locale.US) + " READY!", "Deployed at " + getCityNameByKey(u.homeCityKey), WU_COLORS[u.type], 3.5f);
+          sfxFlags |= SFX_PICKUP;
+        }
+        continue;
+      }
+      if (u.state == WU_IDLE) {
+        CityInfra ci = cityInfraMap.get(u.homeCityKey);
+        if (ci != null && ci.hospitalLv > 0 && u.hp < u.maxHp && Math.hypot(u.x - ci.cx, u.y - ci.cy) < 120f) {
+          u.hp = Math.min(u.maxHp, u.hp + 1);
+        }
+        continue;
+      }
+      if (u.state == WU_MARCHING) {
+        float dx = u.targetX - u.x, dy = u.targetY - u.y, d = (float) Math.hypot(dx, dy);
+        float engageDist = (u.type == WU_ARTILLERY) ? (900f + techLevels[TECH_ART] * 400f) : 34f;
+        if (d <= engageDist) {
+          if (u.targetCityKey != Long.MIN_VALUE && !clearedCities.contains(u.targetCityKey)) {
+            u.state = WU_FIGHTING; u.tickTimer = 1.5f;
+          } else if (u.targetCampIdx >= 0) {
+            u.state = WU_FIGHTING; u.tickTimer = 1.5f;
+          } else {
+            u.x = u.targetX; u.y = u.targetY;
+            if (u.targetCityKey != Long.MIN_VALUE && clearedCities.contains(u.targetCityKey)) u.homeCityKey = u.targetCityKey;
+            u.state = WU_IDLE;
+          }
+        } else {
+          float spd = WU_SPEED[u.type] * (1f + techLevels[TECH_LOG] * 0.10f);
+          u.x += (dx / d) * spd * dt;
+          u.y += (dy / d) * spd * dt;
+          if (u.type == WU_RECON) {
+            for (GameFactions.FactionCamp fc : factionManager.camps) {
+              if (!fc.discovered && Math.hypot(fc.x - u.x, fc.y - u.y) < 300f) fc.discovered = true;
+            }
+          }
+        }
+        continue;
+      }
+      if (u.state == WU_FIGHTING) {
+        u.tickTimer -= dt;
+        if (u.tickTimer <= 0f) {
+          u.tickTimer = 8.0f;
+          if (u.targetCityKey != Long.MIN_VALUE) {
+            if (clearedCities.contains(u.targetCityKey)) {
+              u.state = WU_IDLE; u.homeCityKey = u.targetCityKey;
+            } else {
+              int cur = cityZombieKills.containsKey(u.targetCityKey) ? cityZombieKills.get(u.targetCityKey) : 0;
+              int nk = Math.min(CITY_CLEAR_TARGET, cur + getEffectiveUnitClearRate(u.type));
+              cityZombieKills.put(u.targetCityKey, nk);
+              u.hp -= getEffectiveUnitAttrition(u.type, u.targetCityKey);
+              if (nk >= CITY_CLEAR_TARGET) {
+                liberateCity(u.targetCityKey, getCityCenterX(u.targetCityKey), getCityCenterY(u.targetCityKey),
+                    getCityNameByKey(u.targetCityKey), false);
+                u.homeCityKey = u.targetCityKey;
+                u.state = WU_IDLE;
+                u.targetCityKey = Long.MIN_VALUE;
+              }
+            }
+          } else if (u.targetCampIdx >= 0 && u.targetCampIdx < factionManager.camps.size()) {
+            u.hp -= Math.max(0, getEffectiveUnitAttrition(u.type, Long.MIN_VALUE) + 4);
+            if (random.nextFloat() < (u.type == WU_TANK ? 0.65f : 0.40f)) {
+              int loot = 6000 + random.nextInt(6000);
+              addItem(ITEM_CASH, loot);
+              addItem(ITEM_AMMO, 20);
+              if (random.nextFloat() < 0.35f) addItem(ITEM_RADIO_PART, 1);
+              showBanner("RAIDER CAMP CLEARED!", WU_NAMES[u.type] + " captured +$" + loot + "!", 0xffffd859, 4.2f);
+              sfxFlags |= SFX_COIN;
+              u.targetCampIdx = -1; u.state = WU_IDLE;
+            }
+          } else {
+            u.state = WU_IDLE;
+          }
+        }
+      }
+    }
+
+    // Highway Supply Convoys
+    for (int i = supplyConvoys.size() - 1; i >= 0; i--) {
+      SupplyConvoy cv = supplyConvoys.get(i);
+      cv.progress += dt / cv.duration;
+      cv.x = cv.startX + (cv.endX - cv.startX) * Math.min(1f, cv.progress);
+      cv.y = cv.startY + (cv.endY - cv.startY) * Math.min(1f, cv.progress);
+      if (cv.progress >= 1f) {
+        int pay = cv.payout;
+        boolean warActive = false;
+        for (RivalNation rn : rivalNations) if (rn != null && rn.state == FAC_WAR) warActive = true;
+        if (!cv.escorted && warActive && random.nextFloat() < 0.30f) {
+          pay = Math.round(pay * 0.50f);
+          showBanner("CONVOY AMBUSHED!", cv.routeName + " lost half cargo (+$" + pay + ")", 0xffff6b6b, 4.2f);
+        } else {
+          showBanner("CONVOY ARRIVED!", cv.routeName + " paid +$" + pay + "!", 0xff5eff82, 4.0f);
+          sfxFlags |= SFX_COIN;
+        }
+        addItem(ITEM_CASH, pay);
+        supplyConvoys.remove(i);
+      }
+    }
+
+    // Rival AI Nations (ceasefires, raids on cleared cities, border expansion)
+    for (int r = 0; r < RIVAL_COUNT; r++) {
+      RivalNation rn = rivalNations[r];
+      if (rn == null) continue;
+      if (rn.state == FAC_CEASEFIRE) {
+        if ((rn.ceasefireTimer -= dt) <= 0f) {
+          rn.state = FAC_NEUTRAL;
+          showBanner("CEASEFIRE ENDED", RIVAL_NAMES[r] + " treaty has expired.", 0xffffd859, 4.0f);
+        }
+        continue;
+      }
+      if (rn.state == FAC_WAR && !clearedCities.isEmpty()) {
+        if (rn.pendingRaidCityKey == Long.MIN_VALUE) {
+          rn.raidTimer -= dt;
+          if (rn.raidTimer <= 130f) {
+            rn.pendingRaidCityKey = getFirstClearedCityKey();
+            showBanner("INCOMING RAID WARNING!", RIVAL_NAMES[r] + " targeting " + getCityNameByKey(rn.pendingRaidCityKey) + "!", 0xffff4d4d, 4.5f);
+          }
+        } else if ((rn.raidTimer -= dt) <= 0f) {
+          CityInfra ci = cityInfraMap.get(rn.pendingRaidCityKey);
+          if (ci != null) {
+            float defPower = ci.bunkerLv * 25f + 25f;
+            for (WarUnit u : warUnits) if (u.state != WU_TRAINING && Math.hypot(u.x - ci.cx, u.y - ci.cy) < 160f) defPower += u.hp * 0.45f;
+            if (defPower >= rn.strength * 0.85f) {
+              showBanner("RAID REPELLED!", ci.name + " held against " + RIVAL_NAMES[r] + "!", 0xff5eff82, 4.0f);
+              rn.strength = Math.max(30, rn.strength - 10);
+            } else {
+              ci.morale = Math.max(0f, ci.morale - 28f);
+              if (ci.morale < 30f) ci.insurgency = true;
+              showBanner("CITY RAIDED!", RIVAL_NAMES[r] + " hit " + ci.name + " (-28% morale)!", 0xffff4d4d, 4.5f);
+            }
+          }
+          rn.pendingRaidCityKey = Long.MIN_VALUE;
+          rn.raidTimer = 340f + random.nextFloat() * 140f;
+        }
+      }
+      if ((rn.expandTimer -= dt) <= 0f) {
+        rn.expandTimer = 360f + random.nextFloat() * 160f;
+        rn.strength = Math.min(260, rn.strength + 8);
+        // Occasionally claim an unclaimed overrun city near the center
+        int rx = (random.nextInt(5) - 2) * 2, ry = (random.nextInt(5) - 2) * 2;
+        if (isCitySector(rx * 3, ry * 3)) {
+          long ck = gridKey(rx, ry);
+          if (!clearedCities.contains(ck) && !rivalOwnedCities.containsKey(ck)) rivalOwnedCities.put(ck, r);
+        }
+      }
+    }
+  }
+
+  private void processCommandDailyTick() {
+    int cityCash = getTotalDailyCityIncome();
+    int upkeep = getTotalDailyUpkeep();
+    int ammoInc = 0, scrapInc = 0;
+    for (Long ck : clearedCities) {
+      CityInfra ci = ensureCityInfra(ck);
+      if (ci.insurgency) continue;
+      ammoInc += 10 + ci.industryLv * 6;
+      scrapInc += 2 + ci.industryLv * 3;
+      if (ci.morale < 30f) ci.insurgency = true;
+    }
+    if (cityCash > 0) addItem(ITEM_CASH, cityCash);
+    if (ammoInc > 0) addItem(ITEM_AMMO, Math.min(180, ammoInc));
+    if (scrapInc > 0) addItem(ITEM_SCRAP, Math.min(60, scrapInc));
+
+    boolean deficit = false;
+    if (upkeep > 0) {
+      if (getItemCount(ITEM_CASH) >= upkeep) consumeItem(ITEM_CASH, upkeep);
+      else {
+        deficit = true;
+        int cur = getItemCount(ITEM_CASH);
+        if (cur > 0) consumeItem(ITEM_CASH, cur);
+        for (WarUnit u : warUnits) u.hp = Math.max(1, u.hp - 20);
+      }
+    }
+    if (cityCash > 0 || upkeep > 0) {
+      showBanner("DAY " + dayCount + (deficit ? " • UPKEEP DEFICIT!" : " • WAR REPORT"),
+          "Income +$" + cityCash + " | Upkeep -$" + upkeep + (ammoInc > 0 ? " | +" + ammoInc + " Ammo" : ""),
+          deficit ? 0xffff4d4d : 0xff5eff82, 5.0f);
+      sfxFlags |= SFX_COIN;
+    }
+  }
+
+  private void drawCommandOverlayOnMap(Canvas c, float dp, float cx, float cy, float centerX, float centerY, float sc, boolean mini) {
+    // Radar rings on War Table
+    if (!mini) {
+      for (CityInfra ci : cityInfraMap.values()) {
+        if (!clearedCities.contains(ci.cityKey) || ci.radarLv <= 0) continue;
+        float sx = cx + (ci.cx - centerX) * sc, sy = cy + (ci.cy - centerY) * sc;
+        uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.0f * dp);
+        uiPaint.setColor(0x3838bdf8);
+        c.drawCircle(sx, sy, ci.radarLv * 950f * sc, uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+      }
+    }
+    // Active Convoys
+    for (SupplyConvoy cv : supplyConvoys) {
+      float sx = cx + (cv.startX - centerX) * sc, sy = cy + (cv.startY - centerY) * sc;
+      float ex = cx + (cv.endX - centerX) * sc, ey = cy + (cv.endY - centerY) * sc;
+      float pxM = cx + (cv.x - centerX) * sc, pyM = cy + (cv.y - centerY) * sc;
+      if (!mini) {
+        dashPaint.setStrokeWidth(1.0f * dp); dashPaint.setColor(0x77ffe27a);
+        c.drawLine(sx, sy, ex, ey, dashPaint);
+      }
+      uiPaint.setColor(cv.heavy ? 0xffffaa33 : 0xffffe27a);
+      c.drawRect(pxM - 2.6f * dp, pyM - 2.0f * dp, pxM + 2.6f * dp, pyM + 2.0f * dp, uiPaint);
+    }
+    // War Units + march lines + battle badges
+    for (WarUnit u : warUnits) {
+      float ux = cx + (u.x - centerX) * sc, uy = cy + (u.y - centerY) * sc;
+      if (!mini && (u.state == WU_MARCHING || u.state == WU_FIGHTING)) {
+        float tx = cx + (u.targetX - centerX) * sc, ty = cy + (u.targetY - centerY) * sc;
+        dashPaint.setStrokeWidth(1.4f * dp);
+        dashPaint.setColor(u.state == WU_FIGHTING ? 0xccff5555 : WU_COLORS[u.type]);
+        c.drawLine(ux, uy, tx, ty, dashPaint);
+      }
+      boolean sel = (commandOpen && u.id == selectedWarUnitId);
+      float r = (mini ? 2.4f : (sel ? 6.0f : 4.6f)) * dp;
+      uiPaint.setColor(0xdd10151c); c.drawCircle(ux, uy, r + 1.0f * dp, uiPaint);
+      uiPaint.setColor(u.state == WU_FIGHTING && ((int) (cmdBlinkTimer * 4f) % 2 == 0) ? 0xffff4d4d : WU_COLORS[u.type]);
+      c.drawCircle(ux, uy, r, uiPaint);
+      if (!mini) {
+        uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(5.5f * dp);
+        uiPaint.setColor(0xff0b0f14);
+        c.drawText(WU_SHORT[u.type], ux, uy + 2.0f * dp, uiPaint);
+        if (u.state == WU_FIGHTING) {
+          drawShadowTextCol(c, "⚔", ux, uy - r - 2f * dp, dp, 0xffff6b6b);
+        }
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+      }
+    }
+    // Active strikes
+    for (ActiveStrike st : activeStrikes) {
+      float sx = cx + (st.x - centerX) * sc, sy = cy + (st.y - centerY) * sc;
+      uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(1.8f * dp);
+      uiPaint.setColor(st.type == FS_MISSILE ? 0xff38bdf8 : 0xffff6622);
+      c.drawCircle(sx, sy, (5f + (float) Math.abs(Math.sin(cmdBlinkTimer * 8f)) * 4f) * dp, uiPaint);
+      uiPaint.setStyle(Paint.Style.FILL);
+    }
+  }
+
+  private JSONObject commandCenterToJson() {
+    JSONObject o = new JSONObject();
+    try {
+      o.put("nextWuId", nextWarUnitId);
+      o.put("doc", armyDoctrine);
+      o.put("activeTech", activeTechId);
+      o.put("techTimer", activeTechTimer);
+      o.put("techDur", activeTechDuration);
+      o.put("intel", intelTimer);
+      o.put("escort", cmdConvoyEscort);
+      JSONArray tl = new JSONArray();
+      for (int i = 0; i < TECH_COUNT; i++) tl.put(techLevels[i]);
+      o.put("techLevels", tl);
+      JSONArray fc = new JSONArray();
+      for (int i = 0; i < FS_COUNT; i++) fc.put(fsCooldowns[i]);
+      o.put("fsCd", fc);
+      JSONArray wu = new JSONArray();
+      for (WarUnit u : warUnits) {
+        JSONObject j = new JSONObject();
+        j.put("id", u.id); j.put("t", u.type); j.put("s", u.state);
+        j.put("hp", u.hp); j.put("mhp", u.maxHp);
+        j.put("x", u.x); j.put("y", u.y); j.put("tx", u.targetX); j.put("ty", u.targetY);
+        j.put("bt", u.buildTimer); j.put("tbt", u.totalBuildTime);
+        j.put("hck", u.homeCityKey); j.put("tck", u.targetCityKey); j.put("tci", u.targetCampIdx);
+        wu.put(j);
+      }
+      o.put("warUnits", wu);
+      JSONArray inf = new JSONArray();
+      for (CityInfra ci : cityInfraMap.values()) {
+        JSONObject j = new JSONObject();
+        j.put("ck", ci.cityKey); j.put("n", ci.name); j.put("cx", ci.cx); j.put("cy", ci.cy);
+        j.put("in", ci.industryLv); j.put("hq", ci.hqLv); j.put("bk", ci.bunkerLv);
+        j.put("hs", ci.hospitalLv); j.put("rd", ci.radarLv); j.put("mo", ci.morale); j.put("ins", ci.insurgency);
+        inf.put(j);
+      }
+      o.put("infra", inf);
+      JSONArray cv = new JSONArray();
+      for (SupplyConvoy c : supplyConvoys) {
+        JSONObject j = new JSONObject();
+        j.put("sx", c.startX); j.put("sy", c.startY); j.put("ex", c.endX); j.put("ey", c.endY);
+        j.put("pr", c.progress); j.put("d", c.duration); j.put("p", c.payout);
+        j.put("hv", c.heavy); j.put("es", c.escorted); j.put("rn", c.routeName);
+        cv.put(j);
+      }
+      o.put("convoys", cv);
+      JSONArray rvs = new JSONArray();
+      for (int i = 0; i < RIVAL_COUNT; i++) {
+        RivalNation rn = rivalNations[i];
+        JSONObject j = new JSONObject();
+        j.put("st", rn.state); j.put("rel", rn.relation); j.put("str", rn.strength);
+        j.put("cf", rn.ceasefireTimer); j.put("rt", rn.raidTimer); j.put("ex", rn.expandTimer);
+        j.put("pr", rn.pendingRaidCityKey);
+        rvs.put(j);
+      }
+      o.put("rivals", rvs);
+      JSONArray rc = new JSONArray();
+      for (Map.Entry<Long, Integer> e : rivalOwnedCities.entrySet()) {
+        JSONObject j = new JSONObject(); j.put("ck", e.getKey()); j.put("r", e.getValue()); rc.put(j);
+      }
+      o.put("rivalCities", rc);
+    } catch (Throwable ignored) {}
+    return o;
+  }
+
+  private void loadCommandCenterFromJson(JSONObject o) {
+    if (o == null) return;
+    try {
+      nextWarUnitId = Math.max(1, o.optInt("nextWuId", 1));
+      armyDoctrine = o.optInt("doc", DOC_NONE);
+      activeTechId = o.optInt("activeTech", -1);
+      activeTechTimer = (float) o.optDouble("techTimer", 0.0);
+      activeTechDuration = Math.max(1f, (float) o.optDouble("techDur", 1.0));
+      intelTimer = (float) o.optDouble("intel", 0.0);
+      cmdConvoyEscort = o.optBoolean("escort", true);
+      JSONArray tl = o.optJSONArray("techLevels");
+      if (tl != null) for (int i = 0; i < TECH_COUNT && i < tl.length(); i++) techLevels[i] = tl.optInt(i, 0);
+      JSONArray fc = o.optJSONArray("fsCd");
+      if (fc != null) for (int i = 0; i < FS_COUNT && i < fc.length(); i++) fsCooldowns[i] = (float) fc.optDouble(i, 0.0);
+      warUnits.clear();
+      JSONArray wu = o.optJSONArray("warUnits");
+      if (wu != null) for (int i = 0; i < wu.length(); i++) {
+        JSONObject j = wu.getJSONObject(i);
+        WarUnit u = new WarUnit(j.getInt("id"), j.getInt("t"), j.optLong("hck", Long.MIN_VALUE),
+            (float) j.getDouble("x"), (float) j.getDouble("y"), j.optInt("mhp", 100), (float) j.optDouble("tbt", 45.0));
+        u.state = j.optInt("s", WU_IDLE); u.hp = j.optInt("hp", u.maxHp);
+        u.targetX = (float) j.optDouble("tx", u.x); u.targetY = (float) j.optDouble("ty", u.y);
+        u.buildTimer = (float) j.optDouble("bt", 0.0);
+        u.targetCityKey = j.optLong("tck", Long.MIN_VALUE); u.targetCampIdx = j.optInt("tci", -1);
+        warUnits.add(u);
+      }
+      cityInfraMap.clear();
+      JSONArray inf = o.optJSONArray("infra");
+      if (inf != null) for (int i = 0; i < inf.length(); i++) {
+        JSONObject j = inf.getJSONObject(i);
+        CityInfra ci = new CityInfra(j.getLong("ck"), j.optString("n", "City"),
+            (float) j.optDouble("cx", 0.0), (float) j.optDouble("cy", 0.0));
+        ci.industryLv = j.optInt("in", 0); ci.hqLv = j.optInt("hq", 0);
+        ci.bunkerLv = j.optInt("bk", 0); ci.hospitalLv = j.optInt("hs", 0);
+        ci.radarLv = j.optInt("rd", 0); ci.morale = (float) j.optDouble("mo", 85.0);
+        ci.insurgency = j.optBoolean("ins", false);
+        cityInfraMap.put(ci.cityKey, ci);
+      }
+      supplyConvoys.clear();
+      JSONArray cv = o.optJSONArray("convoys");
+      if (cv != null) for (int i = 0; i < cv.length(); i++) {
+        JSONObject j = cv.getJSONObject(i);
+        SupplyConvoy c = new SupplyConvoy((float) j.getDouble("sx"), (float) j.getDouble("sy"),
+            (float) j.getDouble("ex"), (float) j.getDouble("ey"), (float) j.optDouble("d", 90.0),
+            j.optInt("p", 15000), j.optBoolean("hv", false), j.optBoolean("es", true), j.optString("rn", "Route"));
+        c.progress = (float) j.optDouble("pr", 0.0);
+        supplyConvoys.add(c);
+      }
+      JSONArray rvs = o.optJSONArray("rivals");
+      if (rvs != null) for (int i = 0; i < RIVAL_COUNT && i < rvs.length(); i++) {
+        JSONObject j = rvs.getJSONObject(i);
+        rivalNations[i].state = j.optInt("st", FAC_NEUTRAL);
+        rivalNations[i].relation = j.optInt("rel", 0);
+        rivalNations[i].strength = j.optInt("str", 100);
+        rivalNations[i].ceasefireTimer = (float) j.optDouble("cf", 0.0);
+        rivalNations[i].raidTimer = (float) j.optDouble("rt", 320.0);
+        rivalNations[i].expandTimer = (float) j.optDouble("ex", 360.0);
+        rivalNations[i].pendingRaidCityKey = j.optLong("pr", Long.MIN_VALUE);
+      }
+      rivalOwnedCities.clear();
+      JSONArray rc = o.optJSONArray("rivalCities");
+      if (rc != null) for (int i = 0; i < rc.length(); i++) {
+        JSONObject j = rc.getJSONObject(i);
+        rivalOwnedCities.put(j.getLong("ck"), j.getInt("r"));
+      }
+    } catch (Throwable ignored) {}
+  }
+  private void drawCommandCenterModal(Canvas c, int w, int h, float dp) {
+    uiPaint.setColor(0xb0060a10); c.drawRect(0, 0, w, h, uiPaint);
+    float mW = Math.min(w - 20f * dp, 560f * dp), mH = Math.min(h - 14f * dp, 310f * dp);
+    float mL = (w - mW) / 2f, mT = (h - mH) / 2f;
+    modalRect.set(mL, mT, mL + mW, mT + mH);
+    drawPanelBox(c, dp, modalRect, 0xf51c222d, 0xff4c6680, 9f);
+
+    int cash = getItemCount(ITEM_CASH);
+    int inc = getTotalDailyCityIncome(), upk = getTotalDailyUpkeep();
+    uiPaint.setTextSize(11.5f * dp);
+    drawShadowTextCol(c, "COMMAND HQ", mL + 12f * dp, mT + 18f * dp, dp, 0xff5eff82);
+    uiPaint.setTextSize(8.5f * dp);
+    String hdr = "$" + cash + "  •  +$" + inc + "/-" + upk + " day  •  Cities:" + clearedCities.size() + "  •  Units:" + warUnits.size();
+    drawShadowTextCol(c, hdr, mL + 102f * dp, mT + 17.5f * dp, dp, upk > inc && upk > 0 ? 0xffffa666 : 0xffcfd8e6);
+    if (intelTimer > 0f) {
+      uiPaint.setTextSize(7.5f * dp);
+      drawShadowTextCol(c, "INTEL:" + (int) intelTimer + "s", mL + mW - 76f * dp, mT + 17.5f * dp, dp, 0xff38bdf8);
+    }
+
+    modalCloseRect.set(mL + mW - 30f * dp, mT + 5f * dp, mL + mW - 6f * dp, mT + 25f * dp);
+    drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 11f);
+
+    float tabY = mT + 27f * dp, tabH = 20f * dp, tabGap = 4f * dp;
+    float tabW = (mW - 20f * dp - tabGap * 4f) / 5f;
+    String[] tNames = {"UNITS", "CITIES", "SUPPORT", "TECH", "FACTIONS"};
+    for (int t = 0; t < 5; t++) {
+      cmdTabRects[t].set(mL + 10f * dp + t * (tabW + tabGap), tabY, mL + 10f * dp + t * (tabW + tabGap) + tabW, tabY + tabH);
+      int bg = (cmdTab == t) ? 0xff2b5e42 : 0xff161c26;
+      if (t == CMD_TAB_FACTIONS && hasCommandAlert() && cmdTab != t) bg = 0xff6b2c2c;
+      drawSmallButton(c, dp, cmdTabRects[t], tNames[t], bg, 7.8f);
+    }
+
+    float bL = mL + 10f * dp, bT = tabY + tabH + 6f * dp, bW = mW - 20f * dp, bH = mT + mH - bT - 8f * dp;
+    if (cmdTab == CMD_TAB_UNITS) drawCmdUnitsTab(c, dp, bL, bT, bW, bH);
+    else if (cmdTab == CMD_TAB_CITIES) drawCmdCitiesTab(c, dp, bL, bT, bW, bH);
+    else if (cmdTab == CMD_TAB_SUPPORT) drawCmdSupportTab(c, dp, bL, bT, bW, bH);
+    else if (cmdTab == CMD_TAB_TECH) drawCmdTechTab(c, dp, bL, bT, bW, bH);
+    else drawCmdFactionsTab(c, dp, bL, bT, bW, bH);
+  }
+
+  private void drawCmdUnitsTab(Canvas c, float dp, float x, float y, float w, float h) {
+    float mapW = w * 0.56f;
+    cmdMapRect.set(x, y, x + mapW, y + h);
+    drawMapContents(c, dp, cmdMapRect, cmdMapRange, false);
+
+    if (cmdTargetMode != CMD_TARGET_NONE) {
+      String msg = (cmdTargetMode == CMD_TARGET_MARCH) ? "TAP TARGET CITY / CAMP TO MARCH"
+          : ("TAP MAP FOR " + FS_NAMES[cmdTargetMode == CMD_TARGET_ARTILLERY ? FS_ARTILLERY : (cmdTargetMode == CMD_TARGET_AIRSTRIKE ? FS_AIRSTRIKE : FS_MISSILE)].toUpperCase(Locale.US));
+      tmpR1.set(x + 4f * dp, y + 4f * dp, x + mapW - 56f * dp, y + 22f * dp);
+      uiPaint.setColor(0xdd5e2020); c.drawRoundRect(tmpR1, 4f * dp, 4f * dp, uiPaint);
+      uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize(6.8f * dp);
+      drawShadowTextCol(c, msg, tmpR1.centerX(), tmpR1.centerY() + 2.5f * dp, dp, 0xffffe27a);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+      cmdCancelTargetRect.set(x + mapW - 52f * dp, y + 4f * dp, x + mapW - 4f * dp, y + 22f * dp);
+      drawSmallButton(c, dp, cmdCancelTargetRect, "CANCEL", 0xff6e3236, 7.0f);
+    } else {
+      cmdCancelTargetRect.set(0, 0, 0, 0);
+      uiPaint.setTextSize(6.6f * dp);
+      drawShadowTextCol(c, "Drag to pan • Tap city/unit", x + 5f * dp, y + h - 5f * dp, dp, 0xffd5dde8);
+    }
+
+    float rx = x + mapW + 6f * dp, rw = w - mapW - 6f * dp;
+    long homeCk = getFirstClearedCityKey();
+    CityInfra ci = (homeCk != Long.MIN_VALUE) ? ensureCityInfra(homeCk) : null;
+    uiPaint.setTextSize(7.6f * dp);
+    drawShadowTextCol(c, ci != null ? ("HQ: " + ci.name + " (Lv." + ci.hqLv + ")") : "Clear a city to recruit!", rx, y + 9f * dp, dp, ci != null ? 0xff8ce06c : 0xffff7a7a);
+
+    // 5 Recruit buttons
+    float recY = y + 13f * dp, recH = 20f * dp, recGap = 2.5f * dp;
+    int cash = getItemCount(ITEM_CASH);
+    for (int i = 0; i < WU_COUNT; i++) {
+      float ry = recY + i * (recH + recGap);
+      cmdUnitRecruitRects[i].set(rx, ry, rx + rw, ry + recH);
+      int cost = getEffectiveUnitCost(i);
+      boolean hqOk = (ci != null && ci.hqLv >= WU_REQ_HQ[i]);
+      boolean afford = hqOk && cash >= cost;
+      drawPanelBox(c, dp, cmdUnitRecruitRects[i], afford ? 0xff223d2d : 0xff161b24, afford ? WU_COLORS[i] : 0xff3b4454, 4f);
+      uiPaint.setTextSize(6.8f * dp);
+      String leftTxt = WU_SHORT[i] + " • " + WU_NAMES[i];
+      drawShadowTextCol(c, leftTxt, rx + 5f * dp, ry + 13f * dp, dp, hqOk ? 0xffffffff : 0xff8892a0);
+      uiPaint.setTextAlign(Paint.Align.RIGHT);
+      String rightTxt = hqOk ? ("$" + (cost / 1000) + "k (-$" + getEffectiveUnitUpkeep(i) + ")") : ("HQ Lv." + WU_REQ_HQ[i]);
+      drawShadowTextCol(c, rightTxt, rx + rw - 5f * dp, ry + 13f * dp, dp, afford ? 0xffffd859 : 0xffff7a7a);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    // Active Unit Roster (4 per page)
+    float listT = recY + WU_COUNT * (recH + recGap) + 4f * dp;
+    uiPaint.setTextSize(7.4f * dp);
+    drawShadowTextCol(c, "ACTIVE ARMIES (" + warUnits.size() + ")", rx, listT + 7f * dp, dp, 0xff9ec8f5);
+    cmdUnitPrevRect.set(rx + rw - 38f * dp, listT - 2f * dp, rx + rw - 20f * dp, listT + 11f * dp);
+    cmdUnitNextRect.set(rx + rw - 18f * dp, listT - 2f * dp, rx + rw, listT + 11f * dp);
+    drawSmallButton(c, dp, cmdUnitPrevRect, "◀", 0xff293242, 7f);
+    drawSmallButton(c, dp, cmdUnitNextRect, "▶", 0xff293242, 7f);
+
+    float rowT = listT + 14f * dp, rowH = 19f * dp, rGap = 2f * dp;
+    int start = cmdUnitPage * 4;
+    for (int i = 0; i < 4; i++) {
+      int idx = start + i;
+      float ry = rowT + i * (rowH + rGap);
+      if (idx >= warUnits.size()) { cmdUnitRowRects[i].set(0, 0, 0, 0); continue; }
+      WarUnit u = warUnits.get(idx);
+      cmdUnitRowRects[i].set(rx, ry, rx + rw, ry + rowH);
+      boolean sel = (u.id == selectedWarUnitId);
+      drawPanelBox(c, dp, cmdUnitRowRects[i], sel ? 0xff2d445c : 0xff161c26, sel ? 0xff8ce06c : WU_COLORS[u.type], 4f);
+      String st = (u.state == WU_TRAINING) ? ("TRN " + (int) u.buildTimer + "s")
+          : (u.state == WU_MARCHING ? "MARCH" : (u.state == WU_FIGHTING ? "SIEGE" : "IDLE"));
+      uiPaint.setTextSize(6.8f * dp);
+      drawShadowTextCol(c, WU_SHORT[u.type] + " #" + u.id + "  " + u.hp + "/" + u.maxHp + "HP", rx + 5f * dp, ry + 12.5f * dp, dp, 0xffffffff);
+      uiPaint.setTextAlign(Paint.Align.RIGHT);
+      drawShadowTextCol(c, st, rx + rw - 5f * dp, ry + 12.5f * dp, dp, u.state == WU_FIGHTING ? 0xffff6b6b : WU_COLORS[u.type]);
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    // Selected unit command buttons
+    float abY = y + h - 22f * dp, abH = 22f * dp, abGap = 3f * dp, abW = (rw - abGap * 3f) / 4f;
+    WarUnit selU = getWarUnitById(selectedWarUnitId);
+    if (selU != null) {
+      cmdUnitMarchRect.set(rx, abY, rx + abW, abY + abH);
+      cmdUnitRushRect.set(cmdUnitMarchRect.right + abGap, abY, cmdUnitMarchRect.right + abGap + abW, abY + abH);
+      cmdUnitRepairRect.set(cmdUnitRushRect.right + abGap, abY, cmdUnitRushRect.right + abGap + abW, abY + abH);
+      cmdUnitDisbandRect.set(cmdUnitRepairRect.right + abGap, abY, cmdUnitRepairRect.right + abGap + abW, abY + abH);
+      drawSmallButton(c, dp, cmdUnitMarchRect, selU.state == WU_TRAINING ? "..." : "MARCH", selU.state == WU_TRAINING ? 0xff222832 : 0xff2d5935, 6.8f);
+      drawSmallButton(c, dp, cmdUnitRushRect, "RUSH", selU.state == WU_TRAINING ? 0xff6e5422 : 0xff222832, 6.8f);
+      drawSmallButton(c, dp, cmdUnitRepairRect, "HEAL", selU.hp < selU.maxHp ? 0xff264e6b : 0xff222832, 6.8f);
+      drawSmallButton(c, dp, cmdUnitDisbandRect, "SELL", 0xff6e3236, 6.8f);
+    } else {
+      cmdUnitMarchRect.set(0, 0, 0, 0); cmdUnitRushRect.set(0, 0, 0, 0);
+      cmdUnitRepairRect.set(0, 0, 0, 0); cmdUnitDisbandRect.set(0, 0, 0, 0);
+    }
+  }
+
+  private void drawCmdCitiesTab(Canvas c, float dp, float x, float y, float w, float h) {
+    cmdMapRect.set(0, 0, 0, 0);
+    ArrayList<Long> keys = new ArrayList<>(clearedCities);
+    float lw = w * 0.38f;
+    uiPaint.setTextSize(8.2f * dp);
+    drawShadowTextCol(c, "LIBERATED CITIES (" + keys.size() + ")", x, y + 10f * dp, dp, 0xff8ce06c);
+    cmdCityPrevRect.set(x + lw - 42f * dp, y - 1f * dp, x + lw - 22f * dp, y + 14f * dp);
+    cmdCityNextRect.set(x + lw - 20f * dp, y - 1f * dp, x + lw, y + 14f * dp);
+    drawSmallButton(c, dp, cmdCityPrevRect, "◀", 0xff293242, 7.5f);
+    drawSmallButton(c, dp, cmdCityNextRect, "▶", 0xff293242, 7.5f);
+
+    float rowT = y + 19f * dp, rowH = 38f * dp, rGap = 4f * dp;
+    int start = cmdCityPage * 5;
+    for (int i = 0; i < 5; i++) {
+      int idx = start + i;
+      float ry = rowT + i * (rowH + rGap);
+      if (idx >= keys.size()) { cmdCityRowRects[i].set(0, 0, 0, 0); continue; }
+      long ck = keys.get(idx);
+      CityInfra ci = ensureCityInfra(ck);
+      cmdCityRowRects[i].set(x, ry, x + lw, ry + rowH);
+      boolean sel = (ck == selectedCmdCityKey || (selectedCmdCityKey == Long.MIN_VALUE && i == 0));
+      drawPanelBox(c, dp, cmdCityRowRects[i], sel ? 0xff26443a : 0xff161c26, ci.insurgency ? 0xffff4d4d : (sel ? 0xff5eff82 : 0xff3b4454), 5f);
+      uiPaint.setTextSize(8.8f * dp);
+      drawShadowTextCol(c, ci.name + (ci.insurgency ? " [REV!]" : ""), x + 7f * dp, ry + 15f * dp, dp, ci.insurgency ? 0xffff6b6b : 0xffffffff);
+      uiPaint.setTextSize(7.4f * dp);
+      drawShadowTextCol(c, "Morale:" + (int) ci.morale + "%  •  +$" + getCityDailyCashIncome(ck) + "/day", x + 7f * dp, ry + 29f * dp, dp, 0xffb8c7db);
+    }
+
+    float rx = x + lw + 10f * dp, rw = w - lw - 10f * dp;
+    long selCk = getFirstClearedCityKey();
+    if (selCk == Long.MIN_VALUE) {
+      uiPaint.setTextSize(10f * dp);
+      drawShadowTextCol(c, "Clear an overrun city (75 zombies) to manage industry & bases!", rx, y + 40f * dp, dp, 0xff9aa7ba);
+      for (RectF r : cmdCityUpgRects) r.set(0, 0, 0, 0);
+      cmdCityPacifyRect.set(0, 0, 0, 0);
+      return;
+    }
+    CityInfra ci = ensureCityInfra(selCk);
+    uiPaint.setTextSize(10.5f * dp);
+    drawShadowTextCol(c, ci.name + " Infrastructure", rx, y + 12f * dp, dp, 0xffffd859);
+    uiPaint.setTextSize(7.8f * dp);
+    drawShadowTextCol(c, "Income: +$" + getCityDailyCashIncome(selCk) + "/day  •  Morale: " + (int) ci.morale + "%", rx, y + 24f * dp, dp, 0xff8ce06c);
+
+    String[] names = {"Arms Industry (+Income/Ammo)", "Army Base HQ (Unlocks Units)", "Bunkers (-Dmg/Attrition)", "Field Hospital (+Morale/Heal)", "Radar / Silo (Lv2=Missile)"};
+    int[] lvs = {ci.industryLv, ci.hqLv, ci.bunkerLv, ci.hospitalLv, ci.radarLv};
+    int[][] costs = {INF_IND_COST, INF_HQ_COST, INF_BNK_COST, INF_HSP_COST, INF_RDR_COST};
+    int cash = getItemCount(ITEM_CASH);
+    float uT = y + 32f * dp, uH = 34f * dp, uGap = 4f * dp;
+    for (int i = 0; i < 5; i++) {
+      float ry = uT + i * (uH + uGap);
+      cmdCityUpgRects[i].set(rx, ry, rx + rw, ry + uH);
+      boolean maxed = lvs[i] >= costs[i].length;
+      int cost = maxed ? 0 : costs[i][lvs[i]];
+      boolean afford = !maxed && cash >= cost;
+      drawPanelBox(c, dp, cmdCityUpgRects[i], afford ? 0xff223d2d : 0xff161c26, afford ? 0xff5eff82 : 0xff3b4454, 5f);
+      uiPaint.setTextSize(8.2f * dp);
+      drawShadowTextCol(c, names[i], rx + 8f * dp, ry + 14f * dp, dp, 0xffffffff);
+      uiPaint.setTextSize(7.2f * dp);
+      drawShadowTextCol(c, "Lv." + lvs[i] + "/" + costs[i].length, rx + 8f * dp, ry + 26f * dp, dp, 0xff9ec8f5);
+      uiPaint.setTextAlign(Paint.Align.RIGHT);
+      drawShadowTextCol(c, maxed ? "MAX" : ("$" + cost), rx + rw - 8f * dp, ry + 20f * dp, dp, maxed ? 0xffffd859 : (afford ? 0xff8ce06c : 0xffff7a7a));
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    if (ci.insurgency) {
+      cmdCityPacifyRect.set(rx, y + h - 28f * dp, rx + rw, y + h);
+      drawSmallButton(c, dp, cmdCityPacifyRect, "PACIFY INSURGENCY ($" + INF_PACIFY_COST + ")", cash >= INF_PACIFY_COST ? 0xff7a2e2e : 0xff2a2024, 8.2f);
+    } else cmdCityPacifyRect.set(0, 0, 0, 0);
+  }
+
+  private void drawCmdSupportTab(Canvas c, float dp, float x, float y, float w, float h) {
+    cmdMapRect.set(0, 0, 0, 0);
+    int cash = getItemCount(ITEM_CASH);
+    uiPaint.setTextSize(8.5f * dp);
+    drawShadowTextCol(c, "TACTICAL FIRE SUPPORT (Big-Money Strike Call-Ins)", x, y + 10f * dp, dp, 0xffffa64d);
+
+    float rowT = y + 15f * dp, rowH = 26f * dp, rGap = 3.5f * dp;
+    for (int i = 0; i < FS_COUNT; i++) {
+      float ry = rowT + i * (rowH + rGap);
+      int cost = getEffectiveFsCost(i);
+      float cd = fsCooldowns[i];
+      boolean siloOk = (i != FS_MISSILE) || hasAnyMissileSilo();
+      boolean ready = siloOk && cd <= 0f && cash >= cost;
+      float cardW = w - 148f * dp;
+      tmpR1.set(x, ry, x + cardW, ry + rowH);
+      drawPanelBox(c, dp, tmpR1, ready ? 0xff24333d : 0xff161c26, ready ? 0xffffa64d : 0xff3b4454, 4f);
+      uiPaint.setTextSize(8.2f * dp);
+      drawShadowTextCol(c, FS_NAMES[i] + "  ($" + cost + ")", x + 7f * dp, ry + 16.5f * dp, dp, ready ? 0xffffffff : 0xff98a2b0);
+      uiPaint.setTextAlign(Paint.Align.RIGHT); uiPaint.setTextSize(7.2f * dp);
+      String rTag = !siloOk ? "Need Radar Lv.2" : (cd > 0f ? ("CD " + (int) cd + "s") : "READY");
+      drawShadowTextCol(c, rTag, x + cardW - 6f * dp, ry + 16.5f * dp, dp, !siloOk ? 0xffff7a7a : (cd > 0f ? 0xffffd859 : 0xff5eff82));
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+
+      boolean canMapTarget = (i == FS_ARTILLERY || i == FS_AIRSTRIKE || i == FS_MISSILE);
+      cmdFsHereRects[i].set(x + cardW + 4f * dp, ry, x + cardW + 72f * dp, ry + rowH);
+      drawSmallButton(c, dp, cmdFsHereRects[i], "ON ME", ready ? 0xff6e3b22 : 0xff222832, 7.6f);
+      if (canMapTarget) {
+        cmdFsTargetRects[i].set(cmdFsHereRects[i].right + 4f * dp, ry, x + w, ry + rowH);
+        drawSmallButton(c, dp, cmdFsTargetRects[i], "MAP TARGET", ready ? 0xff294d66 : 0xff222832, 7.4f);
+      } else cmdFsTargetRects[i].set(0, 0, 0, 0);
+    }
+
+    float cT = rowT + FS_COUNT * (rowH + rGap) + 10f * dp;
+    uiPaint.setTextSize(8.5f * dp);
+    drawShadowTextCol(c, "ARMORED SUPPLY CONVOYS (" + supplyConvoys.size() + "/4 Active)", x, cT + 8f * dp, dp, 0xff8ce06c);
+    float bY = cT + 14f * dp, bH = 26f * dp, gap = 5f * dp, bw = (w - gap * 2f) / 3f;
+    int lCost = CONVOY_LIGHT_COST + (cmdConvoyEscort ? CONVOY_ESCORT_COST : 0);
+    int hCost = CONVOY_HEAVY_COST + (cmdConvoyEscort ? CONVOY_ESCORT_COST : 0);
+    cmdConvoyLightRect.set(x, bY, x + bw, bY + bH);
+    cmdConvoyHeavyRect.set(cmdConvoyLightRect.right + gap, bY, cmdConvoyLightRect.right + gap + bw, bY + bH);
+    cmdConvoyEscortRect.set(cmdConvoyHeavyRect.right + gap, bY, cmdConvoyHeavyRect.right + gap + bw, bY + bH);
+    drawSmallButton(c, dp, cmdConvoyLightRect, "LIGHT ($" + lCost + " -> +$" + Math.round(CONVOY_LIGHT_PAY * (1f + techLevels[TECH_LOG] * 0.2f)) + ")", cash >= lCost ? 0xff2d5935 : 0xff222832, 6.4f);
+    drawSmallButton(c, dp, cmdConvoyHeavyRect, "HEAVY ($" + hCost + " -> +$" + Math.round(CONVOY_HEAVY_PAY * (1f + techLevels[TECH_LOG] * 0.2f)) + ")", cash >= hCost ? 0xff6b4e1e : 0xff222832, 6.4f);
+    drawSmallButton(c, dp, cmdConvoyEscortRect, "ESCORT (+$8k): " + (cmdConvoyEscort ? "ON" : "OFF"), cmdConvoyEscort ? 0xff244c63 : 0xff3b3236, 7.0f);
+
+    float lt = bY + bH + 6f * dp;
+    uiPaint.setTextSize(7.4f * dp);
+    if (supplyConvoys.isEmpty()) drawShadowTextCol(c, "No convoys traveling. Launch one from a cleared city for profit!", x, lt + 10f * dp, dp, 0xff9aa7ba);
+    for (int i = 0; i < supplyConvoys.size() && i < 3; i++) {
+      SupplyConvoy cv = supplyConvoys.get(i);
+      drawShadowTextCol(c, (cv.heavy ? "HEAVY " : "LIGHT ") + cv.routeName + "  •  " + (int) (cv.progress * 100) + "%  •  +$" + cv.payout + (cv.escorted ? " [ESCORT]" : ""),
+          x, lt + (i + 1) * 12f * dp, dp, cv.escorted ? 0xff8ce06c : 0xffffc44d);
+    }
+  }
+
+  private void drawCmdTechTab(Canvas c, float dp, float x, float y, float w, float h) {
+    cmdMapRect.set(0, 0, 0, 0);
+    int cash = getItemCount(ITEM_CASH);
+    uiPaint.setTextSize(8.2f * dp);
+    drawShadowTextCol(c, "ARMY DOCTRINE (First pick FREE • Switch $" + DOC_SWITCH_COST + ")", x, y + 9f * dp, dp, 0xffc4b5ff);
+    float dGap = 5f * dp, dW = (w - dGap * 2f) / 3f, dY = y + 13f * dp, dH = 34f * dp;
+    for (int i = 0; i < 3; i++) {
+      int docId = i + 1;
+      cmdDocRects[i].set(x + i * (dW + dGap), dY, x + i * (dW + dGap) + dW, dY + dH);
+      boolean active = (armyDoctrine == docId);
+      drawPanelBox(c, dp, cmdDocRects[i], active ? 0xff3b2f63 : 0xff161c26, active ? 0xffc4b5ff : 0xff3b4454, 5f);
+      uiPaint.setTextSize(8.2f * dp); drawShadowTextCol(c, DOC_NAMES[docId] + (active ? " ✓" : ""), cmdDocRects[i].left + 6f * dp, dY + 13f * dp, dp, active ? 0xffd8c8ff : 0xffffffff);
+      uiPaint.setTextSize(6.4f * dp); drawShadowTextCol(c, DOC_DESCS[docId], cmdDocRects[i].left + 6f * dp, dY + 26f * dp, dp, 0xffb8c7db);
+    }
+
+    float pY = dY + dH + 6f * dp;
+    if (activeTechId >= 0) {
+      float pct = 1f - Math.max(0f, Math.min(1f, activeTechTimer / activeTechDuration));
+      tmpR1.set(x, pY, x + w - 92f * dp, pY + 20f * dp);
+      drawPanelBox(c, dp, tmpR1, 0xff162630, 0xff38bdf8, 4f);
+      uiPaint.setColor(0x8838bdf8); c.drawRect(tmpR1.left + 2f * dp, tmpR1.top + 2f * dp, tmpR1.left + 2f * dp + (tmpR1.width() - 4f * dp) * pct, tmpR1.bottom - 2f * dp, uiPaint);
+      uiPaint.setTextSize(7.6f * dp);
+      drawShadowTextCol(c, "Researching: " + TECH_NAMES[activeTechId] + " Lv." + (techLevels[activeTechId] + 1) + "  (" + (int) activeTechTimer + "s left)", x + 7f * dp, pY + 13f * dp, dp, 0xffffffff);
+      int rush = Math.max(2000, Math.round(TECH_COSTS[activeTechId][Math.min(2, techLevels[activeTechId])] * 0.50f * (activeTechTimer / activeTechDuration)));
+      cmdTechRushRect.set(x + w - 88f * dp, pY, x + w, pY + 20f * dp);
+      drawSmallButton(c, dp, cmdTechRushRect, "RUSH $" + rush, cash >= rush ? 0xff6e5422 : 0xff222832, 7.2f);
+    } else {
+      cmdTechRushRect.set(0, 0, 0, 0);
+      uiPaint.setTextSize(8.0f * dp);
+      drawShadowTextCol(c, "RESEARCH LABS (Pick 1 technology below to start researching)", x, pY + 13f * dp, dp, 0xff9ec8f5);
+    }
+
+    float gT = pY + 26f * dp, gGap = 5f * dp, colW = (w - gGap) / 2f, rH = (y + h - gT - gGap * 2f) / 3f;
+    for (int i = 0; i < TECH_COUNT; i++) {
+      float tx = x + (i % 2) * (colW + gGap), ty = gT + (i / 2) * (rH + gGap);
+      cmdTechRects[i].set(tx, ty, tx + colW, ty + rH);
+      int lv = techLevels[i]; boolean maxed = lv >= 3;
+      int cost = maxed ? 0 : TECH_COSTS[i][lv];
+      boolean afford = !maxed && activeTechId < 0 && cash >= cost;
+      drawPanelBox(c, dp, cmdTechRects[i], activeTechId == i ? 0xff1e3a4d : (afford ? 0xff223d2d : 0xff161c26), activeTechId == i ? 0xff38bdf8 : (afford ? 0xff5eff82 : 0xff3b4454), 5f);
+      uiPaint.setTextSize(8.2f * dp); drawShadowTextCol(c, TECH_NAMES[i] + "  Lv." + lv + "/3", tx + 7f * dp, ty + 14f * dp, dp, 0xffffffff);
+      uiPaint.setTextSize(6.6f * dp); drawShadowTextCol(c, TECH_PERKS[i], tx + 7f * dp, ty + 26f * dp, dp, 0xffb8c7db);
+      uiPaint.setTextAlign(Paint.Align.RIGHT); uiPaint.setTextSize(7.4f * dp);
+      drawShadowTextCol(c, maxed ? "MAX" : ("$" + cost + " • " + (int) TECH_TIMES[i][lv] + "s"), tx + colW - 7f * dp, ty + 14f * dp, dp, maxed ? 0xffffd859 : (afford ? 0xff8ce06c : 0xffff7a7a));
+      uiPaint.setTextAlign(Paint.Align.LEFT);
+    }
+  }
+
+  private void drawCmdFactionsTab(Canvas c, float dp, float x, float y, float w, float h) {
+    cmdMapRect.set(0, 0, 0, 0);
+    int cash = getItemCount(ITEM_CASH);
+    cmdFacIntelRect.set(x, y, x + w, y + 26f * dp);
+    String intelLbl = intelTimer > 0f ? ("SATELLITE INTEL ACTIVE (" + (int) intelTimer + "s left) • All Camps Revealed")
+        : ("BUY SATELLITE INTEL ($" + RIVAL_INTEL_COST + ") • Reveal All Camps for 3 Days");
+    drawSmallButton(c, dp, cmdFacIntelRect, intelLbl, intelTimer > 0f ? 0xff1e4d66 : (cash >= RIVAL_INTEL_COST ? 0xff293f5c : 0xff222832), 8.0f);
+
+    float rowT = y + 32f * dp, rowH = (h - 38f * dp - 8f * dp) / 3f;
+    for (int i = 0; i < RIVAL_COUNT; i++) {
+      RivalNation rn = rivalNations[i];
+      float ry = rowT + i * (rowH + 4f * dp);
+      tmpR1.set(x, ry, x + w, ry + rowH);
+      drawPanelBox(c, dp, tmpR1, 0xff161c26, RIVAL_COLORS[i], 6f);
+      int owned = 0;
+      for (Integer owner : rivalOwnedCities.values()) if (owner == i) owned++;
+      String stStr = rn.state == FAC_WAR ? "AT WAR" : (rn.state == FAC_CEASEFIRE ? ("TRUCE " + (int) rn.ceasefireTimer + "s") : "NEUTRAL");
+      uiPaint.setTextSize(9.5f * dp);
+      drawShadowTextCol(c, RIVAL_NAMES[i] + "  [" + stStr + "]", x + 8f * dp, ry + 16f * dp, dp, RIVAL_COLORS[i]);
+      uiPaint.setTextSize(7.4f * dp);
+      String warn = (rn.pendingRaidCityKey != Long.MIN_VALUE && rn.state == FAC_WAR)
+          ? (" • RAID: " + getCityNameByKey(rn.pendingRaidCityKey) + " (" + (int) rn.raidTimer + "s)") : "";
+      drawShadowTextCol(c, "Strength:" + rn.strength + " • Cities:" + owned + warn, x + 8f * dp, ry + 30f * dp, dp, warn.isEmpty() ? 0xffcfd8e6 : 0xffff6b6b);
+
+      int ceaseCost = 18000 + rn.strength * 150;
+      float bW = 92f * dp, bH = 26f * dp, bY = ry + rowH - bH - 6f * dp, gap = 4f * dp;
+      cmdFacAnnexRects[i].set(x + w - bW - 6f * dp, bY, x + w - 6f * dp, bY + bH);
+      cmdFacProxyRects[i].set(cmdFacAnnexRects[i].left - gap - bW, bY, cmdFacAnnexRects[i].left - gap, bY + bH);
+      cmdFacCeaseRects[i].set(cmdFacProxyRects[i].left - gap - bW, bY, cmdFacProxyRects[i].left - gap, bY + bH);
+      drawSmallButton(c, dp, cmdFacCeaseRects[i], "TRUCE $" + ceaseCost, (rn.state != FAC_CEASEFIRE && cash >= ceaseCost) ? 0xff2d5935 : 0xff222832, 6.8f);
+      drawSmallButton(c, dp, cmdFacProxyRects[i], "PROXY $" + RIVAL_PROXY_COST, cash >= RIVAL_PROXY_COST ? 0xff6b4e1e : 0xff222832, 6.8f);
+      drawSmallButton(c, dp, cmdFacAnnexRects[i], "ANNEX $" + RIVAL_ANNEX_COST, cash >= RIVAL_ANNEX_COST ? 0xff2d4a66 : 0xff222832, 6.8f);
+    }
+  }
+
+  private boolean handleCommandTouch(int action, float tx, float ty) {
+    if (action == MotionEvent.ACTION_MOVE) {
+      if (cmdMapDragging && cmdTab == CMD_TAB_UNITS) {
+        float sc = (Math.min(cmdMapRect.width(), cmdMapRect.height()) / 2f) / cmdMapRange;
+        cmdMapCamX -= (tx - cmdDragLastX) / sc;
+        cmdMapCamY -= (ty - cmdDragLastY) / sc;
+        cmdDragMoved += (float) Math.hypot(tx - cmdDragLastX, ty - cmdDragLastY);
+        cmdDragLastX = tx; cmdDragLastY = ty;
+      }
+      return true;
+    }
+    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+      if (cmdMapDragging) {
+        cmdMapDragging = false;
+        if (cmdTab == CMD_TAB_UNITS && cmdDragMoved < 14f) handleCommandMapTap(tx, ty);
+      }
+      return true;
+    }
+    if (action != MotionEvent.ACTION_DOWN) return true;
+
+    if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
+      commandOpen = false; cmdTargetMode = CMD_TARGET_NONE; cmdMapDragging = false; return true;
+    }
+    for (int t = 0; t < 5; t++) if (cmdTabRects[t].contains(tx, ty)) {
+      cmdTab = t; if (t != CMD_TAB_UNITS) cmdTargetMode = CMD_TARGET_NONE; sfxFlags |= SFX_PICKUP; return true;
+    }
+
+    if (cmdTab == CMD_TAB_UNITS) {
+      if (cmdCancelTargetRect.contains(tx, ty)) { cmdTargetMode = CMD_TARGET_NONE; return true; }
+      if (cmdMapRect.contains(tx, ty)) {
+        cmdMapDragging = true; cmdDragStartX = tx; cmdDragStartY = ty;
+        cmdDragLastX = tx; cmdDragLastY = ty; cmdDragMoved = 0f; return true;
+      }
+      for (int i = 0; i < WU_COUNT; i++) if (cmdUnitRecruitRects[i].contains(tx, ty)) { recruitWarUnit(i); return true; }
+      if (cmdUnitPrevRect.contains(tx, ty)) { cmdUnitPage = Math.max(0, cmdUnitPage - 1); return true; }
+      if (cmdUnitNextRect.contains(tx, ty)) { if ((cmdUnitPage + 1) * 4 < warUnits.size()) cmdUnitPage++; return true; }
+      for (int i = 0; i < 4; i++) if (cmdUnitRowRects[i].contains(tx, ty)) {
+        int idx = cmdUnitPage * 4 + i;
+        if (idx < warUnits.size()) { selectedWarUnitId = warUnits.get(idx).id; cmdMapCamX = warUnits.get(idx).x; cmdMapCamY = warUnits.get(idx).y; }
+        return true;
+      }
+      WarUnit selU = getWarUnitById(selectedWarUnitId);
+      if (selU != null) {
+        if (cmdUnitMarchRect.contains(tx, ty) && selU.state != WU_TRAINING) { cmdTargetMode = CMD_TARGET_MARCH; return true; }
+        if (cmdUnitRushRect.contains(tx, ty)) { rushWarUnit(selU); return true; }
+        if (cmdUnitRepairRect.contains(tx, ty)) { repairWarUnit(selU); return true; }
+        if (cmdUnitDisbandRect.contains(tx, ty)) { disbandWarUnit(selU); return true; }
+      }
+      return true;
+    }
+    if (cmdTab == CMD_TAB_CITIES) {
+      ArrayList<Long> keys = new ArrayList<>(clearedCities);
+      if (cmdCityPrevRect.contains(tx, ty)) { cmdCityPage = Math.max(0, cmdCityPage - 1); return true; }
+      if (cmdCityNextRect.contains(tx, ty)) { if ((cmdCityPage + 1) * 5 < keys.size()) cmdCityPage++; return true; }
+      for (int i = 0; i < 5; i++) if (cmdCityRowRects[i].contains(tx, ty)) {
+        int idx = cmdCityPage * 5 + i; if (idx < keys.size()) selectedCmdCityKey = keys.get(idx); return true;
+      }
+      long selCk = getFirstClearedCityKey();
+      if (selCk != Long.MIN_VALUE) {
+        CityInfra ci = ensureCityInfra(selCk);
+        for (int i = 0; i < 5; i++) if (cmdCityUpgRects[i].contains(tx, ty)) {
+          int[] cur = {ci.industryLv, ci.hqLv, ci.bunkerLv, ci.hospitalLv, ci.radarLv};
+          int[][] costs = {INF_IND_COST, INF_HQ_COST, INF_BNK_COST, INF_HSP_COST, INF_RDR_COST};
+          if (cur[i] < costs[i].length) {
+            int cost = costs[i][cur[i]];
+            if (consumeItem(ITEM_CASH, cost)) {
+              if (i == 0) ci.industryLv++; else if (i == 1) ci.hqLv++; else if (i == 2) ci.bunkerLv++;
+              else if (i == 3) ci.hospitalLv++; else ci.radarLv++;
+              sfxFlags |= SFX_COIN; saveGameState();
+            } else floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + cost + "!", 0xffff7a7a));
+          }
+          return true;
+        }
+        if (cmdCityPacifyRect.contains(tx, ty) && ci.insurgency) {
+          if (consumeItem(ITEM_CASH, INF_PACIFY_COST)) { ci.insurgency = false; ci.morale = 75f; sfxFlags |= SFX_COIN; saveGameState(); }
+          return true;
+        }
+      }
+      return true;
+    }
+    if (cmdTab == CMD_TAB_SUPPORT) {
+      for (int i = 0; i < FS_COUNT; i++) {
+        if (cmdFsHereRects[i].contains(tx, ty)) { executeFireSupport(i, px, py, Long.MIN_VALUE, -1); commandOpen = false; return true; }
+        if (cmdFsTargetRects[i].contains(tx, ty)) {
+          cmdTab = CMD_TAB_UNITS;
+          cmdTargetMode = (i == FS_ARTILLERY) ? CMD_TARGET_ARTILLERY : (i == FS_AIRSTRIKE ? CMD_TARGET_AIRSTRIKE : CMD_TARGET_MISSILE);
+          return true;
+        }
+      }
+      if (cmdConvoyLightRect.contains(tx, ty)) { launchSupplyConvoy(false); return true; }
+      if (cmdConvoyHeavyRect.contains(tx, ty)) { launchSupplyConvoy(true); return true; }
+      if (cmdConvoyEscortRect.contains(tx, ty)) { cmdConvoyEscort = !cmdConvoyEscort; sfxFlags |= SFX_PICKUP; return true; }
+      return true;
+    }
+    if (cmdTab == CMD_TAB_TECH) {
+      for (int i = 0; i < 3; i++) if (cmdDocRects[i].contains(tx, ty)) {
+        int docId = i + 1;
+        if (armyDoctrine == docId) return true;
+        if (armyDoctrine == DOC_NONE || consumeItem(ITEM_CASH, DOC_SWITCH_COST)) {
+          armyDoctrine = docId; sfxFlags |= SFX_COIN; saveGameState();
+          showBanner("DOCTRINE ADOPTED", DOC_NAMES[docId] + ": " + DOC_DESCS[docId], 0xffc4b5ff, 3.8f);
+        } else floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + DOC_SWITCH_COST + "!", 0xffff7a7a));
+        return true;
+      }
+      if (activeTechId >= 0 && cmdTechRushRect.contains(tx, ty)) {
+        int rush = Math.max(2000, Math.round(TECH_COSTS[activeTechId][Math.min(2, techLevels[activeTechId])] * 0.50f * (activeTechTimer / activeTechDuration)));
+        if (consumeItem(ITEM_CASH, rush)) { activeTechTimer = 0.05f; sfxFlags |= SFX_COIN; }
+        return true;
+      }
+      for (int i = 0; i < TECH_COUNT; i++) if (cmdTechRects[i].contains(tx, ty)) {
+        if (activeTechId >= 0 || techLevels[i] >= 3) return true;
+        int cost = TECH_COSTS[i][techLevels[i]];
+        if (consumeItem(ITEM_CASH, cost)) {
+          activeTechId = i; activeTechDuration = TECH_TIMES[i][techLevels[i]]; activeTechTimer = activeTechDuration;
+          sfxFlags |= SFX_COIN; saveGameState();
+        } else floatingTexts.add(new FloatingText(px, py - 18f, "Need $" + cost + "!", 0xffff7a7a));
+        return true;
+      }
+      return true;
+    }
+    if (cmdTab == CMD_TAB_FACTIONS) {
+      if (cmdFacIntelRect.contains(tx, ty)) {
+        if (intelTimer <= 0f && consumeItem(ITEM_CASH, RIVAL_INTEL_COST)) {
+          intelTimer = DAY_LENGTH_SECONDS * 3f;
+          for (GameFactions.FactionCamp fc : factionManager.camps) fc.discovered = true;
+          sfxFlags |= SFX_COIN; saveGameState();
+        }
+        return true;
+      }
+      for (int i = 0; i < RIVAL_COUNT; i++) {
+        RivalNation rn = rivalNations[i];
+        if (cmdFacCeaseRects[i].contains(tx, ty) && rn.state != FAC_CEASEFIRE) {
+          int ceaseCost = 18000 + rn.strength * 150;
+          if (consumeItem(ITEM_CASH, ceaseCost)) {
+            rn.state = FAC_CEASEFIRE; rn.ceasefireTimer = DAY_LENGTH_SECONDS * 2f; rn.pendingRaidCityKey = Long.MIN_VALUE;
+            sfxFlags |= SFX_COIN; saveGameState(); showBanner("CEASEFIRE SIGNED", RIVAL_NAMES[i] + " truce active (2 days)!", 0xff5eff82, 4f);
+          }
+          return true;
+        }
+        if (cmdFacProxyRects[i].contains(tx, ty)) {
+          if (consumeItem(ITEM_CASH, RIVAL_PROXY_COST)) {
+            rn.strength = Math.max(25, rn.strength - 35); rn.relation -= 15;
+            sfxFlags |= SFX_THUNDER; saveGameState(); showBanner("PROXY STRIKE LAUNCHED", RIVAL_NAMES[i] + " weakened (-35 str)!", 0xffffd859, 4f);
+          }
+          return true;
+        }
+        if (cmdFacAnnexRects[i].contains(tx, ty)) {
+          long target = Long.MIN_VALUE;
+          for (Map.Entry<Long, Integer> e : rivalOwnedCities.entrySet()) if (e.getValue() == i) { target = e.getKey(); break; }
+          if (target == Long.MIN_VALUE) {
+            floatingTexts.add(new FloatingText(px, py - 18f, RIVAL_NAMES[i] + " owns no cities yet!", 0xffffa666));
+          } else if (consumeItem(ITEM_CASH, RIVAL_ANNEX_COST)) {
+            liberateCity(target, getCityCenterX(target), getCityCenterY(target), getCityNameByKey(target), false);
+          }
+          return true;
+        }
+      }
+    }
+    return true;
+  }
+
+  private void handleCommandMapTap(float tx, float ty) {
+    float sz = Math.min(cmdMapRect.width(), cmdMapRect.height());
+    float sc = (sz / 2f) / cmdMapRange;
+    float wX = cmdMapCamX + (tx - cmdMapRect.centerX()) / sc;
+    float wY = cmdMapCamY + (ty - cmdMapRect.centerY()) / sc;
+
+    // Find closest city center or faction camp
+    long hitCity = Long.MIN_VALUE;
+    int rx = floorDiv((int) Math.floor(wX / 256f), 3), ry = floorDiv((int) Math.floor(wY / 256f), 3);
+    if (isCitySector(rx * 3, ry * 3)) {
+      float ccx = (rx * 3 + 1) * 256f, ccy = (ry * 3 + 1) * 256f;
+      if (Math.hypot(wX - ccx, wY - ccy) <= 460f) hitCity = gridKey(rx, ry);
+    }
+    int hitCamp = -1;
+    for (int i = 0; i < factionManager.camps.size(); i++) {
+      GameFactions.FactionCamp fc = factionManager.camps.get(i);
+      if ((fc.discovered || intelTimer > 0f) && Math.hypot(wX - fc.x, wY - fc.y) <= 220f) { hitCamp = i; break; }
+    }
+
+    if (cmdTargetMode == CMD_TARGET_MARCH) {
+      WarUnit u = getWarUnitById(selectedWarUnitId);
+      if (u != null) {
+        if (hitCity != Long.MIN_VALUE) orderWarUnitMarch(u, getCityCenterX(hitCity), getCityCenterY(hitCity), hitCity, -1);
+        else if (hitCamp >= 0) orderWarUnitMarch(u, factionManager.camps.get(hitCamp).x, factionManager.camps.get(hitCamp).y, Long.MIN_VALUE, hitCamp);
+        else orderWarUnitMarch(u, wX, wY, Long.MIN_VALUE, -1);
+      }
+      cmdTargetMode = CMD_TARGET_NONE;
+      return;
+    }
+    if (cmdTargetMode >= CMD_TARGET_ARTILLERY && cmdTargetMode <= CMD_TARGET_MISSILE) {
+      int fs = (cmdTargetMode == CMD_TARGET_ARTILLERY) ? FS_ARTILLERY : (cmdTargetMode == CMD_TARGET_AIRSTRIKE ? FS_AIRSTRIKE : FS_MISSILE);
+      float sx = hitCity != Long.MIN_VALUE ? getCityCenterX(hitCity) : (hitCamp >= 0 ? factionManager.camps.get(hitCamp).x : wX);
+      float sy = hitCity != Long.MIN_VALUE ? getCityCenterY(hitCity) : (hitCamp >= 0 ? factionManager.camps.get(hitCamp).y : wY);
+      executeFireSupport(fs, sx, sy, hitCity, hitCamp);
+      cmdTargetMode = CMD_TARGET_NONE;
+      return;
+    }
+    // Normal select: pick unit first if tapped directly, else select city
+    for (WarUnit u : warUnits) {
+      if (Math.hypot(wX - u.x, wY - u.y) <= 180f) { selectedWarUnitId = u.id; sfxFlags |= SFX_PICKUP; return; }
+    }
+    if (hitCity != Long.MIN_VALUE) {
+      selectedCmdCityKey = hitCity; sfxFlags |= SFX_PICKUP;
+    }
+  }
   private void respawnPlayerAtBed() {
     drivenCar = null; isFishing = false; reloadTimer = 0f;
     px = hasBedSpawn ? bedSpawnX : 0f; py = hasBedSpawn ? bedSpawnY : 0f;
@@ -6243,8 +7865,9 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (!tc.searched && Math.hypot(tc.x - x, tc.y - y) < 18f) {
         tc.searched = true; sfxFlags |= SFX_PICKUP; gainSkillXp(SK_SCAVENGE, 8);
         int bonus = (skillLevel[SK_SCAVENGE] >= 3) ? 1 : 0;
+        float drnMult = 1f + techLevels[TECH_DRN] * 0.15f;
         giveOrDropItem(ITEM_SCRAP, 1 + random.nextInt(2) + bonus, tc.x, tc.y, "+Scrap Metal", 0xffcfd8e0);
-        if (random.nextFloat() < 0.35f) giveOrDropItem(ITEM_CASH, 5 + random.nextInt(14), tc.x, tc.y, "+Cash", 0xff8ce06c);
+        if (random.nextFloat() < 0.45f) giveOrDropItem(ITEM_CASH, Math.round((15 + random.nextInt(30)) * drnMult), tc.x, tc.y, "+Cash", 0xff8ce06c);
         if (random.nextFloat() < 0.35f) giveOrDropItem(ITEM_BATTERY, 1, tc.x, tc.y, "+1 Battery", 0xffffe27a);
         if (random.nextFloat() < 0.30f) giveOrDropItem(ITEM_RAGS, 1, tc.x, tc.y, "+1 Rag", 0xfff0e6d2);
         return;
@@ -6285,16 +7908,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
   private void onNewDay() {
     dayCount++;
-    if (!clearedCities.isEmpty()) {
-      int cashInc = clearedCities.size() * 75;
-      int ammoInc = Math.min(120, clearedCities.size() * 10);
-      addItem(ITEM_CASH, cashInc);
-      addItem(ITEM_AMMO, ammoInc);
-      showBanner("DAY " + dayCount + " • OUTPOST INCOME",
-          "+$" + cashInc + " & +" + ammoInc + " Ammo from " + clearedCities.size() + " liberated city(s)!",
-          0xff5eff82, 4.5f);
-      sfxFlags |= SFX_COIN;
-    }
+    processCommandDailyTick();
     if (dayCount % 5 == 0) {
       showBanner("DAY " + dayCount + " • BLOOD MOON TONIGHT", "Fortify your walls before dusk!", 0xffff4d4d, 5f);
     }
@@ -6314,7 +7928,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (lightningAlpha > 0f) lightningAlpha = Math.max(0f, lightningAlpha - dt * 2.2f);
     if ((hintDismissed || (hasMoved && hasAttacked)) && hintFadeTimer > 0f) hintFadeTimer = Math.max(0f, hintFadeTimer - dt * 0.7f);
 
-    // Magazine reload tick
     if (reloadTimer > 0f) {
       reloadTimer -= dt;
       if (reloadTimer <= 0f) {
@@ -6348,9 +7961,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (health <= 0) { if (drivenCar != null) drivenCar = null; isFishing = false; return; }
 
     survivalSeconds += dt;
-
-    // ACTIVE Day/Night cycle (Set 1 fix!)
-    float prevDay = dayTime;
     dayTime += dt / DAY_LENGTH_SECONDS;
     if (dayTime >= 1.0f) { dayTime -= 1.0f; onNewDay(); }
     boolean isNightNow = (dayTime >= 0.50f || dayTime < 0.08f);
@@ -6361,7 +7971,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       sfxFlags |= SFX_GROAN;
     }
 
-    // City entry banner (Set 1)
     if (isCityAt(px, py)) {
       long ck = getCityKeyAt(px, py);
       if (enteredCities.add(ck)) {
@@ -6380,14 +7989,13 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     checkBuildingScavenge();
     checkBountyCampSpawn();
     updateRealEstate(dt, isNightNow);
+    updateCommandCenter(dt);
 
-    // Random ambient zombie groan
     if (zombies.size() > 0 && (zombieGroanTimer -= dt) <= 0f) {
       zombieGroanTimer = 9f + random.nextFloat() * 14f;
       if (zombieMode > 0) sfxFlags |= SFX_GROAN;
     }
 
-    // Update decals, tire tracks, acid puddles & particles
     for (int i = bloodDecals.size() - 1; i >= 0; i--) {
       BloodDecal bd = bloodDecals.get(i); bd.life -= dt;
       if (bd.life <= 0f) bloodDecals.remove(i);
@@ -6412,7 +8020,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       }
     }
 
-    // Campfire sparks & smoke particles
     if (particles.size() < 90) {
       for (Structure st : structures.values()) {
         if (st.hitFlash > 0f) st.hitFlash = Math.max(0f, st.hitFlash - dt);
@@ -6426,7 +8033,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       }
     }
 
-    // Airdrops & Road Encounters (Set 5)
     if ((airdropTimer -= dt) <= 0f) { airdropTimer = 420f + random.nextFloat() * 240f; spawnAirdropNearPlayer(); }
     if ((encounterTimer -= dt) <= 0f) { encounterTimer = 110f + random.nextFloat() * 80f; spawnRoadEncounterNearPlayer(); }
     for (Airdrop ad : airdrops) {
@@ -6461,7 +8067,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (currentWeapon != WEP_ROD || drivenCar != null || Math.hypot(px - bobberX, py - bobberY) > 52f) { isFishing = false; fishBite = false; }
       else if (!fishBite) {
         if ((fishWaitTimer -= dt) <= 0f) { fishBite = true; fishBiteWindow = 2.8f; sfxFlags |= SFX_PICKUP; floatingTexts.add(new FloatingText(bobberX, bobberY - 10f, "! BITE !", 0xffffe24d)); }
-      } else if ((fishBiteWindow -= dt) <= 0f) { isFishing = false; fishBite = false; floatingTexts.add(new FloatingText(bobberX, bobberY - 10f, "Fish Got Away!", 0xffff7a7a)); }
+      } else if ((fishBiteWindow -= dt) <= 0f) { isFishing = false; fishBite = false; floatingTexts.add(new FloatingText(px, py - 15f, "Fish Got Away!", 0xffff7a7a)); }
     }
 
     weatherTimer -= dt;
@@ -6530,7 +8136,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         aimX = (float) Math.sin(drivenCar.angle); aimY = (float) -Math.cos(drivenCar.angle);
         facingRight = moveX >= 0f;
 
-        // Tire tracks (Set 2)
         drivenCar.tireAccum += (float) Math.hypot(px - ox, py - oy);
         if (drivenCar.tireAccum >= 8f && tireTracks.size() < 90) {
           drivenCar.tireAccum = 0f;
@@ -6587,7 +8192,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       boolean hit = false;
       for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - b.x, (z.y - 6f) - b.y) < 11f) {
         damageZombie(z, b.dmg, b.vx * 0.18f, b.vy * 0.18f);
-        if (b.color != 0xff38bdf8) { bullets.remove(i); hit = true; break; } // railgun pierces!
+        if (b.color != 0xff38bdf8) { bullets.remove(i); hit = true; break; }
       }
       if (!hit && i < bullets.size()) {
         for (GameFactions.FactionNpc fn : factionManager.factionNpcs) if (fn.alive && fn.type == GameFactions.TYPE_RAIDER && Math.hypot(fn.x - b.x, (fn.y - 6f) - b.y) < 11f) {
@@ -6601,7 +8206,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       }
     }
 
-    // Wetness / Cold / Status effects
     boolean indoors = isPlayerIndoors(), nearFire = isNearCampfire(px, py, 36f);
     if ((rainIntensity > 0.25f || getBiome(px, py) == BIOME_SNOW) && !indoors && !nearFire && drivenCar == null)
       wetness = Math.min(100f, wetness + 6.5f * (rainIntensity > 0.25f ? rainIntensity : 0.8f) * dt);
@@ -6671,7 +8275,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (resources.size() < 8 && (resourceRespawnTimer += dt) >= 14f) {
       resourceRespawnTimer = 0f; double a = random.nextDouble() * Math.PI * 2.0; float d = 120f + random.nextFloat() * 145f;
       float rx = px + (float) Math.cos(a) * d, ry = py + (float) Math.sin(a) * d;
-     if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f) && !isInClearedCity(rx, ry)) resources.add(new Resource(rx, ry, 1));
+      if (!isSolidImpassable((int) Math.floor(rx / GRID_SIZE), (int) Math.floor(ry / GRID_SIZE)) && !overlapsBuilding(rx, ry, 18f) && !isInsideAnySafeZone(rx, ry, 12f) && !isInClearedCity(rx, ry)) resources.add(new Resource(rx, ry, 1));
     }
 
     for (BerryBush b : berryBushes) {
@@ -6751,13 +8355,14 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     for (GameFactions.FactionNpc fn : factionManager.factionNpcs) if (fn.alive) resolveFactionNpcCollision(fn);
 
     updateOutpostAndSquadNpcs(dt);
-
-    // Zombie AI (Blood Moon + Wall Attacks + Special Infected!)
+    updateZombiesAi(dt, isNightNow, activeComp);
+  }
+  private void updateZombiesAi(float dt, boolean isNightNow, GameSettlements.Npc activeComp) {
     float activeShambleRange = bloodMoonActive ? 220f : (zombieMode == 2 ? 155f : (zombieMode == 1 ? 90f : 0f));
     float activeSprintRange  = bloodMoonActive ? 140f : (zombieMode == 2 ? 90f  : (zombieMode == 1 ? 36f : 0f));
     float activeShambleSpeed = bloodMoonActive ? 29f  : (zombieMode == 2 ? 26f  : ZOMBIE_SHAMBLE_SPEED);
     float activeSprintSpeed  = bloodMoonActive ? 46f  : (zombieMode == 2 ? 42f  : ZOMBIE_SPRINT_SPEED);
-   if (activeComp != null && activeComp.companionId == GameSettlements.COMP_ELENA && !activeComp.downed) {
+    if (activeComp != null && activeComp.companionId == GameSettlements.COMP_ELENA && !activeComp.downed) {
       activeShambleRange *= 0.70f; activeSprintRange *= 0.70f;
     }
     if (drivenCar != null && isNightNow) {
@@ -6794,7 +8399,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       boolean onSpikes = (under != null && under.type == ST_SPIKE);
       if (onSpikes && z.spikeCooldown <= 0f) { z.spikeCooldown = 0.65f; damageZombie(z, 4, 0f, 0f); if (!z.alive) continue; }
 
-      // Special zombie abilities
       if (z.variant == ZV_SPITTER && z.specialCd <= 0f && distToPlayer < 130f && !isInsideAnySafeZone(px, py, 0f)) {
         z.specialCd = 4.5f;
         acidPuddles.add(new AcidPuddle(px + (random.nextFloat() - 0.5f) * 14f, py + (random.nextFloat() - 0.5f) * 14f, 16f, 6.5f));
@@ -6803,7 +8407,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         z.specialCd = 9.0f; sfxFlags |= SFX_GROAN;
         floatingTexts.add(new FloatingText(z.x, z.y - 18f, "SCREAM!!", 0xffc47aff));
         for (Zombie oz : zombies) if (oz.alive && Math.hypot(oz.x - z.x, oz.y - z.y) < 180f) oz.aggroed = true;
-       if (zombies.size() < 55) spawnZombieNearPlayer(110f, 180f, false);
+        if (zombies.size() < 55) spawnZombieNearPlayer(110f, 180f, false);
       }
 
       if (zombieMode == 2 || bloodMoonActive) {
@@ -6824,13 +8428,13 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
             z.x += (dx / d) * spd * dt; resolveZombieCollision(z);
             z.y += (dy / d) * spd * dt; resolveZombieCollision(z);
 
-            // Blood Moon / aggroed zombies attack blocking player structures!
             if (Math.hypot(z.x - ozx, z.y - ozy) < spd * dt * 0.25f && z.attackCooldown <= 0f) {
               int sgx = (int) Math.floor((z.x + (dx / d) * 12f) / GRID_SIZE);
               int sgy = (int) Math.floor((z.y + (dy / d) * 12f) / GRID_SIZE);
               Structure blk = structures.get(gridKey(sgx, sgy));
               if (blk != null && isSolidToZombies(blk.type) && !isInsideAnySafeZone((sgx + 0.5f) * GRID_SIZE, (sgy + 0.5f) * GRID_SIZE, 0f)) {
-                blk.hp -= z.damage; blk.hitFlash = 0.16f; z.attackCooldown = 1.15f;
+                int sDmg = Math.max(1, Math.round(z.damage * (armyDoctrine == DOC_FORTRESS ? 0.65f : 1f)));
+                blk.hp -= sDmg; blk.hitFlash = 0.16f; z.attackCooldown = 1.15f;
                 if (blk.hp <= 0) {
                   structures.remove(gridKey(sgx, sgy));
                   sfxFlags |= SFX_CHOP;
@@ -6843,7 +8447,10 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
                   float cyB = Math.max(rb.y, Math.min(z.y, rb.y + rb.h));
                   if (Math.hypot(z.x - cxB, z.y - cyB) <= 14f) {
                     boolean wasHealthy = (rb.hp >= rb.maxHp / 2);
-                    rb.hp = Math.max(0, rb.hp - z.damage);
+                    float bDmg = z.damage * (armyDoctrine == DOC_FORTRESS ? 0.65f : 1f);
+                    CityInfra ci = (rb.biome == GameBuildings.BIOME_CITY) ? cityInfraMap.get(getCityKeyAt(rb.x + rb.w * 0.5f, rb.y + rb.h * 0.5f)) : null;
+                    if (ci != null) bDmg *= Math.max(0.25f, 1f - ci.bunkerLv * 0.15f);
+                    rb.hp = Math.max(0, rb.hp - Math.max(1, Math.round(bDmg)));
                     z.attackCooldown = 1.25f;
                     if (wasHealthy && rb.hp < rb.maxHp / 2) {
                       floatingTexts.add(new FloatingText(rb.x + rb.w * 0.5f, rb.y - 6f,
@@ -6888,7 +8495,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (distToPlayer > 520f) z.alive = false;
     }
 
-   boolean inActiveCity = isCityAt(px, py) && !clearedCities.contains(getCityKeyAt(px, py));
+    boolean inActiveCity = isCityAt(px, py) && !clearedCities.contains(getCityKeyAt(px, py));
     boolean inSafeClearedCity = isInClearedCity(px, py);
     int townWealth = getTownWealthNear(px, py);
     boolean waveNearTown = (bloodMoonActive || isNightNow) && townWealth > 0;
@@ -6917,6 +8524,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       }
     }
   }
+
   private int getRecruitedSquadCount() {
     int cnt = 0;
     for (OutpostNpc on : outpostNpcs) if (on.recruited) cnt++;
@@ -6982,7 +8590,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       }
 
       if (on.recruited) {
-        // Auto-heal from own bag if low HP
         if (on.hp < 50 && on.packSlots != null) {
           for (InvSlot ps : on.packSlots) {
             if (!ps.isEmpty() && (ps.type == ITEM_MEDKIT || ps.type == ITEM_BANDAGE)) {
@@ -6994,7 +8601,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
           }
         }
 
-        // Ride inside car with player!
         if (drivenCar != null && !on.waiting) {
           on.x = px; on.y = py; on.moving = false;
           continue;
@@ -7010,7 +8616,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
         boolean choppingNow = false;
         if (!on.waiting && squadAutoChop && !isInsideAnySafeZone(px, py, 20f)) {
-          // Find nearest wild tree near player
           int bestTx = 0, bestTy = 0;
           float bestTrX = 0f, bestTrY = 0f, bestD = 88f;
           boolean foundTree = false;
@@ -7064,7 +8669,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
             } else {
               on.moving = false;
             }
-            // Keep squad members neatly spread apart
             for (OutpostNpc other : squad) {
               if (other == on) continue;
               float sx = on.x - other.x, sy = on.y - other.y, sd = (float) Math.hypot(sx, sy);
@@ -7078,7 +8682,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
           }
         }
       } else {
-        // City resident gently wanders around their home house
         if ((on.wanderTimer -= dt) <= 0f) {
           on.wanderTimer = 3f + random.nextFloat() * 5f;
           double ang = random.nextDouble() * Math.PI * 2.0;
@@ -7096,7 +8699,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         }
       }
 
-      // All non-trader citizens & squad shoot zombies and raiders with Patrol 9mm (or better gun in bag!)
       if (!on.isTrader && on.attackCd <= 0f) {
         int gun = getBestGunForCitizen(on);
         float maxRng = Math.min(185f, Math.max(125f, getGunBulletSpeed(gun) * getGunRangeLife(gun) * 0.55f));
@@ -7119,8 +8721,9 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
           float bSpd = getGunBulletSpeed(gun);
           on.attackCd = Math.max(0.32f, getGunCooldown(gun) * 1.45f);
           on.facingRight = (tx >= on.x);
+          int bDmg = Math.max(3, Math.round(getGunDamage(gun) * (1f + techLevels[TECH_INF] * 0.25f)));
           bullets.add(new Bullet(on.x, on.y - 5f, ((tx - on.x) / d) * bSpd, ((ty - on.y) / d) * bSpd,
-              0.65f, Math.max(3, getGunDamage(gun)), getGunTracerColor(gun), 1.3f));
+              0.65f, bDmg, getGunTracerColor(gun), 1.3f));
           sfxFlags |= getGunSfxFlag(gun);
         }
       }
@@ -7140,7 +8743,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     modalCloseRect.set(mL + mW - 34f * dp, mT + 8f * dp, mL + mW - 8f * dp, mT + 30f * dp);
     drawSmallButton(c, dp, modalCloseRect, "✕", 0xff4b3236, 12f);
 
-    // Top all-squad quick controls
     float topY = mT + 38f * dp, topH = 26f * dp, gap = 6f * dp;
     float tw = (mW - 28f * dp - gap * 2f) / 3f;
     squadAllFollowRect.set(mL + 14f * dp, topY, mL + 14f * dp + tw, topY + topH);
@@ -7201,7 +8803,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         continue;
       }
 
-      // Smart companion auto-heal from packSlots (Set 3)
       if (npc.recruited && npc.hp < 50 && npc.packSlots != null) {
         for (InvSlot ps : npc.packSlots) {
           if (!ps.isEmpty() && (ps.type == ITEM_MEDKIT || ps.type == ITEM_BANDAGE)) {
@@ -7213,7 +8814,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         }
       }
 
-      // Smart companion weapon loadout from packSlots (Set 3)
       int bestGun = -1, bestGunDmg = 0;
       int bestMeleeDmg = npc.baseDamage;
       if (npc.packSlots != null) {
@@ -7386,9 +8986,9 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (activeJobId == 5 && activeJobProgress < 2) activeJobProgress++;
       if (kills > bestKills) { bestKills = kills; newBestThisRun = true; prefs.edit().putInt("best_kills", bestKills).apply(); }
       if (fn.isBountyTarget) {
-        showBanner("BOUNTY ELIMINATED!", "+$250 & Radio Part dropped!", 0xffffd859, 4.5f);
+        showBanner("BOUNTY ELIMINATED!", "+$1,200 & Radio Part dropped!", 0xffffd859, 4.5f);
         itemDrops.add(new ItemDrop(fn.x, fn.y, ITEM_RADIO_PART, 1, 0f));
-        itemDrops.add(new ItemDrop(fn.x - 5f, fn.y, ITEM_CASH, 250, 0f));
+        itemDrops.add(new ItemDrop(fn.x - 5f, fn.y, ITEM_CASH, 1200, 0f));
         GameFactions.activeBountyName = null;
       } else {
         floatingTexts.add(new FloatingText(fn.x, fn.y - 14f, "RAIDER DOWN!", 0xffffd859));
@@ -7396,7 +8996,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         if (r < 0.40f) itemDrops.add(new ItemDrop(fn.x, fn.y, ITEM_AMMO, 5, 0f));
         else if (r < 0.70f) itemDrops.add(new ItemDrop(fn.x, fn.y, ITEM_SCRAP, 2, 0f));
         else itemDrops.add(new ItemDrop(fn.x, fn.y, ITEM_RATION, 1, 0f));
-        itemDrops.add(new ItemDrop(fn.x - 4f, fn.y, ITEM_CASH, 20 + random.nextInt(35), 0f));
+        itemDrops.add(new ItemDrop(fn.x - 4f, fn.y, ITEM_CASH, 60 + random.nextInt(120), 0f));
       }
       sfxFlags |= SFX_COIN;
     } else floatingTexts.add(new FloatingText(fn.x, fn.y - 14f, "-" + dmg, 0xffff8866));
@@ -7414,7 +9014,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
   private void settleSurvivorInCity(GameFactions.FactionNpc fn, long cityKey) {
     float homeX = px, homeY = py;
-    // Pick a house/building in that city to live beside
     ArrayList<GameBuildings.Building> homes = new ArrayList<>();
     for (GameBuildings.Building b : buildingManager.buildings) {
       if (b.biome == GameBuildings.BIOME_CITY && getCityKeyAt(b.x + b.w * 0.5f, b.y + b.h * 0.5f) == cityKey) {
@@ -7430,15 +9029,17 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
     String nm = CITIZEN_NAMES[random.nextInt(CITIZEN_NAMES.length)];
     OutpostNpc cit = new OutpostNpc(cityKey, homeX, homeY, false, nm);
-    cit.gunItem = ITEM_GUN_PATROL9; // basic ~$500-tier 9mm (change to ITEM_GUN_POCKET380 if preferred)
+    cit.gunItem = ITEM_GUN_PATROL9;
     outpostNpcs.add(cit);
+    CityInfra ci = ensureCityInfra(cityKey);
+    ci.morale = Math.min(100f, ci.morale + 10f);
 
     fn.helped = true;
     fn.alive = false;
     gainSkillXp(SK_SCAVENGE, 40);
-    giveOrDropItem(ITEM_CASH, 50, px, py, null, 0);
+    giveOrDropItem(ITEM_CASH, 200, px, py, null, 0);
     sfxFlags |= SFX_COIN;
-    showBanner("NEW CITY RESIDENT!", nm + " moved into " + getCityNameAt(px, py) + " (Patrol 9mm)", 0xff5eff82, 4.0f);
+    showBanner("NEW CITY RESIDENT!", nm + " moved into " + getCityNameAt(px, py) + " (+10% Morale)", 0xff5eff82, 4.0f);
     saveGameState();
   }
 
@@ -7501,14 +9102,8 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         int nk = (cur != null ? cur : 0) + 1;
         cityZombieKills.put(ck, nk);
         if (nk >= CITY_CLEAR_TARGET) {
-          clearedCities.add(ck);
-          refreshCityBuildingStates();
           String cName = isCityAt(z.x, z.y) ? getCityNameAt(z.x, z.y) : getCityNameAt(px, py);
-          int rx = (int) (ck >> 32), ry = (int) (ck & 0xffffffffL);
-          spawnReclaimedOutpost(ck, (rx * 3 + 1) * 256f, (ry * 3 + 1) * 256f);
-          showBanner(cName.toUpperCase(Locale.US) + " LIBERATED!", "Outpost established • +$75/day & +$100 bonus!", 0xff5eff82, 5.5f);
-          giveOrDropItem(ITEM_CASH, 100, px, py, "+$100 City Clear Bonus!", 0xff8ce06c);
-          sfxFlags |= SFX_COIN; saveGameState();
+          liberateCity(ck, getCityCenterX(ck), getCityCenterY(ck), cName, true);
         }
       }
 
@@ -7522,16 +9117,17 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       }
 
       float roll = random.nextFloat();
+      float drnMult = 1f + techLevels[TECH_DRN] * 0.15f;
       if (z.variant == ZV_JUGGERNAUT) {
         itemDrops.add(new ItemDrop(z.x, z.y, ITEM_RADIO_PART, 1, 0f));
-        itemDrops.add(new ItemDrop(z.x + 6f, z.y, ITEM_CASH, 120 + random.nextInt(80), 0f));
+        itemDrops.add(new ItemDrop(z.x + 6f, z.y, ITEM_CASH, Math.round((450 + random.nextInt(300)) * drnMult), 0f));
         itemDrops.add(new ItemDrop(z.x - 6f, z.y, ITEM_MEDKIT, 1, 0f));
       } else if (z.variant == ZV_BRUTE) {
         itemDrops.add(new ItemDrop(z.x - 4f, z.y, ITEM_STONE, 1, 0f));
         itemDrops.add(new ItemDrop(z.x + 4f, z.y, ITEM_MEDKIT, 1, 0f));
       } else if (roll < 0.25f) itemDrops.add(new ItemDrop(z.x, z.y, ITEM_RAGS, 1, 0f));
       else if (roll < 0.42f) itemDrops.add(new ItemDrop(z.x, z.y, ITEM_RATION, 1, 0f));
-      else if (roll < 0.55f) itemDrops.add(new ItemDrop(z.x, z.y, ITEM_CASH, 4 + random.nextInt(9), 0f));
+      else if (roll < 0.55f) itemDrops.add(new ItemDrop(z.x, z.y, ITEM_CASH, Math.round((15 + random.nextInt(35)) * drnMult), 0f));
       else if (roll < 0.68f) itemDrops.add(new ItemDrop(z.x, z.y, ITEM_SCRAP, 1, 0f));
       else if (roll < 0.78f) itemDrops.add(new ItemDrop(z.x, z.y, ITEM_AMMO, 4, 0f));
     } else floatingTexts.add(new FloatingText(z.x, z.y - 14f, "-" + dmg, 0xffffffff));
@@ -7699,7 +9295,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     } else floatingTexts.add(new FloatingText((targetGx + 0.5f) * GRID_SIZE, targetGy * GRID_SIZE - 4f, ST_NAMES[selectedStructure], 0xff9ef58e));
     sfxFlags |= SFX_CHOP; shakeTimer = 0.08f; shakeIntensity = 1.0f;
   }
-
   private void tryCraftUpgrade(int i) {
     boolean nearFire = isNearCampfire(px, py, 36f), nearBench = isNearWorkbench(px, py, 44f), nearStove = isNearStove(px, py, 44f);
     if (craftPage == 0) {
@@ -7837,12 +9432,12 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
         if (dayTime >= 0.48f) onNewDay();
         dayTime = 0.20f; bloodMoonActive = false; health = Math.min(100, health + 30); stamina = 100f; coldLevel = 0f; wetness = 0f;
         floatingTexts.add(new FloatingText(px, py - 18f, "Slept to Dawn! Saved & Spawn Set", 0xff8ce06c));
-     } else floatingTexts.add(new FloatingText(px, py - 18f, "Spawn Set & Game Saved!", 0xff7ad2ff));
+      } else floatingTexts.add(new FloatingText(px, py - 18f, "Spawn Set & Game Saved!", 0xff7ad2ff));
       sfxFlags |= SFX_PICKUP; saveGameState(); savedToastTimer = 2.2f; return;
     }
 
     Structure chest = getNearbyChest(px, py, 26f);
-    if (chest != null) { openCompanionPack = null; openTrunkCar = null; openChestStructure = chest; trunkPage = 0; chestOpen = true; chestLastFocusedChest = true; clearInputState(); return; }
+    if (chest != null) { openCitizenPack = null; openCompanionPack = null; openTrunkCar = null; openChestStructure = chest; trunkPage = 0; chestOpen = true; chestLastFocusedChest = true; clearInputState(); return; }
 
     Car c = getNearbyCar(px, py, 28f);
     if (c != null) {
@@ -7868,7 +9463,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     Car target = (drivenCar != null) ? drivenCar : getNearbyCar(px, py, 30f);
     if (target == null) { floatingTexts.add(new FloatingText(px, py - 15f, "No Car Nearby", 0xffffa0a0)); return; }
     if (!target.working) { floatingTexts.add(new FloatingText(target.x, target.y - 15f, "Repair Car First!", 0xffff7a7a)); return; }
-    openCompanionPack = null; openChestStructure = null; openTrunkCar = target; trunkPage = 0; chestOpen = true; chestLastFocusedChest = true; clearInputState();
+    openCitizenPack = null; openCompanionPack = null; openChestStructure = null; openTrunkCar = target; trunkPage = 0; chestOpen = true; chestLastFocusedChest = true; clearInputState();
   }
 
   private void tryChargeCarWithBattery() {
@@ -7903,7 +9498,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       trunkPage = (trunkPage == 0) ? 1 : 0; sfxFlags |= SFX_PICKUP; return true;
     }
     if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) {
-      refreshOpenBuildingLootStatus(); chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; return true;
+      refreshOpenBuildingLootStatus(); chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; openCitizenPack = null; return true;
     }
     long now = System.currentTimeMillis();
     for (int i = 0; i < INV_SLOTS; i++) {
@@ -8078,7 +9673,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
 
     swingTimer = SWING_DURATION; sfxFlags |= SFX_SWING;
-   boolean isAxe = (currentWeapon == WEP_BAT);
+    boolean isAxe = (currentWeapon == WEP_BAT);
     int dmg = isAxe ? Math.min(2, batDamage) : (batDamage + (skillLevel[SK_COMBAT] - 1) / 2);
     float rng = isAxe ? (25f + (reachLevel - 1) * 3f) : (32f + (reachLevel - 1) * 7f);
     float kf = isAxe ? (95f + (reachLevel - 1) * 20f) : (135f + (reachLevel - 1) * 40f);
@@ -8089,18 +9684,9 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
     int maxHits = (currentWeapon == WEP_SLEDGE ? 3 : (isAxe ? 1 : 2)), hits = 0;
     if (isAxe) {
-      Zombie closest = null;
-      float bestD = rng;
-      for (Zombie z : zombies) {
-        if (!z.alive) continue;
-        float d = (float) Math.hypot(z.x - px, z.y - py);
-        if (d < bestD) { bestD = d; closest = z; }
-      }
-      if (closest != null) {
-        float dx = closest.x - px, dy = closest.y - py, d = Math.max(0.01f, bestD);
-        damageZombie(closest, dmg, (dx / d) * kf, (dy / d) * kf);
-        hits = 1;
-      }
+      Zombie closest = null; float bestD = rng;
+      for (Zombie z : zombies) { if (!z.alive) continue; float d = (float) Math.hypot(z.x - px, z.y - py); if (d < bestD) { bestD = d; closest = z; } }
+      if (closest != null) { float dx = closest.x - px, dy = closest.y - py, d = Math.max(0.01f, bestD); damageZombie(closest, dmg, (dx / d) * kf, (dy / d) * kf); hits = 1; }
     } else {
       for (Zombie z : zombies) if (z.alive && Math.hypot(z.x - px, z.y - py) < rng) {
         float dx = z.x - px, dy = z.y - py, d = Math.max(0.01f, (float) Math.hypot(dx, dy));
@@ -8130,7 +9716,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (Math.hypot(rx - px, ry - py) < 38f) { brokenRubble.add(gridKey(gx, gy)); sfxFlags |= SFX_STONE; giveOrDropItem(ITEM_STONE, 3, rx, ry, "+3 Stone", 0xffcfd8e0); return; }
     }
 
-    // Trees stay permanently chopped (no auto-regrowth; saplings replant!)
     int bonusW = (skillLevel[SK_BUILDING] >= 3) ? 1 : 0;
     for (int i = plantedTrees.size() - 1; i >= 0; i--) {
       PlantedTree pt = plantedTrees.get(i);
@@ -8172,11 +9757,10 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (battery <= 0f) { flashlightOn = false; floatingTexts.add(new FloatingText(px, py - 15f, "No Battery!", 0xffff7a7a)); }
     else { flashlightOn = !flashlightOn; sfxFlags |= SFX_PICKUP; }
   }
-
   @Override public boolean onHoverEvent(MotionEvent e) {
     if (e.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER || e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) {
       mouseScreenX = e.getX(); mouseScreenY = e.getY(); usedKeyboardOrMouse = true;
-      if (gameState == STATE_PLAYING && !settingsOpen && !craftOpen && !bagOpen && !chestOpen && !mapOpen && !dialogueOpen && !tradeOpen && !skillsOpen && !victoryOpen && health > 0) mouseAiming = true;
+      if (gameState == STATE_PLAYING && !settingsOpen && !craftOpen && !bagOpen && !chestOpen && !mapOpen && !dialogueOpen && !tradeOpen && !skillsOpen && !squadOpen && !commandOpen && !victoryOpen && health > 0) mouseAiming = true;
       return true;
     }
     return super.onHoverEvent(e);
@@ -8185,6 +9769,10 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
   @Override public boolean onGenericMotionEvent(MotionEvent e) {
     if ((e.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0 && e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
       float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+      if (v != 0f && gameState == STATE_PLAYING && commandOpen && cmdTab == CMD_TAB_UNITS) {
+        cmdMapRange = v > 0f ? Math.max(600f, cmdMapRange * 0.78f) : Math.min(18000f, cmdMapRange * 1.28f);
+        return true;
+      }
       if (v != 0f && gameState == STATE_PLAYING && buildMode && health > 0) {
         selectedStructure = (selectedStructure + (v < 0f ? 1 : ST_COUNT - 1)) % ST_COUNT; return true;
       }
@@ -8194,10 +9782,26 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
 
   @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
     usedKeyboardOrMouse = true;
-    if (keyCode == KeyEvent.KEYCODE_W || keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (mapOpen) { mapCamY -= mapRange * 0.14f; return true; } kbUp = true; return true; }
-    if (keyCode == KeyEvent.KEYCODE_S || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) { if (mapOpen) { mapCamY += mapRange * 0.14f; return true; } kbDown = true; return true; }
-    if (keyCode == KeyEvent.KEYCODE_A || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { if (mapOpen) { mapCamX -= mapRange * 0.14f; return true; } kbLeft = true; return true; }
-    if (keyCode == KeyEvent.KEYCODE_D || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { if (mapOpen) { mapCamX += mapRange * 0.14f; return true; } kbRight = true; return true; }
+    if (keyCode == KeyEvent.KEYCODE_W || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+      if (commandOpen && cmdTab == CMD_TAB_UNITS) { cmdMapCamY -= cmdMapRange * 0.14f; return true; }
+      if (mapOpen) { mapCamY -= mapRange * 0.14f; return true; }
+      kbUp = true; return true;
+    }
+    if (keyCode == KeyEvent.KEYCODE_S || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+      if (commandOpen && cmdTab == CMD_TAB_UNITS) { cmdMapCamY += cmdMapRange * 0.14f; return true; }
+      if (mapOpen) { mapCamY += mapRange * 0.14f; return true; }
+      kbDown = true; return true;
+    }
+    if (keyCode == KeyEvent.KEYCODE_A || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+      if (commandOpen && cmdTab == CMD_TAB_UNITS) { cmdMapCamX -= cmdMapRange * 0.14f; return true; }
+      if (mapOpen) { mapCamX -= mapRange * 0.14f; return true; }
+      kbLeft = true; return true;
+    }
+    if (keyCode == KeyEvent.KEYCODE_D || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+      if (commandOpen && cmdTab == CMD_TAB_UNITS) { cmdMapCamX += cmdMapRange * 0.14f; return true; }
+      if (mapOpen) { mapCamX += mapRange * 0.14f; return true; }
+      kbRight = true; return true;
+    }
     if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) { kbShift = true; return true; }
     if (event.getRepeatCount() > 0) return true;
 
@@ -8205,12 +9809,13 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (settingsOpen) { settingsOpen = false; saveSettingsPrefs(); }
       else if (victoryOpen) victoryOpen = false;
       else if (skillsOpen) skillsOpen = false;
-        else if (squadOpen) squadOpen = false;
+      else if (squadOpen) squadOpen = false;
+      else if (commandOpen) { commandOpen = false; cmdTargetMode = CMD_TARGET_NONE; cmdMapDragging = false; }
       else if (mapOpen) mapOpen = false;
       else if (dialogueOpen) { dialogueOpen = false; activeTalkNpc = null; }
       else if (tradeOpen) { tradeOpen = false; activeTalkNpc = null; }
       else if (craftOpen) craftOpen = false;
-      else if (chestOpen) { chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; }
+      else if (chestOpen) { chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; openCitizenPack = null; }
       else if (bagOpen) bagOpen = false;
       else if (gameState == STATE_PLAYING && health > 0) { if (buildMode) buildMode = false; else { settingsOpen = true; clearInputState(); } }
       else if (gameState == STATE_MENU) settingsOpen = !settingsOpen;
@@ -8218,23 +9823,31 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
 
     if (settingsOpen || tradeOpen || victoryOpen) return true;
+    if (squadOpen) return true;
+    if (commandOpen) {
+      if (keyCode == KeyEvent.KEYCODE_N) { commandOpen = false; cmdTargetMode = CMD_TARGET_NONE; cmdMapDragging = false; }
+      else if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_5) { cmdTab = keyCode - KeyEvent.KEYCODE_1; cmdTargetMode = CMD_TARGET_NONE; }
+      else if (keyCode == KeyEvent.KEYCODE_EQUALS || keyCode == KeyEvent.KEYCODE_PLUS) cmdMapRange = Math.max(600f, cmdMapRange * 0.72f);
+      else if (keyCode == KeyEvent.KEYCODE_MINUS) cmdMapRange = Math.min(18000f, cmdMapRange * 1.4f);
+      return true;
+    }
     if (skillsOpen) { if (keyCode == KeyEvent.KEYCODE_K) skillsOpen = false; return true; }
     if (dialogueOpen) {
       if (keyCode == KeyEvent.KEYCODE_1) dialogueBranch = 1;
-        if (squadOpen) { return true; }
       else if (keyCode == KeyEvent.KEYCODE_2) dialogueBranch = 2;
       else if (keyCode == KeyEvent.KEYCODE_3) dialogueBranch = 3;
       return true;
     }
     if (mapOpen) {
       if (keyCode == KeyEvent.KEYCODE_M) mapOpen = false;
+      else if (keyCode == KeyEvent.KEYCODE_N) { mapOpen = false; cmdMapCamX = px; cmdMapCamY = py; cmdTargetMode = CMD_TARGET_NONE; selectedCmdCityKey = getFirstClearedCityKey(); commandOpen = true; }
       else if (keyCode == KeyEvent.KEYCODE_EQUALS || keyCode == KeyEvent.KEYCODE_PLUS) mapRange = Math.max(350f, mapRange * 0.65f);
       else if (keyCode == KeyEvent.KEYCODE_MINUS) mapRange = Math.min(24000f, mapRange * 1.5f);
       else if (keyCode == KeyEvent.KEYCODE_C) { mapCamX = px; mapCamY = py; }
       else if (keyCode == KeyEvent.KEYCODE_SPACE) promptAddWaypoint(mapCamX, mapCamY);
       return true;
     }
-    if (chestOpen) { if (keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_T) { chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; } return true; }
+    if (chestOpen) { if (keyCode == KeyEvent.KEYCODE_E || keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_T) { chestOpen = false; openChestStructure = null; openTrunkCar = null; openCompanionPack = null; openCitizenPack = null; } return true; }
     if (bagOpen) { if (keyCode == KeyEvent.KEYCODE_I || keyCode == KeyEvent.KEYCODE_TAB) bagOpen = false; else if (keyCode == KeyEvent.KEYCODE_U) useInventorySlot(selectedInvSlot); else if (keyCode == KeyEvent.KEYCODE_Q) dropInventorySlot(selectedInvSlot, false); return true; }
     if (craftOpen) { if (keyCode == KeyEvent.KEYCODE_C) craftOpen = false; return true; }
     if (gameState == STATE_MENU) { if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER) { if (hasSavedRun && loadGameState()) gameState = STATE_PLAYING; else promptNameAndStartNewGame(); } return true; }
@@ -8245,6 +9858,11 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     if (keyCode == KeyEvent.KEYCODE_R) { if (drivenCar != null || getNearbyCar(px, py, 30f) != null) tryChargeCarWithBattery(); else if (currentWeapon == WEP_PISTOL) startReload(equippedGunItem); return true; }
     if (keyCode == KeyEvent.KEYCODE_H) { if (drivenCar != null) triggerCarHorn(); else tryQuickHeal(); return true; }
     if (keyCode == KeyEvent.KEYCODE_K) { skillsOpen = true; clearInputState(); return true; }
+    if (keyCode == KeyEvent.KEYCODE_N) {
+      cmdMapCamX = px; cmdMapCamY = py; cmdTargetMode = CMD_TARGET_NONE;
+      selectedCmdCityKey = getFirstClearedCityKey();
+      commandOpen = true; clearInputState(); return true;
+    }
     if (keyCode == KeyEvent.KEYCODE_G) { cycleNextWeapon(); return true; }
     if (keyCode == KeyEvent.KEYCODE_M) { mapCamX = px; mapCamY = py; mapOpen = !mapOpen; clearInputState(); return true; }
     if (keyCode == KeyEvent.KEYCODE_B) { buildMode = !buildMode; if (!buildMode) demolishMode = false; return true; }
@@ -8294,6 +9912,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (action == MotionEvent.ACTION_DOWN && (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty))) skillsOpen = false;
       return true;
     }
+    if (commandOpen) return handleCommandTouch(action, tx, ty);
     if (squadOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { squadOpen = false; return true; }
@@ -8362,7 +9981,7 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
             activeTalkNpc.affinity = Math.min(100, activeTalkNpc.affinity + 20); floatingTexts.add(new FloatingText(activeTalkNpc.x, activeTalkNpc.y - 18f, "Affinity +20", 0xff7ae070));
           }
         } else if (dlgBtnRects[4].contains(tx, ty) && activeTalkNpc != null) {
-          if (activeTalkNpc.companionId >= 0 && activeTalkNpc.recruited) { openCompanionPack = activeTalkNpc; openChestStructure = null; openTrunkCar = null; chestOpen = true; chestLastFocusedChest = true; dialogueOpen = false; }
+          if (activeTalkNpc.companionId >= 0 && activeTalkNpc.recruited) { openCitizenPack = null; openCompanionPack = activeTalkNpc; openChestStructure = null; openTrunkCar = null; chestOpen = true; chestLastFocusedChest = true; dialogueOpen = false; }
           else { shopTab = 2; dialogueOpen = false; tradeOpen = true; }
         } else if (dlgBtnRects[5].contains(tx, ty) && activeTalkNpc != null && activeTalkNpc.companionId >= 0 && activeTalkNpc.recruited) {
           activeTalkNpc.atBase = !activeTalkNpc.atBase;
@@ -8412,6 +10031,14 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     }
     if (mapOpen) {
       if (action == MotionEvent.ACTION_DOWN) {
+        if (mapCommandBtnRect.contains(tx, ty)) {
+          mapOpen = false; mapDragging = false;
+          cmdMapCamX = mapCamX; cmdMapCamY = mapCamY;
+          cmdTargetMode = CMD_TARGET_NONE;
+          selectedCmdCityKey = getFirstClearedCityKey();
+          commandOpen = true; sfxFlags |= SFX_PICKUP;
+          return true;
+        }
         if (modalCloseRect.contains(tx, ty) || !modalRect.contains(tx, ty)) { mapOpen = false; mapDragging = false; }
         else if (mapCenterRect.contains(tx, ty)) { mapCamX = px; mapCamY = py; sfxFlags |= SFX_PICKUP; }
         else if (mapZoomInRect.contains(tx, ty)) { mapRange = Math.max(350f, mapRange * 0.65f); sfxFlags |= SFX_PICKUP; }
@@ -8481,13 +10108,18 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       if (quickDrinkRect.contains(tx, ty)) { tryQuickDrink(); return true; }
       if (skillsBtnRect.contains(tx, ty)) { skillsOpen = true; clearInputState(); return true; }
       if (squadBtnRect.contains(tx, ty)) { squadOpen = true; clearInputState(); return true; }
+      if (cmdBtnRect.contains(tx, ty)) {
+        cmdMapCamX = px; cmdMapCamY = py; cmdTargetMode = CMD_TARGET_NONE;
+        selectedCmdCityKey = getFirstClearedCityKey();
+        commandOpen = true; clearInputState(); return true;
+      }
       for (int i = 0; i < HOTBAR_SLOTS; i++) if (hotbarRects[i].contains(tx, ty)) { useHotbarSlot(i); return true; }
       if (hornBtnRect.contains(tx, ty)) { triggerCarHorn(); return true; }
 
       GameSettlements.Npc activeComp = settlementManager.getActiveCompanion();
       if (activeComp != null) {
         if (compFollowRect.contains(tx, ty)) { activeComp.waiting = !activeComp.waiting; return true; }
-        if (compGearRect.contains(tx, ty)) { openCompanionPack = activeComp; openChestStructure = null; openTrunkCar = null; chestOpen = true; chestLastFocusedChest = true; clearInputState(); return true; }
+        if (compGearRect.contains(tx, ty)) { openCitizenPack = null; openCompanionPack = activeComp; openChestStructure = null; openTrunkCar = null; chestOpen = true; chestLastFocusedChest = true; clearInputState(); return true; }
         if (compTalkRect.contains(tx, ty)) { activeTalkNpc = activeComp; dialogueBranch = 0; dialogueOpen = true; clearInputState(); return true; }
       }
 
@@ -8549,7 +10181,6 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
     joyX = dx / Math.max(maxR, len); joyY = dy / Math.max(maxR, len);
     float l = (float) Math.hypot(joyX, joyY); if (l > 1f) { joyX /= l; joyY /= l; }
   }
-
   private void startAudio() {
     if (audioRunning) return; audioRunning = true;
     audioThread = new Thread(new Runnable() { @Override public void run() { runMusicLoop(); } }, "SurvivalMusic");
@@ -8824,364 +10455,4 @@ drawSmallButton(c, dp, invPinRect, isPinned ? "UNPIN" : "PIN", isPinned ? 0xff6e
       corners[cIdx] = cb;
     }
   }
-
-  private void buildSprites() {
-    int[] blossomPal = p(0xff123315, 0xff1f5221, 0xff31782e, 0xff4ca33d, 0xff75c752);
-    int[] autumnPal  = p(0xff4a210c, 0xff7a3b14, 0xffab571c, 0xffd47928, 0xffeba542);
-    int[] pinePal    = p(0xff0c2411, 0xff16471f, 0xff226e2d, 0xff32993d, 0xff4ec756);
-    int[] tealPine   = p(0xff0b211a, 0xff134034, 0xff1b634e, 0xff268a68, 0xff3ab882);
-    int[] snowPal    = p(0xff1c3638, 0xff2c5657, 0xff457878, 0xffa8c7d9, 0xffeaf4fc);
-
-    forestTrees[0] = buildPineSprite(38, 54, pinePal, 101L);
-    forestTrees[1] = buildTreeSprite(42, 48, blossomPal, true, 202L);
-    forestTrees[2] = buildPineSprite(46, 70, tealPine, 303L);
-    forestTrees[3] = buildTreeSprite(36, 44, autumnPal, false, 404L);
-    forestTrees[4] = buildPineSprite(28, 38, pinePal, 505L);
-    forestTrees[5] = buildPineSprite(42, 64, pinePal, 606L);
-    snowPineBmp    = buildPineSprite(42, 64, snowPal, 707L);
-    oakTreeBmp = forestTrees[0]; pineTreeBmp = forestTrees[5];
-
-    fernBmps[0] = buildFernSprite(14, 12, false);
-    fernBmps[1] = buildFernSprite(14, 12, true);
-    mushroomBmps[0] = s("...rrrr.../..rWrrWrr./.rrrrrrrrr/.rrrrrrrrr/..kkkkkkk./...kWWk.../...kWWk.../...kkkk...", "rkW", p(0xff2b1b10, 0xffd9362b, 0xfff5f0e1));
-    mushroomBmps[1] = s("..oooo..../.oOOooo.../oooooooo../.kkOOkk.../..kYYk..../..kYYk..oo/.oOOo..oOo/.kYYk..kkk/..kk......", "koOY", p(0xff382210, 0xffd96b1f, 0xfff7a63b, 0xfff2cc79));
-    mushroomBmps[2] = s("...bbbb.../..bBBbbb../.bbbbbbbb./..kkbbkk../...kcck.../...kcck.../...kkkk...", "kbBc", p(0xff1a2233, 0xff3d7de0, 0xff7fc4ff, 0xffc7dcf0));
-    flowerPatchBmps[0] = s("..W...W.../W.Y.W...W./..W..W.Y.W/....W...W./..g..g.g../.g.g..g...", "WYg", p(0xfff7fae8, 0xffe8c245, 0xff316918));
-    flowerPatchBmps[1] = s(".O...O..../OYYO..O.../.OO..OYYO./..g...OO../.g.g..g.../...g.g....", "OYg", p(0xffe86e25, 0xffffc445, 0xff316918));
-    flowerPatchBmps[2] = s("..P....P../.PWP..PWP./..P....P../.g.g..g.g./..g....g..", "PWg", p(0xff8c5ce6, 0xfff5e88c, 0xff316918));
-    pebblePatchBmp = s("...kkk..../..kLLMk.../..kMMDk.../...kkk..kk/.......kMk/.......kDk/........kk", "kLMD", p(0xff2e302c, 0xff91968e, 0xff6e736b, 0xff525750));
-    lilyPadBmp = s("..kkkkk../.kGGGGGk./kGGLLPGk./kGGLPPGGk/kGGGGGGGk/.kGGkGGk./..kk.kk..", "kGLP", p(0xff173b14, 0xff398229, 0xff63b53f, 0xfff59bc0));
-
-    int[] deerPal = p(0xff2b190d, 0xffa86a38, 0xffd1965e, 0xfff0e2c8, 0xff241610);
-    animalRight[AN_DEER][0] = s("..........k..k../.........kCCkCCk/.........kBBBBk./........kBBEBBk./..kkkkkkBBBBk.../kCBBBBBBBBk...../kBBBBBBBBBk...../.kBBBCCBBBk...../.kBBk..kBBk...../.kBBk..kBBk...../.kWWk..kWWk...../.kkkk..kkkk.....", "kBCEW", deerPal);
-    animalRight[AN_DEER][1] = s("..........k..k../.........kCCkCCk/.........kBBBBk./........kBBEBBk./..kkkkkkBBBBk.../kCBBBBBBBBk...../kBBBBBBBBBk...../.kBBBCCBBBk...../kBBk    kBBk    /kBBk     kBBk   .../.kWWk     kWWk../..kkk     kkk...", "kBCEW", deerPal);
-    int[] rabPal = p(0xff2b2520, 0xfff2ebe1, 0xffc9b69c, 0xffe896a4, 0xff1c1614);
-    animalRight[AN_RABBIT][0] = s("....kk.kk./....kPkPk./...kWWWWk./..kWWWEWPk/.kWWWWWWk./kWWTTWWk../kWWTTWWk../.kWWkWWk../.kkk.kkk..", "kWTPE", rabPal);
-    animalRight[AN_RABBIT][1] = s(".....kk.kk/.....kPkPk/....kWWWWk/..kkWWWEWP/kWWWWWWWk./kWWTTTWWk./.kWWkkWWk./kWWk  kWWk/kkk    kkk", "kWTPE", rabPal);
-    int[] foxPal = p(0xff2b170e, 0xffdb5e1d, 0xfff58438, 0xfff7f5ed, 0xff29201e);
-    animalRight[AN_FOX][0] = s("........k..k../.......kOOkOk./..kkk..kOODODk/kWWOOkOOOOOk../kWWOOOOOOOOOk./.kOOOOOOOOOk../..kOOWWOOOk.../..kDDk.kDDk.../..kDDk.kDDk.../..kkkk.kkkk...", "kODW", foxPal);
-    animalRight[AN_FOX][1] = s("........k..k../.......kOOkOk./.kkk...kOODODk/kWWOOkOOOOOk../kWWOOOOOOOOOk./.kOOOOOOOOOk../..kOOWWOOOk.../..kDDk  kDDk../.kDDk    kDDk./.kkk     kkk..", "kODW", foxPal);
-    int[] chkPal = p(0xff26201a, 0xfff7f4ea, 0xffd4cbb8, 0xffdb342c, 0xfff0b435);
-    animalRight[AN_CHICKEN][0] = s("....kk..../....kRRk../...kWWWWk./..kWWkWWYk/kWWWWWWk../kWWSSWWk../.kWWWWk.../..kYYk..../..kYYk..../..kkkk....", "kWSRY", chkPal);
-    animalRight[AN_CHICKEN][1] = s("....kk..../....kRRk../...kWWWWk./..kWWkWWYk/kWWWWWWk../kWWSSWWk../.kWWWWk.../..kYkkYk../.kYk  kYk./.kkk  kkk.", "kWSRY", chkPal);
-    int[] cowPal = p(0xff1f1916, 0xfff2f0ea, 0xff363438, 0xffe8a2b0, 0xffbfa980);
-    animalRight[AN_COW][0] = s("..........kk.kk./.........kHHkHHk/.........kWWWWk./........kWBWWkBk/.kkkkkkkWWWWPPP./kBWWWWWWBBBBPPP./kWWBBBBWWWWWWk../kWWWWBBBBWWWWk../.kWWk.kPPk.kWWk./.kBBk......kBBk./.kHHk......kHHk./.kkkk......kkkk.", "kWBPH", cowPal);
-    animalRight[AN_COW][1] = s("..........kk.kk./.........kHHkHHk/.........kWWWWk./........kWBWWkBk/.kkkkkkkWWWWPPP./kBWWWWWWBBBBPPP./kWWBBBBWWWWWWk../kWWWWBBBBWWWWk../kWWk..kPPk..kWWk/kBBk........kBBk/kHHk........kHHk/kkkk........kkkk", "kWBPH", cowPal);
-    int[] pigPal = p(0xff381e22, 0xfff09aa6, 0xffd47482, 0xffffc4ce);
-    animalRight[AN_PIG][0] = s("........kk.kk../.......kPPkPPk./..kkkkkkkkPkPPk/kPPPPPWWkPPSSSSk/.kPPPPPPPPSSSSk./.kPPDDDDPPPPPkk./.kPPPPPPPPPPk.../..kDDk..kDDk..../..kDDk..kDDk..../..kkkk..kkkk....", "kPDS", pigPal);
-    animalRight[AN_PIG][1] = s("........kk.kk../.......kPPkPPk./..kkkkkkkkPkPPk/kPPPPPWWkPPSSSSk/.kPPPPPPPPSSSSk./.kPPDDDDPPPPPkk./.kPPPPPPPPPPk.../.kDDk....kDDk.../.kDDk....kDDk.../.kkkk....kkkk...", "kPDS", pigPal);
-    for (int a = 0; a < ANIMAL_TYPE_COUNT; a++) { animalLeft[a][0] = flip(animalRight[a][0]); animalLeft[a][1] = flip(animalRight[a][1]); }
-
-    bobberBmp = s("..kk../.kRRk./.kWWk./..kk..", "kRW", p(0xff181c22, 0xffe62e2e, 0xfff7f9fc));
-
-    int[] wheatCropPal = p(0xff2c6b1c, 0xff5eb32f, 0xffd9b443, 0xfff7de68);
-    cropBmps[0][0] = s("................/................/................/................/................/................/.....g....g...../.....g....g...../....gG....Gg..../....gG....Gg..../...g.G....G.g.../................", "gGYH", wheatCropPal);
-    cropBmps[0][1] = s("................/................/................/................/....g......g..../...gG..g...Gg.../....G..G...G..../...gG.gG..gGg.../....G..G...G..../....G..G...G..../...gG.gG..gGg.../................", "gGYH", wheatCropPal);
-    cropBmps[0][2] = s("................/................/...Y...Y...Y..../...g...g...g..../..gG..gG..gG..../..gG..gG..gG..../..GG..GG..GG..../..GG..GG..GG..../..GG..GG..GG..../..gG..gG..gG..../..gG..gG..gG..../................", "gGYH", wheatCropPal);
-    cropBmps[0][3] = s("................/..HY..HY..HY..../..YY..YY..YY..../..YY..YY..YY..../..YG..YG..YG..../..YG..YG..YG..../..YY..YY..YY..../..YG..YG..YG..../..GG..GG..GG..../..GG..GG..GG..../..gG..gG..gG..../................", "gGYH", wheatCropPal);
-    int[] carCropPal = p(0xff225918, 0xff4ba32c, 0xffe86e20, 0xffff9e45);
-    cropBmps[1][0] = s("................/................/................/................/................/................/.....g....g...../....gG....Gg..../.....G....G...../.....g....g...../................/................", "gGOC", carCropPal);
-    cropBmps[1][1] = s("................/................/................/................/....g..g..g...../...gG.gG.gG...../....G..G..G...../...gG.gG.gG...../....G..G..G...../....g..g..g...../................/................", "gGOC", carCropPal);
-    cropBmps[1][2] = s("................/................/....g..g..g...../...gG.gG.gG...../...gG.gG.gG...../....G..G..G...../....O..O..O...../...OO.OO.OO...../....O..O..O...../................/................/................", "gGOC", carCropPal);
-    cropBmps[1][3] = s("................/....g..g..g...../...gG.gG.gG...../...gG.gG.gG...../....G..G..G...../...CO.CO.CO...../...OO.OO.OO...../...OO.OO.OO...../....O..O..O...../................/................/................", "gGOC", carCropPal);
-    int[] potCropPal = p(0xff1e4f16, 0xff408c27, 0xffb38249, 0xffd9ab6c);
-    cropBmps[2][0] = s("................/................/................/................/................/................/......g..g....../.....gG..Gg...../......G..G....../................/................/................", "gGBL", potCropPal);
-    cropBmps[2][1] = s("................/................/................/................/.....gG..Gg...../....gGG..GGg..../....GGG..GGG..../....gGG..GGg..../.....g....g...../................/................/................", "gGBL", potCropPal);
-    cropBmps[2][2] = s("................/................/....gGG..GGg..../...gGGG..GGGg.../....GGG..GGG..../...gGGG..GGGg.../....gGG..GGg..../....B..B..B...../....BB.BB.BB..../................/................/................", "gGBL", potCropPal);
-    cropBmps[2][3] = s("................/....gGG..GGg..../...gGGG..GGGg.../....GGG..GGG..../...gGGG..GGGg.../....gGG..GGg..../...BLB.BLB.BLB.../....BBB.BBB.BBB./....BB..BB..BB../................/................/................", "gGBL", potCropPal);
-
-    ruinWallBmp = s("kkkkkGkkkkGkkkkk/kLLLLGgLLGgLLLLk/kLLMMGGMMGGMMLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMk  kMMk  kMMk/kMMk  kMMk  kMMk/kDDk  kDDk  kDDk/kkkkkkkkkkkkkkkk/kMMMMGMkkMGMMMMk/kDDMMGGMMGGMMDDk/kDDDDGGGGGGDDDDk/kDDDDDDGGDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kMDLGg", p(0xff22252b, 0xff6e747d, 0xff4f545c, 0xff9198a3, 0xff3b6932, 0xff579144));
-    rubbleBmp = s("....kkkk....../..kkLLLLkk..../.kLLMMBBMMkk../kLMMMMBBMMMMk./kMMMDDDDDDMMDk/kDDDDDDDDDDDDk/.kkkkkkkkkkkk.", "kDMLB", p(0xff23262b, 0xff5a6068, 0xff818994, 0xffabb3bd, 0xff7a4939));
-    wreckedCarBmp = s("....kkkkkkkkkkkkkk..../..kkGGGGGGGGGGGGGGkk../.kGGWWWWWWWWWWWWWWGGk./kRRRRRRRRRRRRRRRRRRRRk/kRRRRRRRRRRRRRRRRRRRRk/kDDDDDDDDDDDDDDDDDDDDk/kDDkkDDDDDDDDDDDDkkDDk/kDkDDkDDDDDDDDDDkDDkDk/.kkkk  kkkkkkkk  kkkk.", "kRDrGW", p(0xff1c1917, 0xff7d462b, 0xff59311e, 0xffa66544, 0xff4c6775, 0xff262a2e));
-    workingCarBmp = s("....kkkkkkkkkkkkkk..../..kkBBBBBBBBBBBBBBkk../.kBBWWWWWWWWWWWWWWBBk./kGGGGGGGGGGGGGGGGGGGGk/kGGGGGGGGGGGGGGGGGGGGk/kDDDDDDDDDDDDDDDDDDDDk/kDDkkDDDDDDDDDDDDkkDDk/kDkDDkDDDDDDDDDDkDDkDk/.kkkk  kkkkkkkk  kkkk.", "kGDbBW", p(0xff1c1917, 0xff3b82f6, 0xff243447, 0xff1e40af, 0xff93c5fd, 0xff262a2e));
-    trashCanBmp = s(".kkkkkkkk./kLLLLLLLLk/kMMMMMMMMk/kLLkLLkLLk/kMMkMMkMMk/kLLkLLkLLk/kMMMMMMMMk/.kkkkkkkk.", "kLM", p(0xff1a1d21, 0xff7a828e, 0xff545a63));
-    coneBmp = s("..kk../..kOk./.kWWk./.kOOk./kOOOOOk/kkkkkkk", "kOW", p(0xff1a1816, 0xffe85d1a, 0xfff5f5f5));
-    barrelBmp = s(".kkkkkk./kYYYYYYk/kOOOOOOk/kYYYYYYk/kYYddYYk/kOOOOOOk/kddddddk/.kkkkkk.", "kYOd", p(0xff1a1814, 0xffd9a726, 0xffb8731d, 0xff704b18));
-    barricadeBmp = s("kkkkkkkkkkkk/kLLYYLLYYLLk/kddYYddYYddk/kLLLLLLLLLLk/kddddddddddk/kkkkkkkkkkkk", "kLYd", p(0xff1c1e22, 0xff8c929c, 0xffd9a726, 0xff5c6066));
-    milCrateBmp = s(".kkkkkkkkkk./kGGGGGGGGGGk/kGddddddddGk/kGdGGGGGGdGk/kGdGGGGGGdGk/kddddddddddk/.kkkkkkkkkk.", "kGdg", p(0xff141812, 0xff4b5c3a, 0xff323d26, 0xff6c8256));
-    policeCarBmp = s("....kkkkkkkkkkkkkk..../..kkGGGGGGGGGGGGGGkk../.kGGWWWWWWWWWWWWWWGGk./kWWWWWWkRRLLkWWWWWWWWk/kBBBBBBWWWWWWWWBBBBBBk/kBBBBBBBBBBBBBBBBBBBBk/kBBkkBBBBBBBBBBBBkkBBk/kBkBBkBBBBBBBBBBkBBkBk/.kkkk..kkkkkkkk..kkkk.", "kWGBRL", p(0xff14171c, 0xffeef2f7, 0xff4c6775, 0xff22262e, 0xffe03131, 0xff2b8cff));
-    abandonedTankBmp = s("......kkkkkkkkkk......../.....kLLLLLLLLLLk......./....kGGGGGGGGGGGGkkkkkkk/....kGGGGGGGGGGGGMMMMMMk/..kkDDDDDDDDDDDDDDkkkkkk/.kTTTTTTTTTTTTTTTTTTTTk./kTTkTTkTTkTTkTTkTTkTTkTTk/kGGGGGGGGGGGGGGGGGGGGGGk/kDDDDDDDDDDDDDDDDDDDDDDk/.kTTTTTTTTTTTTTTTTTTTTk./.kkkkkkkkkkkkkkkkkkkkkk.", "kGLDTM", p(0xff141812, 0xff4d5e3b, 0xff6b7d54, 0xff313d26, 0xff2b2926, 0xff3d4239));
-    streetlampBmp = s("..kkkkk../.kYYYYYk./kYYLYYYk./.kkkkkkk./...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../...kMk.../..kMMMk../..kkkkk..", "kMLY", p(0xff1c1f24, 0xff4f565e, 0xff77808a, 0xffffe380));
-    spikeTrapBmp = s("kBkkkkkkkkkkkkBk/kBBSSSSSSSSSSBBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSkSSSSSSSSkSBk/kBSMkSSSSSSkMSBk/kBSSMkkkkkkMSSBk/kBSkSSSSSSSSkSBk/kBSkSMkSSkMSkSBk/kBSSSSSSSSSSSSBk/kbbSSSSSSSSSSbbk/kbbbbbbbbbbbbbbk/kkkkkkkkkkkkkkkk", "kBbMS", p(0xff241810, 0xff85542d, 0xff5c381c, 0xff8a949e, 0xffd2dce6));
-    towerBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLkkLLLLLLLLkkLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/.kBBBBMMMMBBBBk./.kBbbBMMMMBbbBk./.kBBBBDDDDbbbbk./.kkkkkkkkkkkkkk./.kBBkMMMMMMkBBk./.kbbkMLLLLMkbbk./.kBBkMMMMMMkBBk./.kbbkDDDDDDkbbk./..kBBkDDDDkBBk../..kbbkDDDDkbbk../..kbbkddddkbbk../..kkkkkkkkkkkk..", "kBbMD", p(0xff1f160f, 0xff9e6838, 0xff6b4423, 0xff87919b, 0xff5a626b));
-    snowRockBmp = s("....kkkk....../..kkWWWWkk../.kWWLLLLWWk./kWLLMMMMLLWk/kWLMMMMMMMLWk/kLMMMMMMMMMLk/kMMMMDDDDMMDk/.kDDDDDDDDk./..kkkkkkkk..", "kLMWD", p(0xff23282e, 0xff737d87, 0xff9aa4b0, 0xffd4e2f0, 0xff5c646b));
-    cactusBmp = s("....kGGk..../....kGGk..../....kGGk..../..kGGGGk..../..kGGGGk..../.kGGkGk..../.kGGk.Gk    /kGG   Gk..../kGG   Gk..../..kGGGGGk...", "kG", p(0xff24471f, 0xff488c3f));
-    woodWallBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk/kBBBBkBBBBkBBBBk/kBbbBkBbbBkBbbBk/kBBBBkBBBBkBBBBk/kbbbbkbbbbkbbbbk/kkkkkkkkkkkkkkkk/kBBkBBBBBBkBBBBk/kbbkBbbbbBkBbbBk/kBBkBBBBBBkBBBBk/kbbkbbbbbbkbbbbk/kbbbbbbbbbbbbbbk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kLBbd", p(0xff26170d, 0xffba834f, 0xff915c31, 0xff704322, 0xff543118));
-    stoneWallBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLLLLLLLLLLLLLLk/kMMMMMMMMMMMMMMk/kkkkkkkkkkkkkkkk/kMMMMMkMMMkMMMMk/kMLLLMkMLMkMLLMk/kMMMMMkMMMkMMMMk/kDDDDDkDDDkDDDDk/kkkkkkkkkkkkkkkk/kMMMkMMMMMMkMMMk/kMLMkMLLLLMkMLMk/kMMMkMMMMMMkMMMk/kDDDkDDDDDDkDDDk/kDDDDDDDDDDDDDDk/kddddddddddddddk/kddddddddddddddk/kkkkkkkkkkkkkkkk", "kLMDd", p(0xff1e2228, 0xffb4bec7, 0xff869099, 0xff626b73, 0xff495057));
-    gateClosedBmp = s("kkkk        kkkk/kBBk        kBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkIIkIIkIIkBBk/kBBkkkkkkkkkkBBk/kBBkBBBBBBBBkBBk/kBBkIIkIIkIIkBBk/kbbkIIkIIkIIkbbk/kbbkkkkkkkkkkbbk/kbbk        kbbk/kkkk        kkkk", "kBbI", p(0xff20160d, 0xff9c6638, 0xff6b4322, 0xff7d8a96));
-    gateOpenBmp = s("kkkk        kkkk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kBBk        kBBk/kbbk        kbbk/kbbk        kbbk/kbbk        kbbk/kkkk        kkkk", "kBb", p(0xff20160d, 0xff9c6638, 0xff6b4322));
-    chestBmp = s("...kkkkkkkkkk.../..kBBBBBBBBBBk../.kBBBBBBBBBBBBk./kBBSSSSSSSSSSBBk/kBBSSMkkkkMSSBBk/kBBSSSSSSSSSSBBk/kBBbbbbbbbbbbBBk/kBBbbbbbbbbbbBBk/kBBbbbbbbbbbbBBk/.kBBBBBBBBBBBBk./..kkkkkkkkkkkk..", "kBSbM", p(0xff211409, 0xff8a572a, 0xffe6b35a, 0xff5e3b1c, 0xffcfd8e3));
-    bedBmp = s("kkkkkkkkkkkkkkkk/kBBBBBBBBBBBBBBk/kBWWWWWWBBBBBBBk/kBWWWWWWWRRRRRRk/kBBBBBBBBRRRRRRk/kBRRRRRRRRRRRRRk/kBRRRRRRRRRRRRRk/kBRRRRRRRRRRRRRk/kBddddddddddddBk/kBddddddddddddBk/kBBBBBBBBBBBBBBk/kkkkkkkkkkkkkkkk", "kBWRd", p(0xff211409, 0xff8a572a, 0xfff5f7fa, 0xffc93b3b, 0xff942525));
-
-    // New structure & event sprites
-    workbenchBmp = s("kkkkkkkkkkkkkkkk/kLLLLLLLLLLLLLLk/kLMMLLLLLLLLMMMk/kLMMMMBBBBBMMMMk/kBBBBBBBBBBBBBBk/kBbbkBbbbbBkBbbk/kBbbkBBBBBBkBbbk/kBbbkBbbbbBkBbbk/kBddk      kBddk/kBddk      kBddk/kkkkk      kkkkk", "kLBbdM", p(0xff211409, 0xffb8834b, 0xff8a572a, 0xff5e3b1c, 0xff402813, 0xff8f99a6));
-    stoveBmp = s(".kkkkkkkkkkkkkk./kMMMMMMMMMMMMMMk/kMkkkkMMMMkkkkMk/kMkOOkkMMkkOOkMk/kMkkkkMMMMkkkkMk/kDDDDDDDDDDDDDDk/kDDkFFFFFFFFkDDk/kDDkFYYOOYYFkDDk/kDDkFFFFFFFFkDDk/kDDDDDDDDDDDDDDk/.kkkkkkkkkkkkkk.", "kMDFOY", p(0xff1a1d22, 0xff6e7580, 0xff424750, 0xff22252b, 0xffff8824, 0xffffe366));
-    radioTowerOffBmp = s("......kRRk....../......kRRk....../.......kk......./......kMMk....../.....kMkkMk...../.....kMMMMk...../....kMkkkkMk..../....kMMkkMMk..../...kMkkkkkkMk.../..kMMkkkkkkMMk../..kMkkkkkkkkMk../.kMMkkkkkkkkMMk./.kMMMMMMMMMMMMk./kMMMMMMMMMMMMMMk/kMMk........kMMk/kkkk........kkkk", "kMR", p(0xff1a1f24, 0xff8c96a3, 0xff8f2828));
-    radioTowerOnBmp  = s("....L.kGGk.L..../...L..kGGk..L../..L....kk....L./......kMMk....../.....kMkkMk...../.....kMMMMk...../....kMkkkkMk..../....kMMkkMMk..../...kMkkkkkkMk.../..kMMkkkkkkMMk../..kMkkkkkkkkMk../.kMMkkkkkkkkMMk./.kMMMMMMMMMMMMk./kMMMMMMMMMMMMMMk/kMMk........kMMk/kkkk........kkkk", "kMGL", p(0xff1a1f24, 0xffa8b3c2, 0xff5eff82, 0xff38bdf8));
-    airdropBmp = s("...kkkkkkkkkk.../..kWWWWWWWWWWk../.kWWOOOOOOOOOWWk/kWWOOkkkkkkkkOWk/kOOOOOOOOOOOOOOk/.kBBBBBBBBBBBBk./.kBYYBBBBBBYYBk./.kBBBBBBBBBBBBk./..kBBBBBBBBBBk../...kkkkkkkkkk...", "kWOBY", p(0xff1c1410, 0xfff0f4f8, 0xffe86e20, 0xff4b5c3a, 0xffffd859));
-
-    int[] colPal = p(0xff1c140e, 0xff8c582e, 0xff633b1d, 0xff707985, 0xff3b94e8, 0xff8fd0ff);
-    collectorBmps[0] = s("...kkkkkkkkkk.../..kBBBBBBBBBBk../.kBBddddddddBBk./kBBddddddddddBBk/kMMMMMMMMMMMMMMk/kBBBBBBBBBBBBBBk/kBBbbbbbbbbbbBBk/kMMMMMMMMMMMMMMk/kBBbbbbbbbbbbBBk/kBBbbbbbbbbbbBBk/kMMMMMMMMMMMMMMk/.kBBBBBBBBBBBBk./..kkkkkkkkkkkk..", "kBdMWL", colPal);
-    collectorBmps[1] = s("...kkkkkkkkkk.../..kBBBBBBBBBBk../.kBBWWLLLLWWBBk./kBBWWWWWWWWWWBBk/kMMMMMMMMMMMMMMk/kBBBBBBBBBBBBBBk/kBBbbbbbbbbbbBBk/kMMMMMMMMMMMMMMk/kBBbbbbbbbbbbBBk/kBBbbbbbbbbbbBBk/kMMMMMMMMMMMMMMk/.kBBBBBBBBBBBBk./..kkkkkkkkkkkk..", "kBdMWL", colPal);
-    collectorBmps[2] = s("...kkkkkkkkkk.../..kBWLLWWLLWWk../.kBWWWWWWWWWWBk./kBBWWWWWWWWWWBBk/kMMMMMMMMMMMMMMk/kBBBBBBBBBBBBBBk/kBBbbbbbbbbbbBBk/kMMMMMMMMMMMMMMk/kBBbbbbbbbbbbBBk/kBBbbbbbbbbbbBBk/kMMMMMMMMMMMMMMk/.kBBBBBBBBBBBBk./..kkkkkkkkkkkk..", "kBdMWL", colPal);
-
-    int[] fPal = p(0xff201816, 0xffffe666, 0xffff8824, 0xffe03b1f, 0xff85522d, 0xff59341c, 0xff78818a, 0xffa6b0ba);
-    campfireBmps[0] = s(".......kk......./......kYYk    /.....kOYYOk     /.....kROOYk     /    kRROYYOk    /    kRRROORk    /...kkBBRRBBkk.../..kSSBBBBBBSSk../.kSMMSbbbbSMMSk./.kSMMSkBBkSMMSk./.kSSSSkbbkSSSSk./..kSSkSSSSkSSk../...kSSSSSSSSk.../    kkkkkkkk    ", "kYORBbSM", fPal);
-    campfireBmps[1] = s("        kk      /       kYYk     /      kOYYOk    /    kkROOYOk    /    kOYOYYOk    /    kRROOORk    /...kkBBRRBBkk.../..kSSBBBBBBSSk../.kSMMSbbbbSMMSk./.kSMMSkBBkSMMSk./.kSSSSkbbkSSSSk./..kSSkSSSSkSSk../...kSSSSSSSSk.../    kkkkkkkk    ", "kYORBbSM", fPal);
-
-    pondFullBmp = s("......kkkkkkkkkkkk....../    kkBBBBBBBBBBBBkk    /..kkBBWWWWWWWWWWWWBBkk../.kBWWWWWWWWWWWWWWWWWWBk./.kBWWLLLLWWWWWWWWWWWWBk./kBWWLLWWWWWWWWLLWWWWWWBk/kBWWWWWWWWWWWLLLLGWWWWBk/kBWWWWWWDDDDWWWWGGWWWWBk/kBWWWWDDDDDDDDWWWWWWWWBk/kBWWWWWDDDDDDWWWWLLWWWBk/.kBWWWWWWWWWWWWWWLLWWBk./.kBWWWWWWLLWWWWWWWWWWBk./..kkBWWWWWWWWWWWWWWBkk../    kkBBBBBBBBBBBBkk    /      kkkkkkkkkkkk      ", "kBWDLG", p(0xff28381d, 0xff786643, 0xff2876bf, 0xff1c5799, 0xff7fd0ff, 0xff499432));
-    pondDryBmp = s("......kkkkkkkkkkkk....../    kkBBBBBBBBBBBBkk    /..kkBBMMMMMMMMMMMMBBkk../.kBMMMMMMMMMMMMMMMMMMBk./.kBMMMMDDDDDDDDMMMMMMBk./kBMMMDDDDDDDDDDDDMMMMMBk/kBMMMDDDDWWDDDDDDMMMMMBk/kBMMMDDDWWWWDDDDDMMMMMBk/kBMMMMDDDDDDDDDDDMMMMMBk/kBMMMMMDDDDDDDDDMMMMMMBk/.kBMMMMMMMMMMMMMMMMMMBk./.kBMMMMMMMMMMMMMMMMMMBk./..kkBMMMMMMMMMMMMMMBkk../    kkBBBBBBBBBBBBkk    /      kkkkkkkkkkkk      ", "kBMDW", p(0xff2a3b1f, 0xff8c7d52, 0xff6e603d, 0xff54492e, 0xff3f6c8a));
-    berryBushRipeBmp = buildBushSprite(18, 15, true);
-    berryBushBareBmp = buildBushSprite(18, 15, false);
-    logBmp = s("    kkkk  /...kCCCBk./..kCCBBbk./..kBBbbbk./.kBBbbbk../.kBbbbbk./kBBbbbk   /kBbbbk    /kBbbk     /kbbk     /.kk       ", "kbBC", p(0xff26170d, 0xff643d22, 0xff8a5733, 0xffd6a669));
-    rockBmp = s("     kkkkkk     /...kkGGLLLLkk../..kGGGGLLMMMMkk./.kGGGMMMMMMLLLLk/kLLMMMMMMMMMMMMk/kMMMMMMMMDDDDMMk/kMMMMDDDDDDDDDDk./.kDDDDDDDDDDDDk./  kkkkkkkkkkkk  ", "kDMLG", p(0xff2e241d, 0xff594538, 0xff7d624f, 0xffa1846e, 0xff4c8f29));
-
-    itemIcons[ITEM_WOOD] = logBmp; itemIcons[ITEM_STONE] = rockBmp;
-    itemIcons[ITEM_RAGS] = s("..kkkkkk../.kWWWWWWk./kWWSSWWSSk/kWWkWWkWWk/kSSkSSkSSk/.kWW  SSk./  kk  kk  ", "kWS", p(0xff241f1a, 0xffe8dec8, 0xffbfa98c));
-    itemIcons[ITEM_BANDAGE] = s("..kkkkkk../.kWWWWWWk./kWWWRRWWk./kWWRRRRWWk/kWWWRRWWk./.kWWWWWWk./  kkkkkk  ", "kWR", p(0xff1e242b, 0xfff5f7fa, 0xffd93838));
-    itemIcons[ITEM_ALCOHOL] = s(".kkkkkkkk./kBBBBBBBBk/kBBWWWWBBk/kBWBBBBWBk/kBBWWWWBBk/kBBBBBBBBk/.kkkkkkkk.", "kBW", p(0xff1a222e, 0xff4596e6, 0xfff0f6fc));
-    itemIcons[ITEM_ANTIBIOTICS] = s("..kkkkkk../..kWWWWk../..kkkkkk../.kOOOOOOk./kOOOWWOOOk/kOOOWWOOOk./.kOOOOOOk./  kkkkkk  ", "kWO", p(0xff241812, 0xfff2f5f7, 0xffe87a24));
-    itemIcons[ITEM_SPLINT] = s("     kkk  /    kBBk../...kWWk.../..kBBk    /.kWWk     /kBBk     /kk       ", "kBW", p(0xff24160d, 0xff9c6334, 0xffe8dec8));
-    itemIcons[ITEM_BERRIES] = s("...kGGk.../..kRRRRk./.kRRHRRRk./kRRRRRRRRk/.kRRddRRk./  kkkkkk  ", "kGRHd", p(0xff241111, 0xff4ba338, 0xffd92b2b, 0xffff8080, 0xff8f1d1d));
-    itemIcons[ITEM_RATION] = s(".kkkkkkkk./kGGGGGGGGk/kGYYYYYYGk/kGGGGGGGGk/kGddddddGk/.kkkkkkkk.", "kGYd", p(0xff1a2117, 0xff4c7838, 0xffd4b550, 0xff365428));
-    itemIcons[ITEM_WATER] = s("    kkkk  /..kBBBBk../.kBBBBBBk./kBBWWWWBBk/kBBBBBBBBk/kBBLLLLBBk/.kBBBBBBk./  kkkkkk  ", "kBWL", p(0xff141e2b, 0xff2e86de, 0xffd9f0ff, 0xff1b5a9e));
-    itemIcons[ITEM_BATTERY] = s("    kkkk  /..kMMMMk../.kYYYYYYk./.kYYYYYYk./.kBBBBBBk./.kBBBBBBk./  kkkkkk  ", "kMYB", p(0xff1c1c20, 0xff9aa4b0, 0xfff5c438, 0xff2c3038));
-    itemIcons[ITEM_SCRAP] = s("   kkkkk   /..kMMMMk../.kMMMMMMk./kMMddMMMMk/kMddddMMMk/.kMMMMMMk./  kkkkkk  ", "kMd", p(0xff1c1f24, 0xff8c96a3, 0xff5a626d));
-    itemIcons[ITEM_FLASHLIGHT] = s("..kkkkkk../.kYYMMMMk./kYYYMMMMMk/.kYYMMMMk./  kkkkkk  ", "kYM", p(0xff1c1f24, 0xffffe366, 0xff545a63));
-    itemIcons[ITEM_SPEAR] = s("       kk/      kSk/     kSk./    kGk  /...kGk   /..kGk    /.kGk     /kk      ", "kSG", p(0xff1b140d, 0xffcfdce8, 0xff875932));
-    itemIcons[ITEM_SLEDGE] = s("    kkkk  /..kMMMMk../.kMMMMMMk./..kMMMMk  /...kGk   /...kGk   /...kGk   /...kkk    ", "kMG", p(0xff161a21, 0xff798394, 0xff59381d));
-    itemIcons[ITEM_PISTOL] = s("..kkkkkkkk../.kMMMMMMMMk/kMMMMMMMMk./..kMMMMk   /..kBBBBk   /..kBBBBk   /  kkkkkk  ", "kMB", p(0xff1a1d21, 0xff666d78, 0xff6e4627));
-    itemIcons[ITEM_AMMO] = s("    kkkk  /..kYYYYk../..kYYYYk../..kMMMMk../..kMMMMk../  kkkkkk  ", "kYM", p(0xff1c1f24, 0xffffd452, 0xffa88432));
-    itemIcons[ITEM_REPAIRKIT] = s(".kkkkkkkkkk./kRRRRRRRRRRk/kRRWWWWWWk/kRRWkkWkkk/kRRWWWWWWk/kRRRRRRRRRRk/.kkkkkkkkkk.", "kRW", p(0xff1c1917, 0xffc43535, 0xffd5dde8));
-    itemIcons[ITEM_BACKPACK] = s("..kkkkkk../.kGGGGGGk./kGGSSGGSSk/kGGGGGGGGk/kGSSSSSSGk/kGGGGGGGGk/.kkkkkkkk.", "kGS", p(0xff192116, 0xff4f6e3b, 0xffa8915b));
-    itemIcons[ITEM_SAPLING] = s("...kkkk.../..kGGGGk../.kGGLGGGk./..kGGGGk../....kBk.../....kBk.../..kkBBBkk./..........", "kGLB", p(0xff162910, 0xff3b8724, 0xff73bd38, 0xff7a4d29));
-    itemIcons[ITEM_ROD] = s("       kk /      kBk /     kBkW /    kBk W /   kBk  R /  kBk   R / kBk      /kk        ", "kBWR", p(0xff1f160d, 0xff8a5733, 0xffd5dde8, 0xffe62e2e));
-    itemIcons[ITEM_RAW_FISH] = s("..kkkkk   /.kBBBBBk.k/kBWBBBBkBk/kBBBBBBkk./.kBBBBBk.k/  kkkkk   ", "kBW", p(0xff142233, 0xff5fa8e8, 0xffd5eefc));
-    itemIcons[ITEM_COOKED_FISH] = s("..kkkkk   /.kOOOOOk.k/kOYOOOOkOk/kOOOOOOkk./.kOOOOOk.k/  kkkkk   ", "kOY", p(0xff29180b, 0xffd97d2b, 0xfff5c466));
-    itemIcons[ITEM_HOE] = s("  kkkkkk  /.kBBBBBBk./.kk..kBk../.....kBk../....kBk.../....kBk.../....kkk...", "kB", p(0xff24160d, 0xff9c6334));
-    itemIcons[ITEM_SEEDS] = s("..kk  kk../.kYYk.kYYk/..kk  kk../...kk..kk./..kYYkkYYk/...kk..kk.", "kY", p(0xff2b2210, 0xffa8bd48));
-    itemIcons[ITEM_WHEAT] = s("     kkkk /...kkYYYYk/..kYYYYk../.kYYYYk.../.kYYk...../kBBk....../kk........", "kYB", p(0xff2e210b, 0xfff0c443, 0xffb3882b));
-    itemIcons[ITEM_BREAD] = s("..kkkkkk../.kLLLLLLk./kLLBBBBLLk/kBBBBBBBBk/.kkkkkkkk.", "kLB", p(0xff2e1a0b, 0xffe8ae58, 0xffbf7a2c));
-    itemIcons[ITEM_CARROT] = s("......kk../.....kGGk./...kkOOkk./..kOOOOOk./.kOOOOOk../.kOOkk..../kk        ", "kGO", p(0xff24140a, 0xff499e2d, 0xfff07022));
-    itemIcons[ITEM_POTATO] = s("..kkkkkk../.kLLLLLLk./kLLBBLBBBk/kBBBBBBBBk/.kkkkkkkk.", "kLB", p(0xff291c0e, 0xffd9ad6f, 0xffad7d44));
-    itemIcons[ITEM_BAKED_POTATO] = s("..kkkkkk../.kYYYYYYk./kYYBBBBYYk/kBBBBBBBBk/.kkkkkkkk.", "kYB", p(0xff291c0e, 0xffffe066, 0xffb57d3b));
-    itemIcons[ITEM_BUCKET] = s("..kkkkkk../.kMMMMMMk./kMLLLLMMk./kMMMMMMMk./kMMdddMMk./.kkkkkkk..", "kMLd", p(0xff1a1d24, 0xff8c96a3, 0xffcfd8e6, 0xff545a63));
-    itemIcons[ITEM_MILK] = s("..kkkkkk../.kWWWWWWk./kWWWWWWWWk/kMMWWWWMMk/kMMMMMMMMk/.kkkkkkkk.", "kWM", p(0xff1a1d24, 0xfff7f9fc, 0xff8c96a3));
-    itemIcons[ITEM_EGG] = s("...kkkk.../..kWWWWk../.kWWWWWWk./.kWWSSWWk./..kSSSSk../...kkkk...", "kWS", p(0xff29231a, 0xfffaf6eb, 0xffdfd4bc));
-    itemIcons[ITEM_RAW_MEAT] = s("..kkkkkk../.kRRRRRRk./kRRWWWRRRk/kRRRRRRRRk/.kRRddRRk./..kkkkkk..", "kWRd", p(0xff2b0e10, 0xfff2ece1, 0xffd93b3b, 0xff941e1e));
-    itemIcons[ITEM_COOKED_MEAT] = s("..kkkkkk../.kBBBBBBk./kBBLLBBBBk/kBBBBBBBBk/.kBBddBBk./..kkkkkk..", "kBLd", p(0xff241209, 0xff8f4722, 0xffc7783e, 0xff592811));
-    itemIcons[ITEM_GAS_FULL] = s("..kkkk..../.kYYk..../.kRRkkkk../kRRRRRRRk./kRRddRRRk./kRRddRRRk./kRRRRRRRk./.kkkkkkk..", "kRYd", p(0xff1c1414, 0xffd92b2b, 0xffffd452, 0xff941a1a));
-    itemIcons[ITEM_STORAGE_BOX] = s(".kkkkkkkk./kBBBBBBBBk/kBMMMMMMBk/kBMbbbbMBk/kBMMMMMMBk/kBbbbbbbBk/kBMMMMMMBk/.kkkkkkkk.", "kBMb", p(0xff211409, 0xffa66b38, 0xff8c96a3, 0xff6e4320));
-    itemIcons[ITEM_CASH] = s(".kkkkkkkkkk./kGGGGGGGGGGk/kGLLG$$GLLGk/kGGGGGGGGGGk/kGddddddddGk/.kkkkkkkkkk.", "kGL$d", p(0xff142116, 0xff499e44, 0xff8ce06c, 0xfff5e696, 0xff2b6327));
-    itemIcons[ITEM_EMPTY_BOTTLE] = s("   kkkk   /..kBBBBk../.kBWWWWBk./kBW    WBk/kBW    WBk/kBWWWWWWBk/.kBBBBBBk./  kkkkkk  ", "kBW", p(0xff141e2b, 0xff6cb4e8, 0xffd9f0ff));
-    itemIcons[ITEM_MEDKIT] = s(".kkkkkkkkkk./kWWWWWWWWWWk/kWWWRRRRWWWk/kWWRRRRRRWWk/kWWWRRRRWWWk/kWWWWWWWWWWk/.kkkkkkkkkk.", "kWR", p(0xff1e242b, 0xfff5f7fa, 0xffd93232));
-    itemIcons[ITEM_GUN_REVOLVER] = s("..kkkkkk../.kBBBBBBk./kMMkMMMMk./..kBBk    /..kBBk    /..kkkk    ", "kMB", p(0xff1a1d21, 0xff8c96a3, 0xff7a4d29));
-    itemIcons[ITEM_GUN_SAWEDOFF] = s("..kkkkkkkkkk../.kMMMMMMMMMMk/kBBkBBBBkkkk  /kBBk          /kkk           ", "kMB", p(0xff1a1d21, 0xff6b7280, 0xff8a5733));
-    itemIcons[ITEM_GUN_BOLT] = s("...kkkkkkkkkkkkk/.kMMMMMMMMMMMMMk/kBBBBBBBBBBkkkk /kBBkBBk         /kkk             ", "kMB", p(0xff1a1d21, 0xff6b7280, 0xff7a4d29));
-    itemIcons[ITEM_GUN_SMG] = s("..kkkkkkkkk../.kMMMMMMMMMk./kMMkMMMMkkkk /..kMMkMMk    /..kMMk.kk    /..kkk        ", "kM", p(0xff14171c, 0xff3b424d));
-    itemIcons[ITEM_GUN_CARBINE] = s("..kkkkkkkkkkkk../.kMMMMMMMMMMMMk/kBBkMMMMkMMkkkk /kBBk.kMMk       /kkk   kkk       ", "kMB", p(0xff14171c, 0xff495057, 0xff6e4728));
-    itemIcons[ITEM_GUN_POCKET380] = s("..kkkkkkk../.kMMMMMMMk/..kMMk    /..kBBk    /..kkkk    ", "kMB", p(0xff14171c, 0xff9aa4b0, 0xff3d3d3d));
-    itemIcons[ITEM_GUN_PATROL9] = s("..kkkkkkkk../.kMMMMMMMMk/..kMMk    /..kBBk    /..kkkk    ", "kMB", p(0xff14171c, 0xff5a626e, 0xff2b2e33));
-    itemIcons[ITEM_GUN_COMBAT] = s("..kkkkkkkkk./.kMMMMMMMMMk/kYYMMMMMMMk /..kBBk     /..kkkk     ", "kMYB", p(0xff14171c, 0xff3b424d, 0xffe8c266, 0xff26292e));
-    itemIcons[ITEM_GUN_PUMP] = s("..kkkkkkkkkkkkk/.kMMMMMMMMMMMMMk/kBBkBBBBBBkkkk /kBBk           /kkk            ", "kMB", p(0xff14171c, 0xff545a63, 0xff59381d));
-    itemIcons[ITEM_GUN_HUNTING] = s("...kkk...kkkkk../..kMMMkMMMMMMMMk/kBBBBBBBBBBkkkk  /kBBk             /kkk              ", "kMB", p(0xff14171c, 0xff4f565e, 0xff8a5733));
-    itemIcons[ITEM_GUN_POLICE] = s("..kkkkkkkkkkkk../.kMMMMMMMMMMMMk/kMMkMMMMkMMkkkk /kMMk.kMMk       /kkk   kkk       ", "kM", p(0xff14171c, 0xff343a42));
-    itemIcons[ITEM_GUN_ASSAULT] = s("..kkkkkkkkkkkkk./.kMMMMMMMMMMMMMk/kBBkMMMMkMMkkkk  /kBBk..kMMk      /kkk    kkk      ", "kMB", p(0xff14171c, 0xff3b4538, 0xff4f5e48));
-    itemIcons[ITEM_GUN_BATTLE] = s("..kkkkkkkkkkkkkk/.kMMMMMMMMMMMMMMk/kBBkMMMMMkMMkkkk /kBBk..kMMk       /kkk    kkk       ", "kMB", p(0xff14171c, 0xff45423d, 0xff7a5d3b));
-    itemIcons[ITEM_GUN_SNIPER] = s("....kkkk..kkkkkk../...kMMMMkMMMMMMMk/kGGGGGGGGGGkkkk   /kGGk  kMMk        /kkk   kkk         ", "kMG", p(0xff14171c, 0xff5a626e, 0xff3b5236));
-    itemIcons[ITEM_GUN_RAILGUN] = s("..kkkkkkkkkkkkkk/.kCCCCCCCCCCCCk/kBBkCCCMMMkkkk  /kBBk..kMMk      /kkk    kkk      ", "kCMB", p(0xff101824, 0xff38bdf8, 0xff475569, 0xff1e293b));
-    itemIcons[ITEM_GAS_EMPTY] = s("..kkkk..../.kYYk..../.kMMkkkk../kMMMMMMMk./kMMddMMMk./kMMddMMMk./kMMMMMMMk./.kkkkkkk..", "kMYd", p(0xff1c1414, 0xff707885, 0xffffd452, 0xff464c54));
-    itemIcons[ITEM_RADIO_PART] = s("..kk..kk../..kMk.kMk../.kkkkkkkk./kCCMMMMCCk/kCMYYYYMCk/kCMYYYYMCk/kCCMMMMCCk/.kkkkkkkk.", "kMCY", p(0xff101620, 0xff6e7a8a, 0xff38bdf8, 0xffffd859));
-
-    int[] pPal = p(0xff1c1816, 0xff7c4b2a, 0xff5b351c, 0xffe8b78f, 0xff1f1f24, 0xff326fc4, 0xff224e8f, 0xff2e3440, 0xff543622);
-    playerRight[0] = s("    kkkkkk    /...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk.../  kkSSSSkk   /.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../...kPPkkPPk.../...kPP  PPk.../...kRR  RRk.../  kkk  kkk...", "kHhSKBbPR", pPal);
-    playerRight[1] = s("              /    kkkkkk    /...kHHHHHHk.../..kHhhHHHHHk../..khhSSSShhk../..kSSSKSSSKk../..kSSSSSSSSk.../  kkSSSSkk   /.kBBBBBBBBBBk./kSSBBbBBBBSSk/kSSBBbBBBBSSk/..kkBBBBBBkk../...kPPPPPPk.../..kPPk  kPPk../..kRRk  kRRk../..kkk    kkk..", "kHhSKBbPR", pPal);
-    playerLeft[0] = flip(playerRight[0]); playerLeft[1] = flip(playerRight[1]);
-
-    int[][] npcColors = {
-        p(0xff14161a, 0xff4f3b28, 0xff382718, 0xffe0b38c, 0xff1a1d22, 0xff3a6b44, 0xff24472b, 0xff2e3b4e, 0xff2b2018),
-        p(0xff14161a, 0xff26262b, 0xff19191d, 0xffe8ba94, 0xff1a1d22, 0xff943b30, 0xff66241c, 0xff262933, 0xff1e1814),
-        p(0xff14161a, 0xff6e5436, 0xff523c24, 0xffe2b58d, 0xff1a1d22, 0xff567a3e, 0xff395427, 0xff5c5340, 0xff38291b),
-        p(0xff14161a, 0xff4a4f59, 0xff32363d, 0xffdab28c, 0xff1a1d22, 0xff434d5c, 0xff2a313b, 0xff282b30, 0xff1c1b1a),
-        p(0xff14161a, 0xff211f24, 0xff17151a, 0xffdeb592, 0xff1a1d22, 0xffc76e28, 0xff8c4814, 0xff2b2d36, 0xff241a13),
-        p(0xff14161a, 0xff3b291e, 0xff261a12, 0xffdeb592, 0xff1a1d22, 0xff3d6b94, 0xff264766, 0xff293242, 0xff241b16),
-        p(0xff14161a, 0xff45382a, 0xff2f251a, 0xffe0b38a, 0xff1a1d22, 0xff526b54, 0xff354737, 0xff2b2f30, 0xff261b12),
-        p(0xff14161a, 0xff2e241f, 0xff1f1713, 0xffe2b894, 0xff1a1d22, 0xff388cb8, 0xff235c7a, 0xff28303b, 0xff211a14),
-        p(0xff14161a, 0xff29231f, 0xff1c1714, 0xffe4ba98, 0xff1a1d22, 0xff524663, 0xff362d42, 0xff26252e, 0xff241b17),
-        p(0xff14161a, 0xff3d2e24, 0xff291d16, 0xffe2b792, 0xff1a1d22, 0xffdce3eb, 0xff9fb0c2, 0xff282c33, 0xff2b2018),
-        p(0xff14161a, 0xff7a756c, 0xff59544c, 0xffd6b08e, 0xff1a1d22, 0xff545c4e, 0xff383e34, 0xff2b2d29, 0xff2e241b)
-    };
-    String npcA0 = "     kkkkk      /    kHHHHHk     /    kHhSSSk     /    kSSKSSk     /    kSSSSSk     /     kkkkk      /   kkBBBBbkk    /  kSBBBBBBBSk   /  kSBBbBBbBSk   /  kSBBBBBBBSk   /  kSkBBBBBkSk   /   kkbbbbbkk    /    kPPPPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kRRkRRk     /    kkkkkkk     ";
-    String npcA1 = "     kkkkk      /    kHHHHHk     /    kHhSSSk     /    kSSKSSk     /    kSSSSSk     /     kkkkk      /   kkBBBBbkk    /  kSBBBBBBBSk   /  kSBBbBBbBSk   /   kSBBBBBSk    /    kBBBBBk     /    kbbbbbkk    /    kPPPPPk     /   kPPk kPPk    /   kPPk kPPk    /  kPPk   kPPk   /  kRRk   kRRk   /  kkkk   kkkk   /                ";
-    String npcB0 = "     kkkkk      /    kHHHHHk     /   kHHhHHSSk    /   kHHSSKSSk    /   kHHSSSSSk    /    kkkkkkk     /   kBBBBBBbk    /  kBBbBBBBbBk   /  kBBBBbBBBBk   /  kBBkbbbbkBk   /  kSkBBBBBkSk   /   kkPPPPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kRRkRRk     /    kkkkkkk     /                ";
-    String npcB1 = "     kkkkk      /    kHHHHHk     /   kHHhHHSSk    /   kHHSSKSSk    /   kHHSSSSSk    /    kkkkkkk     /   kBBBBBBbk    /  kBBbBBBBbBk   /   kBBbBBbBk    /   kSkbbbbkSk   /    kBBBBBk     /    kPPPPPk     /   kPPk kPPk    /   kPPk kPPk    /  kPPk   kPPk   /  kRRk   kRRk   /  kkkk   kkkk   /                /                ";
-    String npcC0 = "    kkkkkk      /   kHHHHHHk     /  kHHhHSSSSk    /  kHHkSSKSSk    /  kHHkSSSSSk    /   kk kkkkk     /   kkBBBBbkk    /  kSBBBBBBBSk   /  kSBBbBBbBSk   /  kSkBBBBBkSk   /   kkbbbbbkk    /    kPPPPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kRRkRRk     /    kkkkkkk     /                ";
-    String npcC1 = "    kkkkkk      /   kHHHHHHk     /  kHHhHSSSSk    /  kHHkSSKSSk    /  kHHkSSSSSk    /   kk kkkkk     /   kkBBBBbkk    /  kSBBBBBBBSk   /   kSBBBBBSk    /    kBBBBBk     /    kbbbbbkk    /    kPPPPPk     /   kPPk kPPk    /   kPPk kPPk    /  kPPk   kPPk   /  kRRk   kRRk   /  kkkk   kkkk   /                /                ";
-    String npcD0 = "    kkkkkkk     /   kHHHHHHHk    /    kHhSSSk     /    kSSKSSk     /    kSSSSSk     /     kkkkk      /  kkBBBBBBBkk   / kBBbBBBBBbBBk  / kBBbBBBBBbBBk  / kSkBBBBBBBkSk  /  kkbbbbbbbkk   /   kBPPPPPBk    /   kBkPPPkBk    /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kRRkRRk     /    kkkkkkk     /                ";
-    String npcD1 = "    kkkkkkk     /   kHHHHHHHk    /    kHhSSSk     /    kSSKSSk     /    kSSSSSk     /     kkkkk      /  kkBBBBBBBkk   / kBBbBBBBBbBBk  /  kSBBBBBBBSk   /   kBBBBBBBk    /   kbbbbbbbkk   /   kBPPPPPBk    /   kPPk kPPk    /   kPPk kPPk    /  kPPk   kPPk   /  kRRk   kRRk   /  kkkk   kkkk   /                /                ";
-    String npcE0 = "     kkkkk      /    kHHHHHk     /    kHhSSSk     /    kSSKSSk     /    kSSSSSk     /     kkkkk      /   kkBBBBbkk    /  kSSBBBBbSSk   /  kSSBBBBbSSk   /  kSkBBBBBkSk   /   kkbbbbbkk    /    kPPPPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kPPkPPk     /    kRRkRRk     /    kkkkkkk     /                ";
-    String npcE1 = "     kkkkk      /    kHHHHHk     /    kHhSSSk     /    kSSKSSk     /    kSSSSSk     /     kkkkk      /   kkBBBBbkk    /  kSSBBBBbSSk   /   kSBBBBBSk    /    kBBBBBk     /    kbbbbbkk    /    kPPPPPk     /   kPPk kPPk    /   kPPk kPPk    /  kPPk   kPPk   /  kRRk   kRRk   /  kkkk   kkkk   /                /                ";
-    for (int k = 0; k < 11; k++) {
-      String f0 = (k == 1 || k == 4) ? npcB0 : ((k == 5 || k == 7) ? npcC0 : ((k == 3 || k == 9 || k == 10) ? npcD0 : (k == 8 ? npcE0 : npcA0)));
-      String f1 = (k == 1 || k == 4) ? npcB1 : ((k == 5 || k == 7) ? npcC1 : ((k == 3 || k == 9 || k == 10) ? npcD1 : (k == 8 ? npcE1 : npcA1)));
-      npcRight[k][0] = s(f0, "kHhSKBbPR", npcColors[k]); npcRight[k][1] = s(f1, "kHhSKBbPR", npcColors[k]);
-      npcLeft[k][0] = flip(npcRight[k][0]); npcLeft[k][1] = flip(npcRight[k][1]);
-    }
-
-    int[][] zPals = {
-        p(0xff141618, 0xff92a889, 0xff6e8266, 0xff1e241b, 0xffcfd6de, 0xff959ea8, 0xffcc2929, 0xff851616, 0xff354963, 0xff22262e),
-        p(0xff141618, 0xff84948c, 0xff5e6e66, 0xff1c211e, 0xff2e4566, 0xff1d2d45, 0xffc92626, 0xff7d1313, 0xff2c2f36, 0xff1c1d21),
-        p(0xff141618, 0xff7b946a, 0xff596e4b, 0xff1c2118, 0xff7a3438, 0xff522023, 0xff7ee85a, 0xff398229, 0xff3d3835, 0xff24201e),
-        p(0xff141618, 0xffa8b878, 0xff7d8c54, 0xffff2e2e, 0xff2b303a, 0xff1a1d24, 0xffd92b2b, 0xff8a1414, 0xff272b33, 0xff181a1f),
-        p(0xff141618, 0xff8c9ea6, 0xff63737a, 0xffc47aff, 0xffd6dde3, 0xff9aa5b0, 0xffd92626, 0xff8f1515, 0xff2e343d, 0xff1d2026),
-        p(0xff141618, 0xff889e7a, 0xff617556, 0xffff2e2e, 0xff889e7a, 0xff617556, 0xffde2b2b, 0xff8f1414, 0xff36475c, 0xff21252b),
-        p(0xff141618, 0xff617a59, 0xff44593d, 0xffff3838, 0xff5c4b3b, 0xff3d3024, 0xffd42828, 0xff871414, 0xff2b2e33, 0xff1b1c1f),
-        p(0xff141618, 0xff839186, 0xff5b665d, 0xffff3838, 0xff3b424d, 0xff252930, 0xffdb2a2a, 0xff8c1515, 0xff29282b, 0xff1a191c)
-    };
-    String zWalk0 = "      kkkkk     /     kGGGGgk    /     kGEGEgk    /     kGRRrgk    /      kkkkk     /    kkCCCCck    /   kCCcRRcGGk   /   kCCRrCcGGGk  /   kCCcCCckRRk  /    kCcCCc      /    kPPPPPk     /    kPPkPPk     /   kPPk kPPk    /   kPPk kPPk    /   kddk kddk    /   kkkk kkkk    /                ";
-    String zWalk1 = "      kkkkk     /     kGGGGgk    /     kGEGEgk    /     kGRRrgk    /      kkkkk     /    kkCCCCck    /   kCCcRRcGGk   /   kCCRrCcGRGk  /   kCCcCCckkk   /    kCcCCc      /    kPPPPPk     /   kPPk kPPk    /  kPPk   kPPk   /  kddk   kddk   /  kkkk   kkkk   /                /                ";
-    String zHood0 = "     kkkkkk     /    kCCCCCCk    /    kCCGEGEk    /    kCCGGRRk    /     kkkkkkk    /    kCCCCcCk    /   kCCrRcGGGGk  /   kCCRcCCkRRk  /    kCcCCc      /    kPPPPPk     /    kPPkPPk     /   kPPk kPPk    /   kPPk kPPk    /   kddk kddk    /   kkkk kkkk    /                /                ";
-    String zHood1 = "     kkkkkk     /    kCCCCCCk    /    kCCGEGEk    /    kCCGGRRk    /     kkkkkkk    /    kCCCCcCk    /   kCCrRcGGGGk  /   kCCRcCCkRk   /    kCcCCc      /    kPPPPPk     /   kPPk kPPk    /  kPPk   kPPk   /  kddk   kddk   /  kkkk   kkkk   /                /                /                ";
-    String zRun0  = "       kkkkk    /      kGGGGgk   /      kGEGEgk   /      kGRRrgk   /     kkkkkkk    /    kCCCCcGGGk  /   kCCRrCcGRRk  /   kCCcCCckkk   /    kPPPPPk     /   kPPk kPPk    /  kPPk   kPPk   /  kddk   kddk   /  kkkk   kkkk   /                /                ";
-    String zRun1  = "                /       kkkkk    /      kGGGGgk   /      kGEGEgk   /      kGRRrgk   /     kkkkkkk    /    kCCCCcGGGk  /   kCCRrCcGRRk  /   kCCcCCckkk   /    kPPPPPk     /    kPPkPPk     /   kPPk kPPk    /   kddk kddk    /   kkkk kkkk    /                ";
-    String zBrute0 = "     kkkkkkk    /    kGGGGGGGk   /    kGGEGEGGk   /    kGGRRrGGk   /   kkkkkkkkkk   /  kCCCCCCCCCCk  / kCCcRRCCRRcCCk / kCCrCCCCCCrCCk / kGGkCCCCCCkRRk / kRRkcccccckRRk /  kk kPPPPPk    /    kPPPkkPPPk  /    kPPk  kPPk  /    kPPk  kPPk  /   kdddk  kdddk /   kkkkk  kkkkk /                ";
-    String zBrute1 = "                /     kkkkkkk    /    kGGGGGGGk   /    kGGEGEGGk   /    kGGRRrGGk   /   kkkkkkkkkk   /  kCCCCCCCCCCk  / kCCcRRCCRRcCCk / kCCrCCCCCCrCCk / kGGkCCCCCCkRRk / kRRkcccccckRRk /  kk kPPPPPk    /   kPPPk  kPPPk /  kPPk     kPPk /  kddk     kddk /  kkkk     kkkk /                ";
-    for (int v = 0; v < 8; v++) {
-      String f0 = (v == 1) ? zHood0 : ((v >= 3 && v <= 5) ? zRun0 : (v >= 6 ? zBrute0 : zWalk0));
-      String f1 = (v == 1) ? zHood1 : ((v >= 3 && v <= 5) ? zRun1 : (v >= 6 ? zBrute1 : zWalk1));
-      zombieRight[v][0] = s(f0, "kGgECcRrPd", zPals[v]); zombieRight[v][1] = s(f1, "kGgECcRrPd", zPals[v]);
-      zombieLeft[v][0] = flip(zombieRight[v][0]); zombieLeft[v][1] = flip(zombieRight[v][1]);
-    }
-
-    iconHeart = s(".kk   kk./kRRk kRRk/kHRRkkRRk/kHRRRRRRk/kRRRRRRRk/.kRRRRRk./..kRRRk../...kRk.../    k    ", "kRH", p(0xff181014, 0xffd83b3b, 0xfff58080));
-    iconHunger = s("    kkkk./...kMMMMk/..kMHMMMk/..kMMMMMk/.kkMMMMk./kBBkkk   /kBkk     /kkk      ", "kMHB", p(0xff20140a, 0xffc66f2b, 0xffe8964e, 0xffe8dec8));
-    iconThirst = s("    k    /...kBk   /..kBBBk  /.kBHBBBk./.kBHBBBk./kBBBBBBBk/kBBBBBBBk/.kBBBBBk./  kkkkk  ", "kBH", p(0xff101c2a, 0xff3b94e8, 0xff94d2ff));
-    iconStamina = s("     kkk./    kYYk./...kYYk../..kYYYYk./.kYYYYk../...kYYk../..kYYk.../..kYk    /  kk     ", "kY", p(0xff122414, 0xff7ae08e));
-    iconGear = s("    kkk    /.kk kWk kk./kWWkkWkkWWk/.kWWWWWkk  /kkWWkkkWWkk/kWWk   kWWk/kkWWkkkWWkk/  kkWWWWk../kWWkkWkkWWk/.kk kWk kk./    kkk    ", "kW", p(0xff141820, 0xffd8e2f0));
-    moodleBleed = s("    k    /...kRk   /.kRRRRk../kRRHRRRk./kRRRRRRk./kRRRRRRk./.kRRRRk../  kkkk   ", "kRH", p(0xff290a0d, 0xffe62e2e, 0xffff8f8f));
-    moodleInfect = s("  kkkkk  /.kGGGGCk./kGGkGkGGk/kGGGGGGGk/.kGkGkGk./..kGGGk../  k k k  ", "kGC", p(0xff122410, 0xff62d945, 0xffb8ff9e));
-    moodleExhaust = s("  kkkkk  /.kYYYYYk./kYkYYYkYk/kYYYYYYYk/kYYkkkYYk/.kYYYYYk./  kkkkk  ", "kY", p(0xff261b08, 0xffffc44d));
-    moodleCold = s("    k    /.k kBk k./..kBBBk../kBBBBBBBk/..kBBBk../.k kBk k./    k    ", "kB", p(0xff0d2238, 0xff7ad2ff));
-    moodleFracture = s(".kk  kk../kWWkkWWk./.kWWWWk../..kWWk.../..kRRk.../.kWWWWk./kWWkkWWk./.kk  kk..", "kWR", p(0xff24140a, 0xfff2ece1, 0xffff5e3a));
-    moodleEncumb = s("   kkk   /..kMMMk../.kMMMMMk./kMMYYMMMk/kMMMMMMMk/kMMMMMMMk/.kkkkkkk.", "kMY", p(0xff241010, 0xffa66544, 0xffffc44d));
-  }
-
-  private Bitmap buildTreeSprite(int w, int h, int[] pal, boolean blossoms, long seed) {
-    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-    float cx = w / 2f; drawTrunkAndRoots(b, cx, h - 2, (int) (h * 0.42f), w < 30 ? 2.2f : 3.4f);
-    int[] backPal = {pal[0], pal[0], pal[1], pal[1], pal[2]};
-    if (w < 30) {
-      drawLeafBlob(b, cx, h * 0.48f, 9.5f, 8f, backPal, false, seed + 1);
-      drawLeafBlob(b, cx - 3.5f, h * 0.42f, 7f, 6.5f, pal, false, seed + 2);
-      drawLeafBlob(b, cx + 3.5f, h * 0.43f, 6.8f, 6f, pal, false, seed + 3);
-      drawLeafBlob(b, cx - 1f, h * 0.28f, 7.5f, 6.8f, pal, false, seed + 4);
-    } else {
-      drawLeafBlob(b, cx - 7f, h * 0.54f, 10f, 8f, backPal, blossoms, seed + 1);
-      drawLeafBlob(b, cx + 7f, h * 0.54f, 10f, 8f, backPal, blossoms, seed + 2);
-      drawLeafBlob(b, cx - 9f, h * 0.43f, 9.5f, 8.5f, pal, blossoms, seed + 3);
-      drawLeafBlob(b, cx + 9f, h * 0.44f, 9.5f, 8.5f, pal, blossoms, seed + 4);
-      drawLeafBlob(b, cx, h * 0.42f, 11.5f, 9.5f, pal, blossoms, seed + 5);
-      drawLeafBlob(b, cx - 5f, h * 0.28f, 9.5f, 8f, pal, blossoms, seed + 6);
-      drawLeafBlob(b, cx + 4.5f, h * 0.29f, 8.5f, 7.5f, pal, blossoms, seed + 7);
-      drawLeafBlob(b, cx - 1f, h * 0.20f, 9f, 7f, pal, blossoms, seed + 8);
-    }
-    return b;
-  }
-
-  private Bitmap buildPineSprite(int w, int h, int[] pal, long seed) {
-    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-    float cx = w / 2f; drawTrunkAndRoots(b, cx, h - 2, (int) (h * 0.68f), Math.max(2.4f, w * 0.085f));
-    float[] tierY  = {h * 0.71f, h * 0.58f, h * 0.45f, h * 0.33f, h * 0.22f, h * 0.12f};
-    float[] tierRx = {w * 0.26f, w * 0.23f, w * 0.20f, w * 0.16f, w * 0.12f, w * 0.09f};
-    float[] tierRy = {h * 0.105f, h * 0.10f, h * 0.095f, h * 0.09f, h * 0.085f, h * 0.08f};
-    float[] spread = {w * 0.16f, w * 0.14f, w * 0.11f, w * 0.08f, w * 0.04f, 0f};
-    for (int t = 0; t < 6; t++) {
-      if (spread[t] > 1f) {
-        drawLeafBlob(b, cx - spread[t], tierY[t] + 1.5f, tierRx[t] * 0.9f, tierRy[t], pal, false, seed + t * 17L);
-        drawLeafBlob(b, cx + spread[t], tierY[t] + 1.5f, tierRx[t] * 0.9f, tierRy[t], pal, false, seed + t * 31L);
-      }
-      drawLeafBlob(b, cx, tierY[t] - 1.0f, tierRx[t], tierRy[t], pal, false, seed + t * 47L);
-    }
-    return b;
-  }
-
-  private Bitmap buildBushSprite(int w, int h, boolean ripe) {
-    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-    int[] pal = p(0xff153812, 0xff245c19, 0xff3b8724, 0xff59ad31, 0xff80cc47);
-    drawLeafBlob(b, w * 0.33f, h * 0.55f, 5.2f, 4.5f, pal, false, 11L);
-    drawLeafBlob(b, w * 0.67f, h * 0.55f, 5.2f, 4.5f, pal, false, 22L);
-    drawLeafBlob(b, w * 0.50f, h * 0.42f, 5.8f, 4.8f, pal, false, 33L);
-    if (ripe) {
-      int[] bx = {5, 8, 12, 6, 10, 13}, by = {5, 4, 6, 9, 8, 10};
-      for (int i = 0; i < bx.length; i++) { setPx(b, bx[i], by[i], 0xffe02d26); setPx(b, bx[i] - 1, by[i], 0xffff7d54); }
-    }
-    return b;
-  }
-
-  private Bitmap buildFernSprite(int w, int h, boolean golden) {
-    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-    int dark = golden ? 0xff285414 : 0xff1e4714, mid = golden ? 0xff498c24 : 0xff367521, hi = golden ? 0xff73bd38 : 0xff57a332;
-    int cx = w / 2, cy = h - 3;
-    int[][] dirs = {{-4, -3}, {-5, 0}, {-3, -5}, {0, -6}, {3, -5}, {5, 0}, {4, -3}};
-    for (int[] d : dirs) for (int s = 1; s <= 4; s++) {
-      int fx = cx + Math.round(d[0] * (s / 4f)), fy = cy + Math.round(d[1] * (s / 4f));
-      setPx(b, fx, fy + 1, dark); setPx(b, fx, fy, s >= 3 ? hi : mid);
-    }
-    setPx(b, cx, cy, dark);
-    return b;
-  }
-
-  private void drawTrunkAndRoots(Bitmap b, float cx, int baseY, int topY, float halfW) {
-    for (int y = topY; y <= baseY; y++) {
-      float t = (float) (y - topY) / Math.max(1f, baseY - topY), wAtY = halfW * (0.72f + 0.35f * t) + (y >= baseY - 3 ? (y - (baseY - 4)) * 0.75f : 0f);
-      int x0 = (int) Math.floor(cx - wAtY), x1 = (int) Math.ceil(cx + wAtY);
-      for (int x = x0; x <= x1; x++) {
-        int ph = Math.abs((x * 19349663) ^ (y * 73856093));
-        int col = (x == x0 || x == x1 || y == baseY) ? 0xff2b170b
-            : (y < topY + 5 ? (x < cx ? 0xff422614 : 0xff2b170b)
-            : (x < cx - 0.5f ? (ph % 4 == 0 ? 0xff9e6b46 : 0xff805233)
-            : (x < cx + 1.0f ? (ph % 5 == 0 ? 0xff472916 : 0xff613b22) : 0xff452715)));
-        setPx(b, x, y, col);
-      }
-    }
-    setPx(b, (int) (cx - halfW - 2), baseY, 0xff2b170b); setPx(b, (int) (cx - halfW - 1), baseY - 1, 0xff613b22);
-    setPx(b, (int) (cx + halfW + 2), baseY, 0xff2b170b); setPx(b, (int) (cx + halfW + 1), baseY - 1, 0xff452715);
-  }
-
-  private void drawLeafBlob(Bitmap b, float cx, float cy, float rx, float ry, int[] pal, boolean blossoms, long seed) {
-    for (int y = (int) Math.floor(cy - ry - 2); y <= (int) Math.ceil(cy + ry + 2); y++) {
-      for (int x = (int) Math.floor(cx - rx - 2); x <= (int) Math.ceil(cx + rx + 2); x++) {
-        float nx = (x - cx) / rx, ny = (y - cy) / ry; double ang = Math.atan2(ny, nx);
-        float wobble = 0.88f + 0.13f * (float) Math.sin(ang * 5.0 + seed * 0.7) + 0.07f * (float) Math.cos(ang * 8.0 - seed * 0.4);
-        float dist = (float) Math.hypot(nx, ny) / wobble; if (dist > 1.0f) continue;
-        int ph = Math.abs((x * 374761393) ^ (y * 668265263) ^ (int) seed);
-        float tuft = (float) (Math.sin(x * 0.85 + y * 0.45 + seed) * Math.cos(y * 0.9 - x * 0.35));
-        float light = (-0.65f * nx - 0.75f * ny) * 0.65f + tuft * 0.28f + ((ph % 5) - 2) * 0.05f;
-        int col = (dist > 0.87f) ? (light > 0.30f ? pal[1] : pal[0])
-            : (light < -0.22f ? pal[0] : (light < 0.04f ? pal[1] : (light < 0.28f ? pal[2] : (light < 0.50f ? pal[3] : pal[4]))));
-        setPx(b, x, y, col);
-        if (blossoms && dist < 0.80f && light > 0.08f && (ph % 29) == 0) { setPx(b, x, y, 0xfff5f8ea); setPx(b, x + 1, y, 0xffd9ecc4); }
-      }
-    }
-  }
-
-  private static void setPx(Bitmap b, int x, int y, int c) { if (x >= 0 && y >= 0 && x < b.getWidth() && y < b.getHeight()) b.setPixel(x, y, c); }
-  private static int[] p(int... c) { return c; }
-  private static void bladeTuft(Bitmap b, int x, int y) { setPx(b, x, y + 1, 0xff2b5411); setPx(b, x + 2, y + 1, 0xff2b5411); setPx(b, x, y, 0xff549c26); setPx(b, x + 1, y, 0xff6cb836); setPx(b, x + 2, y, 0xff4c9122); setPx(b, x + 1, y - 1, 0xff78c43e); }
-  private static void cloverPatch(Bitmap b, int x, int y) { setPx(b, x, y, 0xff2e5c13); setPx(b, x - 1, y, 0xff4f9624); setPx(b, x + 1, y, 0xff4f9624); setPx(b, x, y - 1, 0xff62ab2e); }
-  private static void tinyDaisy(Bitmap b, int x, int y, int petal) { setPx(b, x, y - 1, petal); setPx(b, x, y + 1, petal); setPx(b, x - 1, y, petal); setPx(b, x + 1, y, petal); setPx(b, x, y, 0xffe8b835); }
-  private static Bitmap flip(Bitmap src) { Matrix m = new Matrix(); m.preScale(-1f, 1f); return Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, false); }
-  private static Bitmap s(String packed, String keys, int[] colors) {
-    String[] rows = packed.split("/"); int h = rows.length, w = 0;
-    for (String r : rows) if (r.length() > w) w = r.length();
-    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-    for (int y = 0; y < h; y++) {
-      String row = rows[y];
-      for (int x = 0; x < row.length(); x++) {
-        char ch = row.charAt(x);
-        if (ch != '.') { int idx = keys.indexOf(ch); if (idx >= 0 && idx < colors.length) b.setPixel(x, y, colors[idx]); }
-      }
-    }
-    return b;
-  }
-}
+  
