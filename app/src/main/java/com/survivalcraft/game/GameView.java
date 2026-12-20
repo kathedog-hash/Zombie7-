@@ -291,6 +291,8 @@ public class GameView extends View {
   private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG), shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint lightPunchPaint = new Paint(Paint.ANTI_ALIAS_FLAG), lightDrawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint lightGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint vignettePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private int vignetteW = 0, vignetteH = 0;
   private final Random random = new Random(7);
 
   private final Bitmap[] grassTiles = new Bitmap[8], snowTiles = new Bitmap[3], sandTiles = new Bitmap[3], roadTiles = new Bitmap[2], campfireBmps = new Bitmap[2];
@@ -2916,6 +2918,9 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
       if (playerHurtFlash > 0f) {
         c.drawColor(((int) (Math.min(1f, playerHurtFlash / 0.25f) * 85f) << 24) | 0xff2222);
       }
+      if (health > 0 && health < 30) {
+        drawLowHealthVignette(c, w, h);
+      }
 
       drawHud(c, dp);
       drawHotbar(c, w, h, dp);
@@ -4038,7 +4043,28 @@ hotbarItems[2] = -1; hotbarItems[3] = -1;
     lightCanvas.drawBitmap(coneGlowBmp, srcConeRect, dstRect, lightPunchPaint);
     lightCanvas.restore();
   }
-
+private void drawLowHealthVignette(Canvas c, int w, int h) {
+    if (w != vignetteW || h != vignetteH) {
+      vignetteW = w; vignetteH = h;
+      float baseR = w * 0.62f;
+      android.graphics.RadialGradient grad = new android.graphics.RadialGradient(
+          0f, 0f, baseR,
+          new int[]{0x00ff1818, 0x00ff1818, 0xcc9e0000},
+          new float[]{0.0f, 0.48f, 1.0f},
+          android.graphics.Shader.TileMode.CLAMP);
+      Matrix m = new Matrix();
+      m.setScale(1f, (float) h / Math.max(1f, (float) w));
+      m.postTranslate(w / 2f, h / 2f);
+      grad.setLocalMatrix(m);
+      vignettePaint.setShader(grad);
+    }
+    float danger = (30f - health) / 30f;
+    float speed = 3.6f + danger * 4.2f;
+    float pulse = 0.5f + 0.5f * (float) Math.sin(survivalSeconds * speed);
+    float strength = 0.30f + danger * 0.45f + pulse * (0.22f + danger * 0.18f);
+    vignettePaint.setAlpha((int) (Math.max(0f, Math.min(1f, strength)) * 255f));
+    c.drawRect(0f, 0f, w, h, vignettePaint);
+  }
   private void drawDayNightOverlay(Canvas c, int w, int h, float worldScale, float viewW, float viewH) {
     int darkAlpha = 0;
     int darkRGB = 0x050918;
