@@ -4195,7 +4195,15 @@ public class GameView extends View {
       }
     }
   }
-
+private boolean isHiddenByBuildingRoof(float wx, float wy) {
+    for (int i = 0; i < visibleBuildings.size(); i++) {
+      GameBuildings.Building b = visibleBuildings.get(i);
+      if (wx >= b.x + 3f && wx <= b.x + b.w - 3f && wy >= b.y + 3f && wy <= b.y + b.h - 3f) {
+        if (!(px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h)) return true;
+      }
+    }
+    return false;
+  }
   private void prepareAndDrawEntities(Canvas c, float viewW, float viewH) {
     for (Pond p : ponds) {
       float sx = p.x - cameraX, sy = p.y - cameraY;
