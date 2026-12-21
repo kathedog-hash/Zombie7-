@@ -6924,16 +6924,15 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
         }
         continue;
       }
-      if (u.state == WU_FIGHTING) {
+     if (u.state == WU_FIGHTING) {
         u.tickTimer -= dt;
         if (u.tickTimer <= 0f) {
           u.tickTimer = 8.0f;
-         if (u.targetCityKey != Long.MIN_VALUE) {
+          if (u.targetCityKey != Long.MIN_VALUE) {
             if (clearedCities.contains(u.targetCityKey)) {
               u.state = WU_IDLE;
               u.homeCityKey = u.targetCityKey;
             } else {
-              } else {
               int targetKills = getCityClearTarget(u.targetCityKey);
               int cur = cityZombieKills.containsKey(u.targetCityKey) ? cityZombieKills.get(u.targetCityKey) : 0;
               int nk = Math.min(targetKills, cur + getEffectiveUnitClearRate(u.type));
