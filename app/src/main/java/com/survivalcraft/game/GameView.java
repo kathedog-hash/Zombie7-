@@ -47,6 +47,11 @@ public class GameView extends View {
   private static final float SWING_DURATION = 0.22f;
   private static final float DAY_LENGTH_SECONDS = 260f;
   private static final int CITY_CLEAR_TARGET = 75;
+  private static final int RIVAL_CITY_CLEAR_TARGET = 125;
+
+  private int getCityClearTarget(long ck) {
+    return rivalOwnedCities.containsKey(ck) ? RIVAL_CITY_CLEAR_TARGET : CITY_CLEAR_TARGET;
+  }
   private static final float RENT_INTERVAL_SEC = 120f;
   private static final float RENT_ADJ_RADIUS = 190f;
   private final HashMap<String, float[]> savedBuildingStates = new HashMap<>();
@@ -5182,8 +5187,11 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
       long ck = getCityKeyAt(px, py);
       if (clearedCities.contains(ck)) cityTxt = getCityNameAt(px, py) + " (Outpost ✓)";
       else {
-        Integer kObj = cityZombieKills.get(ck);
-        cityTxt = getCityNameAt(px, py) + " Overrun (" + (kObj != null ? kObj : 0) + "/" + CITY_CLEAR_TARGET + ")";
+       Integer kObj = cityZombieKills.get(ck);
+        int targetKills = getCityClearTarget(ck);
+        Integer rOwner = rivalOwnedCities.get(ck);
+        String cStatus = (rOwner != null) ? (" [" + RIVAL_NAMES[rOwner] + "]") : " Overrun";
+        cityTxt = getCityNameAt(px, py) + cStatus + " (" + (kObj != null ? kObj : 0) + "/" + targetKills + ")";
       }
     }
     String locTxt = (localSet != null) ? ("Safe: " + localSet.name)
@@ -5406,12 +5414,12 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
       if (!mini) {
         String cName = getCityName(rx, ry);
         CityInfra ci = cityInfraMap.get(cKey);
+        int targetKills = getCityClearTarget(cKey);
+        Integer kz = cityZombieKills.get(cKey);
+        int curK = (kz != null ? kz : 0);
         if (cleared) cName += (ci != null && ci.insurgency ? " [REV!]" : " ✓");
-        else if (rivalOwner != null) cName += " [" + RIVAL_NAMES[rivalOwner].substring(0, 4).toUpperCase(Locale.US) + "]";
-        else {
-          Integer kz = cityZombieKills.get(cKey);
-          if (kz != null && kz > 0) cName += " (" + kz + "/75)";
-        }
+        else if (rivalOwner != null) cName += " [" + RIVAL_NAMES[rivalOwner].substring(0, 4).toUpperCase(Locale.US) + (curK > 0 ? " " + curK + "/" + targetKills : "") + "]";
+        else if (curK > 0) cName += " (" + curK + "/" + targetKills + ")";
         float lblY = (hw > 18f * dp) ? (csy - 2f * dp) : (csy - hw - 4f * dp);
         uiPaint.setTextAlign(Paint.Align.CENTER); uiPaint.setTextSize((commandOpen ? 7.2f : 8.5f) * dp);
         float tw = uiPaint.measureText(cName);
@@ -6588,9 +6596,10 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
   }
 
   private void liberateCity(long ck, float cx, float cy, String cName, boolean playerPresent) {
-    if (clearedCities.contains(ck)) return;
+   if (clearedCities.contains(ck)) return;
+    int targetKills = getCityClearTarget(ck);
     clearedCities.add(ck);
-    cityZombieKills.put(ck, CITY_CLEAR_TARGET);
+    cityZombieKills.put(ck, targetKills);
     Integer prevRival = rivalOwnedCities.remove(ck);
     if (prevRival != null && prevRival >= 0 && prevRival < RIVAL_COUNT && rivalNations[prevRival] != null) {
       rivalNations[prevRival].strength = Math.max(20, rivalNations[prevRival].strength - 22);
@@ -6763,12 +6772,13 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
     int dmg = Math.round((type == FS_MISSILE ? 80 : (type == FS_AIRSTRIKE ? 24 : 12)) * dmgMult);
     activeStrikes.add(new ActiveStrike(tx, ty, rad, life, type, dmg, nearPlayer));
 
-    if (targetCk != Long.MIN_VALUE && !clearedCities.contains(targetCk)) {
-      int bonusKills = Math.round((type == FS_MISSILE ? CITY_CLEAR_TARGET : (type == FS_AIRSTRIKE ? 35 : 18)) * dmgMult);
+   if (targetCk != Long.MIN_VALUE && !clearedCities.contains(targetCk)) {
+      int targetKills = getCityClearTarget(targetCk);
+      int bonusKills = Math.round((type == FS_MISSILE ? targetKills : (type == FS_AIRSTRIKE ? 35 : 18)) * dmgMult);
       int cur = cityZombieKills.containsKey(targetCk) ? cityZombieKills.get(targetCk) : 0;
-      int nk = Math.min(CITY_CLEAR_TARGET, cur + bonusKills);
+      int nk = Math.min(targetKills, cur + bonusKills);
       cityZombieKills.put(targetCk, nk);
-      if (nk >= CITY_CLEAR_TARGET) liberateCity(targetCk, getCityCenterX(targetCk), getCityCenterY(targetCk), getCityNameByKey(targetCk), false);
+      if (nk >= targetKills) liberateCity(targetCk, getCityCenterX(targetCk), getCityCenterY(targetCk), getCityNameByKey(targetCk), false);
     }
     if (campIdx >= 0 && campIdx < factionManager.camps.size()) {
       GameFactions.FactionCamp fc = factionManager.camps.get(campIdx);
@@ -6922,11 +6932,14 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
             if (clearedCities.contains(u.targetCityKey)) {
               u.state = WU_IDLE; u.homeCityKey = u.targetCityKey;
             } else {
+              } else {
+              int targetKills = getCityClearTarget(u.targetCityKey);
               int cur = cityZombieKills.containsKey(u.targetCityKey) ? cityZombieKills.get(u.targetCityKey) : 0;
-              int nk = Math.min(CITY_CLEAR_TARGET, cur + getEffectiveUnitClearRate(u.type));
+              int nk = Math.min(targetKills, cur + getEffectiveUnitClearRate(u.type));
               cityZombieKills.put(u.targetCityKey, nk);
-              u.hp -= getEffectiveUnitAttrition(u.type, u.targetCityKey);
-              if (nk >= CITY_CLEAR_TARGET) {
+              int extraAttr = rivalOwnedCities.containsKey(u.targetCityKey) && WU_ATTRITION[u.type] > 0 ? 2 : 0;
+              u.hp -= (getEffectiveUnitAttrition(u.type, u.targetCityKey) + extraAttr);
+              if (nk >= targetKills) {
                 liberateCity(u.targetCityKey, getCityCenterX(u.targetCityKey), getCityCenterY(u.targetCityKey),
                     getCityNameByKey(u.targetCityKey), false);
                 u.homeCityKey = u.targetCityKey;
@@ -8048,8 +8061,11 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
       long ck = getCityKeyAt(px, py);
       if (enteredCities.add(ck)) {
         String cname = getCityNameAt(px, py);
+        int targetKills = getCityClearTarget(ck);
+        Integer rOwner = rivalOwnedCities.get(ck);
         if (clearedCities.contains(ck)) showBanner(cname.toUpperCase(Locale.US), "Liberated Outpost ✓", 0xff5eff82, 3.5f);
-        else showBanner(cname.toUpperCase(Locale.US), "Overrun — Clear " + CITY_CLEAR_TARGET + " Zombies!", 0xffff6b6b, 4.0f);
+        else if (rOwner != null) showBanner(cname.toUpperCase(Locale.US), RIVAL_NAMES[rOwner] + " Territory — Clear " + targetKills + "!", RIVAL_COLORS[rOwner], 4.2f);
+        else showBanner(cname.toUpperCase(Locale.US), "Overrun — Clear " + targetKills + " Zombies!", 0xffff6b6b, 4.0f);
       }
     }
 
@@ -9179,7 +9195,7 @@ private boolean isHiddenByBuildingRoof(float wx, float wy) {
         Integer cur = cityZombieKills.get(ck);
         int nk = (cur != null ? cur : 0) + 1;
         cityZombieKills.put(ck, nk);
-        if (nk >= CITY_CLEAR_TARGET) {
+        if (nk >= getCityClearTarget(ck)) {
           String cName = isCityAt(z.x, z.y) ? getCityNameAt(z.x, z.y) : getCityNameAt(px, py);
           liberateCity(ck, getCityCenterX(ck), getCityCenterY(ck), cName, true);
         }
