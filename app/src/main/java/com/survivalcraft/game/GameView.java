@@ -2393,21 +2393,21 @@ public class GameView extends View {
           addBuildingIfDry(cx + 25f,  cy + 25f,  104f, bh, GameBuildings.TYPE_WAREHOUSE, bBiome, "Warehouse");
           break;
       }
+      if ((h % 5) == 0) addBuildingIfDry(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven");
       for (int lx = 0; lx < 16; lx++) {
         for (int ly = 0; ly < 16; ly++) {
           if (isCitySidewalk(lx, ly)) {
             float wx = (sx * 16 + lx - 8) * GRID_SIZE + 8f;
             float wy = (sy * 16 + ly - 8) * GRID_SIZE + 8f;
             if (!overlapsBuilding(wx, wy, 14f) && !isInsideAnySafeZone(wx, wy, 20f)
-                && (cellHash(lx ^ sx, ly ^ sy) % 19 == 0)) trashCans.add(new TrashCan(wx, wy));
+                && (cellHash(lx ^ sx, ly ^ sy) % 29 == 0)) trashCans.add(new TrashCan(wx, wy));
           }
         }
       }
-      if ((h % 4) == 0 && !isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) {
+      if ((h % 4) == 0 && !overlapsBuilding(cx + 50f, cy + 18f, 14f) && !isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) {
         int vType = (h % 3 == 0) ? VEH_POLICE : ((h % 3 == 1) ? VEH_PICKUP : VEH_SEDAN);
         cars.add(new Car(cx + 50f, cy + 18f, false, vType));
       }
-      if ((h % 5) == 0) addBuildingIfDry(cx - 40f, cy - 30f, bw, bh, GameBuildings.TYPE_DINER, bBiome, "Roadside Haven");
     } else if (bType == BIOME_FOREST && Math.hypot(cx, cy) > 900f && (h % 100) == 0) {
       float forestDensity = fbmNoise(cx * 0.0055f + 11.3f, cy * 0.0055f + 4.7f);
       if (forestDensity > 0.40f) {
@@ -4219,6 +4219,7 @@ public class GameView extends View {
     collectVisibleCityProps(viewW, viewH);
 
     for (TrashCan tc : trashCans) {
+      if (overlapsBuilding(tc.x, tc.y, 10f) || isHiddenByBuildingRoof(tc.x, tc.y)) continue;
       float sx = tc.x - cameraX, sy = tc.y - cameraY;
       if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24) {
         DrawItem it = addSpriteItem(trashCanBmp, tc.y, sx, sy, 4.5f, 1.8f, false, false);
@@ -4268,9 +4269,10 @@ public class GameView extends View {
     }
 
     int fireFr = ((int) (survivalSeconds * 7f)) % 2;
-    for (Structure st : structures.values()) {
+   for (Structure st : structures.values()) {
       if (st.type == ST_SPIKE) continue;
       float wX = (st.gx + 0.5f) * GRID_SIZE, wY = (st.gy + 1f) * GRID_SIZE, sx = st.gx * GRID_SIZE - cameraX;
+      if (isHiddenByBuildingRoof(wX, wY - 8f)) continue;
       if (sx < -24 || sx > viewW + 24 || wY - cameraY < -24 || wY - cameraY > viewH + 40) continue;
       Bitmap b;
       if (st.type == ST_WOOD) b = woodWallBmp;
@@ -4307,7 +4309,8 @@ public class GameView extends View {
       }
     }
 
-    for (ItemDrop fd : itemDrops) {
+   for (ItemDrop fd : itemDrops) {
+      if (isHiddenByBuildingRoof(fd.x, fd.y)) continue;
       float sx = fd.x - cameraX, sy = fd.y - cameraY;
       if (sx >= -24 && sx <= viewW + 24 && sy >= -24 && sy <= viewH + 24)
         addSpriteItem(itemIcons[fd.type], fd.y, sx, sy, 3.8f, 1.6f, false, false);
@@ -6375,8 +6378,8 @@ public class GameView extends View {
     if (Math.hypot(cx - px, cy - py) > maxPlayerDist) return false;
     return repairStructure(st);
   }
-  private TrashCan getNearbyTrashCan(float x, float y, float radius) {
-    for (TrashCan tc : trashCans) if (!tc.searched && Math.hypot(tc.x - x, tc.y - y) <= radius) return tc;
+ private TrashCan getNearbyTrashCan(float x, float y, float radius) {
+    for (TrashCan tc : trashCans) if (!tc.searched && !overlapsBuilding(tc.x, tc.y, 10f) && Math.hypot(tc.x - x, tc.y - y) <= radius) return tc;
     return null;
   }
   private GameSettlements.Npc getNearbyNpc(float x, float y, float radius) {
