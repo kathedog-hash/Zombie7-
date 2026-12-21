@@ -1,4 +1,4 @@
-# SurvivalCraft Android.
+# Survivalwar Android.
 
 An early, offline, top-down Android survival-game prototype.
 
