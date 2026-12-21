@@ -6404,6 +6404,35 @@ public class GameView extends View {
     rivalNations[0] = new RivalNation(0, FAC_WAR, 110, 320f);
     rivalNations[1] = new RivalNation(1, FAC_NEUTRAL, 95, 420f);
     rivalNations[2] = new RivalNation(2, FAC_NEUTRAL, 90, 460f);
+    seedRivalStartingCities();
+  }
+
+  private void seedRivalStartingCities() {
+    for (int r = 0; r < RIVAL_COUNT; r++) {
+      int owned = 0;
+      for (Integer owner : rivalOwnedCities.values()) if (owner == r) owned++;
+      while (owned < 2) {
+        if (!claimCityForRival(r)) break;
+        owned++;
+      }
+    }
+  }
+
+  private boolean claimCityForRival(int rivalId) {
+    ArrayList<Long> candidates = new ArrayList<>();
+    for (int rx = -18; rx <= 18; rx += 2) {
+      for (int ry = -18; ry <= 18; ry += 2) {
+        if (!isCitySector(rx * 3, ry * 3)) continue;
+        long ck = gridKey(rx, ry);
+        if (!clearedCities.contains(ck) && !rivalOwnedCities.containsKey(ck)) {
+          candidates.add(ck);
+        }
+      }
+    }
+    if (candidates.isEmpty()) return false;
+    long picked = candidates.get(random.nextInt(candidates.size()));
+    rivalOwnedCities.put(picked, rivalId);
+    return true;
   }
 
   private CityInfra ensureCityInfra(long ck) {
@@ -6940,13 +6969,12 @@ public class GameView extends View {
         }
       }
       if ((rn.expandTimer -= dt) <= 0f) {
-        rn.expandTimer = 360f + random.nextFloat() * 160f;
+        rn.expandTimer = 240f + random.nextFloat() * 120f;
         rn.strength = Math.min(260, rn.strength + 8);
-        // Occasionally claim an unclaimed overrun city near the center
-        int rx = (random.nextInt(5) - 2) * 2, ry = (random.nextInt(5) - 2) * 2;
-        if (isCitySector(rx * 3, ry * 3)) {
-          long ck = gridKey(rx, ry);
-          if (!clearedCities.contains(ck) && !rivalOwnedCities.containsKey(ck)) rivalOwnedCities.put(ck, r);
+        int owned = 0;
+        for (Integer owner : rivalOwnedCities.values()) if (owner == r) owned++;
+        if (owned < 5 && claimCityForRival(r)) {
+          showBanner("RIVAL EXPANSION", RIVAL_NAMES[r] + " occupied an overrun city!", RIVAL_COLORS[r], 3.5f);
         }
       }
     }
@@ -7166,12 +7194,13 @@ public class GameView extends View {
         rivalNations[i].expandTimer = (float) j.optDouble("ex", 360.0);
         rivalNations[i].pendingRaidCityKey = j.optLong("pr", Long.MIN_VALUE);
       }
-      rivalOwnedCities.clear();
+     rivalOwnedCities.clear();
       JSONArray rc = o.optJSONArray("rivalCities");
       if (rc != null) for (int i = 0; i < rc.length(); i++) {
         JSONObject j = rc.getJSONObject(i);
         rivalOwnedCities.put(j.getLong("ck"), j.getInt("r"));
       }
+      if (rivalOwnedCities.isEmpty()) seedRivalStartingCities();
     } catch (Throwable ignored) {}
   }
   private void drawCommandCenterModal(Canvas c, int w, int h, float dp) {
