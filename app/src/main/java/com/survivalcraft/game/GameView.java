@@ -3116,6 +3116,7 @@ public class GameView extends View {
     clearedCities.clear();
     enteredCities.clear();
     cityZombieKills.clear();
+    precomputeCityNames();
     spawnedBountyBosses.clear();
     savedBuildingStates.clear();
     removedBuildingKeys.clear();
@@ -3208,24 +3209,54 @@ public class GameView extends View {
     }
   }
 
+  private final HashMap<Long, String> cityNameCache = new HashMap<>();
+  private final HashSet<String> usedCityNames = new HashSet<>();
   private static final String[] CITY_PREFIXES = {
       "Ash", "Pine", "Rust", "River", "Oak", "Gray", "Red", "Cedar", "Mill", "Iron",
-      "Brook", "Clear", "Crow", "Stone", "Maple", "Haven", "Frost", "West", "Port", "Coal"
+      "Black", "Clear", "Crow", "Stone", "Maple", "Gold", "Frost", "West", "Silver", "Coal",
+      "North", "Timber", "Fox", "High", "Green", "Spring", "Copper", "Shadow"
   };
   private static final String[] CITY_SUFFIXES = {
       "burg", "field", "wood", "vale", "ton", "haven", "ford", "ridge", "view", "crest",
-      "wick", "dale", "port", "brook", "falls", "stead"
+      "wick", "dale", "port", "brook", "falls", "stead", "marsh", "cliff", "gate", "bridge",
+      "hollow", "crossing"
   };
 
-  private String getCityName(int rx, int ry) {
-    int h1 = cellHash(rx * 31 + 7, ry * 53 + 13);
-    int h2 = cellHash(rx * 71 + 19, ry * 23 + 31);
-    String pre = CITY_PREFIXES[h1 % CITY_PREFIXES.length];
-    String suf = CITY_SUFFIXES[h2 % CITY_SUFFIXES.length];
-    if (pre.equalsIgnoreCase(suf)) suf = "crest";
-    return pre + suf;
+  private void precomputeCityNames() {
+    cityNameCache.clear();
+    usedCityNames.clear();
+    for (int rx = -24; rx <= 24; rx += 2) {
+      for (int ry = -24; ry <= 24; ry += 2) {
+        if (isCitySector(rx * 3, ry * 3)) getCityName(rx, ry);
+      }
+    }
   }
 
+  private String getCityName(int rx, int ry) {
+    long key = gridKey(rx, ry);
+    String cached = cityNameCache.get(key);
+    if (cached != null) return cached;
+
+    for (int attempt = 0; attempt < 60; attempt++) {
+      long z = (((long) rx) * 0x9E3779B97F4A7C15L) ^ (((long) ry) * 0xBF58476D1CE4E5B9L) ^ (attempt * 0x94D049BB133111EBL);
+      z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+      z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+      z = z ^ (z >>> 31);
+      int pIdx = (int) (Math.abs(z) % CITY_PREFIXES.length);
+      int sIdx = (int) (Math.abs(z >>> 16) % CITY_SUFFIXES.length);
+      String candidate = CITY_PREFIXES[pIdx] + CITY_SUFFIXES[sIdx];
+      if (!usedCityNames.contains(candidate)) {
+        usedCityNames.add(candidate);
+        cityNameCache.put(key, candidate);
+        return candidate;
+      }
+    }
+    String fallback = CITY_PREFIXES[Math.abs(rx) % CITY_PREFIXES.length]
+        + CITY_SUFFIXES[Math.abs(ry) % CITY_SUFFIXES.length] + "-" + Math.abs(rx + ry);
+    usedCityNames.add(fallback);
+    cityNameCache.put(key, fallback);
+    return fallback;
+  }
   private String getCityNameByKey(long ck) {
     int rx = (int) (ck >> 32), ry = (int) (ck & 0xffffffffL);
     return getCityName(rx, ry);
