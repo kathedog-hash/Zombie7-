@@ -2403,7 +2403,7 @@ public class GameView extends View {
           }
         }
       }
-      if (!isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) {
+      if ((h % 4) == 0 && !isInsideAnySafeZone(cx + 50f, cy + 18f, 20f)) {
         int vType = (h % 3 == 0) ? VEH_POLICE : ((h % 3 == 1) ? VEH_PICKUP : VEH_SEDAN);
         cars.add(new Car(cx + 50f, cy + 18f, false, vType));
       }
@@ -4183,14 +4183,14 @@ public class GameView extends View {
       if (isStreetlampTile(gx, gy)) addProp(streetlampBmp, wY - 2f, sx + 8f, sy + 13f, 1.9f, 3f, 1.5f);
       else if (isRubbleTile(gx, gy)) addProp(rubbleBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 6f, 2.2f);
       else if (isCitySidewalk(lx, ly)) {
-        int m = h % 38;
-        if (m == 0) addProp(abandonedTankBmp, wY - 1f, sx + 8f, sy + 13f, 2.3f, 12f, 4.5f);
-        else if (m == 1 || m == 2) addProp(policeCarBmp, wY - 1f, sx + 8f, sy + 13f, 2.0f, 11f, 4.2f);
-        else if (m == 3 || m == 4) addProp(barricadeBmp, wY - 2f, sx + 8f, sy + 12f, 1.8f, 6f, 2f);
-        else if (m == 5 || m == 6) addProp(barrelBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 4f, 1.5f);
-        else if (m == 7) addProp(milCrateBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 5f, 2f);
-        else if (m == 8 || m == 9) addProp(coneBmp, wY - 2f, sx + 8f, sy + 13f, 1.4f, 2.5f, 1f);
-      } else if (isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9) && h % 29 == 0) {
+        int m = h % 160;
+        if (m == 0 && (h / 160) % 2 == 0) addProp(abandonedTankBmp, wY - 1f, sx + 8f, sy + 13f, 2.3f, 12f, 4.5f);
+        else if (m == 1) addProp(policeCarBmp, wY - 1f, sx + 8f, sy + 13f, 2.0f, 11f, 4.2f);
+        else if (m == 2) addProp(barricadeBmp, wY - 2f, sx + 8f, sy + 12f, 1.8f, 6f, 2f);
+        else if (m == 3) addProp(barrelBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 4f, 1.5f);
+        else if (m == 4) addProp(milCrateBmp, wY - 2f, sx + 8f, sy + 13f, 1.7f, 5f, 2f);
+        else if (m == 5 || m == 6) addProp(coneBmp, wY - 2f, sx + 8f, sy + 13f, 1.4f, 2.5f, 1f);
+      } else if (isCityRoad(lx, ly) && (lx == 5 || lx == 8 || ly == 6 || ly == 9) && h % 75 == 0) {
         addProp(coneBmp, wY - 2f, sx + 8f, sy + 13f, 1.4f, 2.5f, 1f);
       }
     }
